@@ -99,6 +99,12 @@ the harness restored GLM after each one.
 
 ## Using the model
 
+Ported to `main` as `3dff349` (model/BF16 compatibility) and `c6a88d2`
+(prefill optimization). Main was rebuilt and its server/catalog/kernel tests
+passed. The main-checkout coding smoke reproduced the recorded response hash
+(`main-smoke/`); the restored GLM service also answered its smoke request correctly.
+No GitHub push was performed by this task.
+
 From the main checkout, with the existing serving worker stopped (one large model
 at a time):
 

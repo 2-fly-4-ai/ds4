@@ -1,0 +1,37 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.675 ms, residency requested in 1343.269 ms, warmup 3.014 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+0927 07:41:17 ds4-server: context buffers 256.10 MiB (ctx=4096, backend=metal, prefill_chunk=4096, raw_kv_rows=4096, compressed_kv_rows=3)
+0927 07:41:17 ds4-server: listening on http://127.0.0.1:53312
+0927 07:41:17 ds4-server: chat ctx=0..15:15 prompt start
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=15 encode=1.4 wait=419.1 ms ok=1 fail=- il=0
+0927 07:41:18 ds4-server: chat ctx=0..15:15 prefill chunk 15/15 (100.0%) chunk=34.43 t/s avg=34.43 t/s 0.436s
+0927 07:41:18 ds4-server: chat ctx=0..15:15 prompt done 0.447s
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf
+ds4: n-row n=5 encode=0.7 wait=88.4 ms ok=1 fail=- il=0
+ds4: n-row n=3 encode=0.6 wait=62.2 ms ok=1 fail=- il=0
+0927 07:41:18 ds4-server: chat ctx=15..23:8 gen=8 decoding chunk=28.43 t/s avg=28.43 t/s 0.281s
+0927 07:41:18 ds4-server: chat ctx=0..15:15 gen=8 finish=length 0.729s
+0927 07:41:18 ds4-server: live kv cache miss live=23 prompt=35 common=3 vision=match reason=token-mismatch
+0927 07:41:18 ds4-server: chat ctx=0..35:35 prompt start
+ds4: n-row n=16 encode=0.4 wait=242.3 ms ok=1 fail=- il=0
+0927 07:41:18 ds4-server: chat ctx=0..35:35 prefill chunk 16/35 (45.7%) chunk=65.31 t/s avg=65.31 t/s 0.245s
+ds4: n-row n=16 encode=0.4 wait=242.0 ms ok=1 fail=- il=0
+0927 07:41:18 ds4-server: chat ctx=0..35:35 prefill chunk 32/35 (91.4%) chunk=65.99 t/s avg=65.65 t/s 0.487s
+ds4: n-row n=3 encode=0.4 wait=60.7 ms ok=1 fail=- il=0
+0927 07:41:18 ds4-server: chat ctx=0..35:35 prefill chunk 35/35 (100.0%) chunk=49.04 t/s avg=63.80 t/s 0.549s
+0927 07:41:18 ds4-server: chat ctx=0..35:35 prompt done 0.553s
+0927 07:41:20 ds4-server: chat ctx=35..85:50 gen=50 decoding chunk=37.49 t/s avg=37.49 t/s 1.334s
+0927 07:41:21 ds4-server: chat ctx=85..135:50 gen=100 decoding chunk=40.39 t/s avg=38.89 t/s 2.572s
+0927 07:41:22 ds4-server: chat ctx=135..185:50 gen=150 decoding chunk=43.72 t/s avg=40.38 t/s 3.715s
+0927 07:41:23 ds4-server: chat ctx=185..227:42 gen=192 decoding chunk=38.94 t/s avg=40.05 t/s 4.794s
+0927 07:41:23 ds4-server: chat ctx=0..35:35 gen=192 finish=length 5.347s
+0927 07:41:23 ds4-server: shutdown requested, draining requests
+ds4: Qwen NextN session drafted=189 accepted=151 (79.9%)

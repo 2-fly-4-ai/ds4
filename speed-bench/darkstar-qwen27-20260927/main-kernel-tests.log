@@ -1,0 +1,59 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.019 ms, residency requested in 0.085 ms, warmup 3.778 ms (mapped 1.00 MiB from offset 0.00 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: Metal quant batched embedding range is outside the mapped model
+BF16 embedding exact oracle PASS: batched, repeated, first/last rows and bounds
+NVFP4 exact oracle PASS width=1 rows=34
+NVFP4 fused SwiGLU oracle PASS width=1 rows=34
+BF16 matrix exact oracle PASS width=1 rows=34
+NVFP4 scalar/grouped bit parity PASS width=1
+NVFP4 exact oracle PASS width=2 rows=34
+NVFP4 fused SwiGLU oracle PASS width=2 rows=34
+BF16 matrix exact oracle PASS width=2 rows=34
+NVFP4 scalar/grouped bit parity PASS width=2
+NVFP4 exact oracle PASS width=3 rows=34
+NVFP4 fused SwiGLU oracle PASS width=3 rows=34
+BF16 matrix exact oracle PASS width=3 rows=34
+NVFP4 scalar/grouped bit parity PASS width=3
+NVFP4 exact oracle PASS width=4 rows=34
+NVFP4 fused SwiGLU oracle PASS width=4 rows=34
+BF16 matrix exact oracle PASS width=4 rows=34
+NVFP4 scalar/grouped bit parity PASS width=4
+NVFP4 exact oracle PASS width=5 rows=34
+NVFP4 fused SwiGLU oracle PASS width=5 rows=34
+BF16 matrix exact oracle PASS width=5 rows=34
+NVFP4 scalar/grouped bit parity PASS width=5
+NVFP4 exact oracle PASS width=6 rows=34
+NVFP4 fused SwiGLU oracle PASS width=6 rows=34
+BF16 matrix exact oracle PASS width=6 rows=34
+NVFP4 scalar/grouped bit parity PASS width=6
+NVFP4 exact oracle PASS width=7 rows=34
+BF16 matrix exact oracle PASS width=7 rows=34
+NVFP4 scalar/grouped bit parity PASS width=7
+NVFP4 exact oracle PASS width=8 rows=34
+NVFP4 fused SwiGLU oracle PASS width=8 rows=34
+BF16 matrix exact oracle PASS width=8 rows=34
+NVFP4 scalar/grouped bit parity PASS width=8
+NVFP4 exact oracle PASS width=9 rows=34
+BF16 matrix exact oracle PASS width=9 rows=34
+NVFP4 scalar/grouped bit parity PASS width=9
+NVFP4 exact oracle PASS width=13 rows=34
+BF16 matrix exact oracle PASS width=13 rows=34
+NVFP4 scalar/grouped bit parity PASS width=13
+NVFP4 exact oracle PASS width=15 rows=34
+BF16 matrix exact oracle PASS width=15 rows=34
+NVFP4 scalar/grouped bit parity PASS width=15
+NVFP4 exact oracle PASS width=16 rows=34
+BF16 matrix exact oracle PASS width=16 rows=34
+NVFP4 scalar/grouped bit parity PASS width=16
+NVFP4 exact oracle PASS width=17 rows=34
+BF16 matrix exact oracle PASS width=17 rows=34
+NVFP4 scalar/grouped bit parity PASS width=17
+NVFP4 exact oracle PASS width=31 rows=34
+BF16 matrix exact oracle PASS width=31 rows=34
+NVFP4 scalar/grouped bit parity PASS width=31
+NVFP4 exact oracle PASS width=64 rows=34
+BF16 matrix exact oracle PASS width=64 rows=34
+NVFP4 scalar/grouped bit parity PASS width=64

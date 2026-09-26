@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/brianfarley/Desktop/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "53312"
+  ],
+  "binary_sha256": "4ed5b2cb32d40f67458b536dd72e14c6c4127f916efb08a63dfe66b3b6e560a9",
+  "env": {
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}
