@@ -12034,6 +12034,15 @@ static bool server_glm_prompt_lookup_sampling_enabled(float temperature) {
     return temperature <= 1.0f;
 }
 
+static bool server_dense_qwen_sampled_tools(const request *r) {
+    /* Tool syntax can switch between greedy and sampled decoding mid-block.
+     * Until the dense verifier handles that protocol boundary, keep the whole
+     * sampled tool request serial, including its forced-greedy segments. */
+    return r && r->has_tools &&
+        (r->temperature > 0.0f ||
+         (!r->temperature_set && ds4_think_mode_enabled(r->think_mode)));
+}
+
 typedef struct {
     server *srv;
     ds4_session *session;
@@ -14007,7 +14016,9 @@ hybrid_chain_again:
         int ntok = 0;
         const ds4_decode_route route = ds4_session_select_decode_route(
             slot->session, token, prompt_lookup_active,
-            !s->batched_mode, j->req.ignore_eos);
+            !s->batched_mode && !(ds4_engine_is_qwen(s->engine) &&
+                                  server_dense_qwen_sampled_tools(&j->req)),
+            j->req.ignore_eos);
         if (route == DS4_DECODE_ROUTE_PROMPT_LOOKUP) {
             /* Prompt-lookup drafting covers greedy decode spans, which includes
              * forced-greedy tool-call payloads on otherwise sampled requests.
@@ -17949,6 +17960,19 @@ static void test_greedy_chain_request_shape_guards_protocol_features(void) {
     request r = {0};
     r.temperature = 0.0f;
     r.think_mode = DS4_THINK_NONE;
+
+    TEST_ASSERT(!server_dense_qwen_sampled_tools(&r));
+    r.has_tools = true;
+    r.temperature = .7f;
+    TEST_ASSERT(server_dense_qwen_sampled_tools(&r));
+    r.temperature = 0.0f;
+    r.think_mode = DS4_THINK_HIGH;
+    TEST_ASSERT(server_dense_qwen_sampled_tools(&r));
+    r.temperature_set = true;
+    TEST_ASSERT(!server_dense_qwen_sampled_tools(&r));
+    r.has_tools = false;
+    r.think_mode = DS4_THINK_NONE;
+    r.temperature_set = false;
 
     TEST_ASSERT(server_greedy_chain_request_shape_eligible(&s, &r, 64, 128));
 

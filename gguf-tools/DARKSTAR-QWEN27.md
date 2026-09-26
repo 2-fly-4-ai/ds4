@@ -86,6 +86,8 @@ from the full target logits with the requested temperature, top-k, top-p and
 min-p. A mismatch restores recurrent state and leaves the rejected draw's RNG
 position untouched for the caller. No greedy tokens are substituted for samples.
 This lives in the shared session engine used by both API and CLI.
+Sampled API requests with tools stay serial: tool syntax can change the sampler
+mid-block, so they need token-aware protocol verification before acceleration.
 Older Q8/Q4 and sparse-Qwen layouts retain their existing sampled path. A Q8
 regression probe failed full-logit bit parity; greedy winner parity alone is
 not sufficient to enable the sampled verifier on another quantization layout.

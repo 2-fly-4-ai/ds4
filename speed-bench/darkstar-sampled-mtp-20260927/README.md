@@ -19,6 +19,10 @@ unchanged. Sampled auto mode measures two plain tokens and three-round trial
 windows. If speculative cost per committed token does not beat plain by 5%, it
 backs off for 32/64/128 ordinary tokens before retrying. Explicit
 `DS4_QWEN_MTP_K` retains fixed-depth diagnostic behavior (0 disables drafting).
+Sampled tool-enabled API requests stay serial, including forced-greedy syntax
+segments: tool-driven sampling-policy transitions require token-aware protocol
+verification before they can safely use this batch path. The benchmark code
+prompts below are ordinary text/code generation, not tool-calling agent turns.
 
 ## Correctness and scope
 
