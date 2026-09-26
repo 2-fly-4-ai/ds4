@@ -1,0 +1,15 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.826 ms, residency requested in 1245.298 ms, warmup 2.758 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+0927 07:16:10 ds4-server: context buffers 256.10 MiB (ctx=4096, backend=metal, prefill_chunk=4096, raw_kv_rows=4096, compressed_kv_rows=3)
+0927 07:16:10 ds4-server: listening on http://127.0.0.1:52794
+0927 07:16:10 ds4-server: chat ctx=0..15:15 prompt start
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: Metal quant batched embedding range is outside the mapped model
+ds4: unsupported token embedding tensor type

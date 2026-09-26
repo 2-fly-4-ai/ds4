@@ -1,0 +1,25 @@
+{
+  "id": "chatcmpl-4",
+  "object": "chat.completion",
+  "created": 1790450571,
+  "model": "qwen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "```json\n[\n  {\"id\": 1, \"planet\": \"Mercury\", \"habitable\": false},\n  {\"id\": 2, \"planet\": \"Venus\", \"habitable\": false},\n  {\"id\": 3, \"planet\": \"Earth\", \"habitable\": true},\n  {\"id\": 4, \"planet\": \"Mars\", \"habitable\": false},\n  {\"id\": 5, \"planet\": \"Jupiter\", \"habitable\": false}\n]\n```"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 37,
+    "completion_tokens": 112,
+    "total_tokens": 149,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 37
+    }
+  }
+}

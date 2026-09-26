@@ -1,0 +1,16 @@
+{
+  "model": "qwen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Return only JSON with five objects in an array. Each object has integer id, a planet name, and boolean habitable."
+    }
+  ],
+  "temperature": 0,
+  "seed": 42,
+  "max_tokens": 192,
+  "thinking": {
+    "type": "disabled"
+  },
+  "stream": false
+}

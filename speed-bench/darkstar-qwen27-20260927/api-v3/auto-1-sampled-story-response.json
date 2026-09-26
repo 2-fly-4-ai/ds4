@@ -1,0 +1,25 @@
+{
+  "id": "chatcmpl-9",
+  "object": "chat.completion",
+  "created": 1790450780,
+  "model": "qwen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "The frost did not merely lie on the ground in the Greenhouse of the Old Conservatory; it lived there. It clung to the iron ribs of the glass dome like a spider\u2019s web, turning the breath of anyone who entered into a fleeting ghost.\n\nElara wiped the condensation from her goggles, her fingers numb inside their thick leather gloves. It was December, the dead of the year, and the conservatory was supposed to be a tomb of dormant roots and sleeping bulbs. She was cataloging the final winter stock before the museum closed for renovations, a task that usually involved checking for rot and writing down dates.\n\nBut today, the air felt different. It was heavier, charged with a static that made the hair on her arms stand up, despite the wool of her sweater.\n\nShe was deep in the fern section, a dark, humid corner where the air smelled of wet earth and decay, when she saw it.\n\nIt"
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 192,
+    "total_tokens": 221,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

@@ -19753,16 +19753,21 @@ static int ds4_gpu_matmul_quant_impl_tensor(
         static id<MTLComputePipelineState> nvfp4_pipe_n_cache[9];
         id<MTLComputePipelineState> nvfp4_pipe_n = nil;
         const int16_t nsg = 4;
-        const bool multi_col = (n_tok > 1u && n_tok <= 8u);
+        /* Reuse the verifier's exact multi-row weight reads during prefill.
+         * Previously n_tok > 8 fell back to one complete weight pass per
+         * token. Full groups use the existing 8-row kernel; tails use the
+         * scalar kernel, with unchanged per-row reduction order. */
+        const uint64_t batch_cols = n_tok < 8u ? n_tok : 8u;
+        const bool multi_col = batch_cols > 1u;
         if (!nvfp4_pipe) {
             nvfp4_pipe = ds4_gpu_get_mul_mv_ext_pipeline("kernel_mul_mv_nvfp4_dense_f32", nsg, 8);
         }
-        if (multi_col && !nvfp4_pipe_n_cache[n_tok]) {
+        if (multi_col && !nvfp4_pipe_n_cache[batch_cols]) {
             char nvfp4_kern[64];
-            snprintf(nvfp4_kern, sizeof(nvfp4_kern), "kernel_mul_mv_nvfp4_dense_f32_n%u", (unsigned)n_tok);
-            nvfp4_pipe_n_cache[n_tok] = ds4_gpu_get_mul_mv_ext_pipeline(nvfp4_kern, nsg, 8);
+            snprintf(nvfp4_kern, sizeof(nvfp4_kern), "kernel_mul_mv_nvfp4_dense_f32_n%u", (unsigned)batch_cols);
+            nvfp4_pipe_n_cache[batch_cols] = ds4_gpu_get_mul_mv_ext_pipeline(nvfp4_kern, nsg, 8);
         }
-        nvfp4_pipe_n = multi_col ? nvfp4_pipe_n_cache[n_tok] : nil;
+        nvfp4_pipe_n = multi_col ? nvfp4_pipe_n_cache[batch_cols] : nil;
         if (nvfp4_pipe) {
             uint64_t row_bytes = 0;
             if (ds4_gpu_quant_row_bytes(weight_type, (uint32_t)in_dim, &row_bytes) &&
@@ -19802,29 +19807,22 @@ static int ds4_gpu_matmul_quant_impl_tensor(
                         };
                         const uint64_t rows_ptg = (uint64_t)nsg * 2u;
                         const bool use_multi = multi_col && nvfp4_pipe_n != nil;
-                        if (use_multi) args.ne11 = (int32_t)n_tok;
                         id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
-                        [enc setComputePipelineState:(use_multi ? nvfp4_pipe_n : nvfp4_pipe)];
-                        [enc setBytes:&args length:sizeof(args) atIndex:0];
                         [enc setBuffer:wbuf offset:(NSUInteger)inner_offset atIndex:1];
                         const float nvfp4_gs = ds4_nvfp4_global_scale(weight_offset);
                         [enc setBytes:&nvfp4_gs length:sizeof(nvfp4_gs) atIndex:4];
-                        if (use_multi) {
-                            [enc setBuffer:xbuf offset:ds4_gpu_tensor_offset(x) atIndex:2];
-                            [enc setBuffer:outbuf offset:ds4_gpu_tensor_offset(out) atIndex:3];
+                        for (uint64_t t = 0; t < n_tok;) {
+                            const bool grouped = use_multi && n_tok - t >= batch_cols;
+                            const uint64_t cols = grouped ? batch_cols : 1u;
+                            args.ne11 = (int32_t)cols;
+                            [enc setComputePipelineState:(grouped ? nvfp4_pipe_n : nvfp4_pipe)];
+                            [enc setBytes:&args length:sizeof(args) atIndex:0];
+                            [enc setBuffer:xbuf offset:ds4_gpu_tensor_offset(x) + (NSUInteger)(t * in_dim * sizeof(float)) atIndex:2];
+                            [enc setBuffer:outbuf offset:ds4_gpu_tensor_offset(out) + (NSUInteger)(t * out_dim * sizeof(float)) atIndex:3];
                             [enc setThreadgroupMemoryLength:32 atIndex:0];
                             [enc dispatchThreadgroups:MTLSizeMake(((NSUInteger)out_dim + rows_ptg - 1u) / rows_ptg, 1, 1)
                                  threadsPerThreadgroup:MTLSizeMake(32, (NSUInteger)nsg, 1)];
-                        } else {
-                            for (uint64_t t = 0; t < n_tok; t++) {
-                                const NSUInteger x_off = ds4_gpu_tensor_offset(x) + (NSUInteger)(t * in_dim * sizeof(float));
-                                const NSUInteger y_off = ds4_gpu_tensor_offset(out) + (NSUInteger)(t * out_dim * sizeof(float));
-                                [enc setBuffer:xbuf offset:x_off atIndex:2];
-                                [enc setBuffer:outbuf offset:y_off atIndex:3];
-                                [enc setThreadgroupMemoryLength:32 atIndex:0];
-                                [enc dispatchThreadgroups:MTLSizeMake(((NSUInteger)out_dim + rows_ptg - 1u) / rows_ptg, 1, 1)
-                                     threadsPerThreadgroup:MTLSizeMake(32, (NSUInteger)nsg, 1)];
-                            }
+                            t += cols;
                         }
                         ds4_gpu_end_compute_encoder(cb, enc);
                         if (ds4_gpu_finish_command_buffer(cb, owned, "NVFP4 classic mul_mv")) return 1;

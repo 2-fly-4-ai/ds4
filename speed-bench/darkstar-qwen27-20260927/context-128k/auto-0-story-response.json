@@ -1,0 +1,25 @@
+{
+  "id": "chatcmpl-2",
+  "object": "chat.completion",
+  "created": 1790451297,
+  "model": "qwen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "The lighthouse at the edge of the Shattered Cliffs didn\u2019t just stand on the cliff\u2019s edge; it clung to it, a lighthouse of white stone and stubborn will against the churning, iron-grey churning of the North Atlantic. For Elias Thorne, the keeper, the wind was not just"
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 64,
+    "total_tokens": 93,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

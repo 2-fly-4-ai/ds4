@@ -1,0 +1,21 @@
+[
+  {
+    "arm": "auto",
+    "repeat": 0,
+    "case": "story",
+    "wall_s": 4.342732499999999,
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 64,
+      "total_tokens": 93,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "timings": null,
+    "content_sha256": "0a19c13a82d5d9a756d30bac60a2add88f4699b2b345624a76810c7a866d4962",
+    "finish": "length",
+    "text_chars": 267
+  }
+]

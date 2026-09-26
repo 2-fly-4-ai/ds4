@@ -1,0 +1,25 @@
+{
+  "id": "chatcmpl-3",
+  "object": "chat.completion",
+  "created": 1790451149,
+  "model": "qwen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "The wind off the North Sea didn\u2019t just blow; it screamed. It tore at the canvas of Elias\u2019s coat and rattled the iron bars of the lighthouse door, a constant, rhythmic reminder that the world outside was chaotic, while the world inside was ordered.\n\nElias was not just a keeper; he was an archivist of light. For thirty years, he had maintained the *Log of Illuminations*, a physical ledger bound in salt-stained leather. Every entry was a versioned document: a timestamp, a weather report, a fuel level, and a checksum\u2014a specific sequence of numbers derived from the previous entry"
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 2029,
+    "completion_tokens": 128,
+    "total_tokens": 2157,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 2029
+    }
+  }
+}

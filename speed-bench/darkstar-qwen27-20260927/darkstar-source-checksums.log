@@ -1,0 +1,21 @@
+LICENSE: OK
+README.md: FAILED
+_SUCCESS.json: OK
+abliteration_report.json: OK
+chat_template.jinja: OK
+config.json: OK
+crc32.txt: OK
+generation_config.json: OK
+hf_quant_config.json: OK
+merges.txt: OK
+model-00001-of-00003.safetensors: OK
+model-00002-of-00003.safetensors: OK
+model-00003-of-00003.safetensors: OK
+model.safetensors.index.json: OK
+preprocessor_config.json: OK
+processor_config.json: OK
+tokenizer.json: OK
+tokenizer_config.json: OK
+video_preprocessor_config.json: OK
+vocab.json: OK
+shasum: WARNING: 1 computed checksum did NOT match

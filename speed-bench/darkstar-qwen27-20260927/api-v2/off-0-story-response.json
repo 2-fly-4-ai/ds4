@@ -1,0 +1,25 @@
+{
+  "id": "chatcmpl-3",
+  "object": "chat.completion",
+  "created": 1790450564,
+  "model": "qwen",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "The wind on Blackwood Point didn\u2019t just blow; it screamed. It tore at the heavy wool of Elias Thorne\u2019s coat and rattled the iron bars of the lighthouse door, a constant, rhythmic reminder that the sea was always hungry.\n\nElias was sixty years old, his hands mapped with the white scars of rope burns and the roughness of decades spent polishing brass. He had kept the light for thirty years. He knew the moods of the Atlantic better than he knew his own daughter, who had left for the city twenty years ago and sent only postcards that smelled of perfume and indifference.\n\nIt was a Tuesday in November when the letter arrived.\n\nIt wasn\u2019t in the mailbag. It wasn\u2019t tucked under the door. It was simply sitting on the stone ledge of the watch room, resting atop the logbook, as if it had always been there. The envelope was thick, cream-colored, and unmarked"
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 192,
+    "total_tokens": 221,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

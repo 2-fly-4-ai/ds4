@@ -1,0 +1,2 @@
+PASS: all 193 NVFP4 matrices and global scales preserve source bits
+PASS: all 15 MTP tensors match their own source checkpoint

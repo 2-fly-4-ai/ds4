@@ -1,0 +1,20 @@
+ds4: warming mapped tensor pages: 25.49 GiB
+ds4: warmed tensor pages in 1.718s (checksum=204400380)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.688 ms, residency requested in 231.644 ms, warmup 3.299 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.2 wait=336.3 ms ok=1 fail=- il=0
+ds4: n-row n=11 encode=0.7 wait=206.1 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=265.7 ms ok=1 fail=- il=0
+ds4: n-row n=4 encode=0.6 wait=81.6 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.7 wait=93.2 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.4 wait=95.5 ms ok=1 fail=- il=0
+SMALL_RUNTIME_PASS model=/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf tokens=96 hot_bytes=216627200 MTP_drafted=86 accepted=74

@@ -1,0 +1,40 @@
+[
+  {
+    "arm": "auto",
+    "repeat": 0,
+    "case": "code",
+    "wall_s": 67.422002083,
+    "usage": {
+      "prompt_tokens": 2035,
+      "completion_tokens": 128,
+      "total_tokens": 2163,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 2035
+      }
+    },
+    "timings": null,
+    "content_sha256": "343cae4cb6b3358e369e4a35625239fbdce2d35d606bc09371b5bd7555bfc71b",
+    "finish": "length",
+    "text_chars": 502
+  },
+  {
+    "arm": "auto",
+    "repeat": 0,
+    "case": "story",
+    "wall_s": 76.94321479199999,
+    "usage": {
+      "prompt_tokens": 2029,
+      "completion_tokens": 128,
+      "total_tokens": 2157,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 2029
+      }
+    },
+    "timings": null,
+    "content_sha256": "871283bca47d3146be6a24eaf198c8567925ee3adad9a6b2564cd5ac0c808bb1",
+    "finish": "length",
+    "text_chars": 581
+  }
+]
