@@ -9887,8 +9887,8 @@ static void embed_token_f16(const ds4_model *m, const ds4_weights *w, int token,
         embed_token_q4_64a(m, w, token, out);
         return;
     }
-    if (te->type != DS4_TENSOR_F16 || te->ndim != 2) {
-        ds4_die("expected a 2D F16 token embedding tensor");
+    if ((te->type != DS4_TENSOR_F16 && te->type != DS4_TENSOR_BF16) || te->ndim != 2) {
+        ds4_die("expected a 2D F16 or BF16 token embedding tensor");
     }
     if (token < 0 || (uint64_t)token >= te->dim[1]) {
         ds4_die("token id is outside the embedding table");
@@ -9899,7 +9899,7 @@ static void embed_token_f16(const ds4_model *m, const ds4_weights *w, int token,
     const uint16_t *row = base + (uint64_t)token * stride;
 
     for (uint64_t i = 0; i < stride; i++) {
-        out[i] = f16_to_f32(row[i]);
+        out[i] = te->type == DS4_TENSOR_BF16 ? ds4_bf16_to_f32(row[i]) : f16_to_f32(row[i]);
     }
 }
 
@@ -9983,6 +9983,7 @@ static void embed_token_any(const ds4_model *m, const ds4_weights *w, int token,
     if (!w->token_embd) ds4_die("token embedding tensor is missing");
     switch (w->token_embd->type) {
     case DS4_TENSOR_F16:
+    case DS4_TENSOR_BF16:
         embed_token_f16(m, w, token, out);
         break;
     case DS4_TENSOR_Q8_0:

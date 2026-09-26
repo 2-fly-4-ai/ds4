@@ -22,7 +22,7 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         self.assertEqual(set(self.profiles), {
             "deepseek-v4", "deepseek-v4-vision", "deepseek-v41",
             "glm53", "glm53-vision", "qwen-next", "qwen-next-vision",
-            "qwen35", "qwen27-q8", "qwen27-q4",
+            "qwen35", "qwen27-q8", "qwen27-q4", "darkstar-qwen27",
         })
         self.assertEqual(self.profiles["deepseek-v4"].context, 262144)
         self.assertEqual(self.profiles["glm53"].context, 262144)
@@ -30,6 +30,15 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         self.assertEqual(self.profiles["qwen35"].context, 262144)
         self.assertEqual(self.profiles["qwen27-q8"].context, 131072)
         self.assertEqual(self.profiles["qwen27-q4"].context, 131072)
+        self.assertEqual(self.profiles["darkstar-qwen27"].context, 131072)
+
+    def test_darkstar_uses_its_own_weights_and_mtp(self):
+        profile = self.profiles["darkstar-qwen27"]
+        self.assertEqual(profile.model_id, "qwen")
+        self.assertFalse(profile.disk_kv)
+        self.assertIn("darkstar-qwen27", profile.model)
+        self.assertIn("darkstar-qwen27", profile.mtp_head)
+        self.assertNotEqual(profile.mtp_head, self.profiles["qwen27-q4"].mtp_head)
 
     def test_commands_bind_only_the_requested_tailscale_address(self):
         command = self.supervisor._worker_command(self.profiles["glm53"])

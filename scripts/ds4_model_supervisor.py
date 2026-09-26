@@ -84,6 +84,13 @@ def model_profiles() -> Dict[str, Profile]:
             "qwen", 131072,
             str(GGUF / "qwen-small-quality" / "Qwen3.8-27B-Q4_64A.gguf"),
             [], disk_kv=False, mtp_head=str(qwen_mtp)),
+        # Separate fine-tune: never reuse the original Qwen model's MTP head.
+        # NVFP4/BF16 preserves the source low-bit weights without requantizing.
+        "darkstar-qwen27": Profile(
+            "qwen", 131072,
+            str(GGUF / "darkstar-qwen27" / "Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf"),
+            [], disk_kv=False,
+            mtp_head=str(GGUF / "darkstar-qwen27" / "mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf")),
     }
 
 

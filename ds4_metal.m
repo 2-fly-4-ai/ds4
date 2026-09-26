@@ -52,6 +52,7 @@ enum {
     DS4_METAL_TENSOR_Q6_K    = 14,
     DS4_METAL_TENSOR_Q8_K    = 15,
     DS4_METAL_TENSOR_IQ2_XXS = 16,
+    DS4_METAL_TENSOR_BF16   = 30,
     DS4_METAL_TENSOR_Q4_64A  = 36,
     DS4_METAL_TENSOR_Q2_64A  = 37,
     DS4_METAL_TENSOR_MXFP4   = 39,
@@ -11113,6 +11114,9 @@ static int ds4_gpu_quant_row_bytes(
         uint64_t *row_bytes_out) {
     if (!row_bytes_out || n_embd == 0) return 0;
     switch (type) {
+    case DS4_METAL_TENSOR_BF16:
+        *row_bytes_out = (uint64_t)n_embd * sizeof(uint16_t);
+        return 1;
     case DS4_METAL_TENSOR_Q8_0:
         *row_bytes_out = (((uint64_t)n_embd + 31u) / 32u) * 34u;
         return 1;
@@ -11251,6 +11255,26 @@ static int ds4_gpu_encode_get_rows_quant(
     }
     if (!tokens && (!single_token || n_tokens != 1)) {
         return 0;
+    }
+
+    if (weight_type == DS4_METAL_TENSOR_BF16) {
+        /* Dense Qwen checkpoints can retain their original BF16 embeddings.
+         * Reuse the exact BF16 gather; the caller validates mapped ranges and
+         * remaps a single-token row to token zero just like quantized rows. */
+        id<MTLComputePipelineState> pipeline = ds4_gpu_get_pipeline("kernel_glm53_embedding_bf16");
+        if (!pipeline) return 0;
+        const uint32_t args[3] = {n_embd, n_vocab, n_tokens};
+        id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+        [enc setComputePipelineState:pipeline];
+        [enc setBytes:args length:sizeof(args) atIndex:0];
+        [enc setBuffer:weight offset:weight_offset atIndex:1];
+        if (tokens) [enc setBuffer:tokens offset:tokens_offset atIndex:2];
+        else [enc setBytes:single_token length:sizeof(*single_token) atIndex:2];
+        [enc setBuffer:out offset:out_offset atIndex:3];
+        [enc dispatchThreads:MTLSizeMake(n_embd, n_tokens, 1)
+            threadsPerThreadgroup:MTLSizeMake(MIN((NSUInteger)n_embd, 256u), 1, 1)];
+        ds4_gpu_end_compute_encoder(cb, enc);
+        return 1;
     }
 
     uint64_t src_row_bytes = 0;
@@ -19554,6 +19578,12 @@ static int ds4_gpu_matmul_quant_impl_tensor(
         const ds4_gpu_tensor *x,
         uint64_t                n_tok,
         bool                    prefer_decode_mpp) {
+    if (weight_type == DS4_METAL_TENSOR_BF16) {
+        if (in_dim > UINT32_MAX || out_dim > UINT32_MAX || n_tok > UINT32_MAX) return 0;
+        return ds4_gpu_glm53_matmul_bf16(out, model_map, model_size, weight_offset,
+                                        (uint32_t)in_dim, (uint32_t)out_dim, x,
+                                        (uint32_t)n_tok);
+    }
     if (weight_type == DS4_METAL_TENSOR_Q8_0) {
         return ds4_gpu_matmul_q8_0_legacy_tensor(out,
                                                  model_map,
