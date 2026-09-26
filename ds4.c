@@ -65600,6 +65600,13 @@ struct ds4_session {
     uint32_t glm_mtp_adapt_backoff;
     bool glm_mtp_adapt_confirmed;
     bool glm_mtp_last_gate_skip;
+    /* Dense Qwen sampled MTP learns actual cost per committed token, not
+     * just acceptance. This state affects scheduling only, never sampling. */
+    struct {
+        double plain_sec, trial_sec;
+        uint32_t plain_n, trials, tokens, skip, backoff;
+        int next_pos;
+    } qwen_sampled_mtp_cost;
     float *glm_mtp_hc;
     float *glm_mtp_logits0;
     float *glm_rewind_logits;
@@ -88579,11 +88586,42 @@ static int ds4_sessions_eval_batch_with_prefill_cuda(
 }
 
 #ifndef DS4_NO_GPU
-static int ds4_session_eval_qwen_nextn_argmax(
+static bool qwen_sampled_mtp_supported(const ds4_session *s) {
+    /* Greedy winner parity does not establish full-logit parity: the older
+     * Q8 verifier changes reduction order. Enable sampled verification only
+     * for the audited NVFP4/BF16 matrix paths, which retain scalar reductions. */
+    if (!s || !s->engine || DS4_N_EXPERT != 0) return false;
+    const ds4_weights *w = &s->engine->weights;
+    if (!w->output || w->output->type != DS4_TENSOR_NVFP4) return false;
+    for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
+        const ds4_layer_weights *l = &w->layer[il];
+        const ds4_tensor *ff[] = {l->ffn_gate, l->ffn_up, l->ffn_down};
+        for (unsigned i = 0; i < 3; i++)
+            if (!ff[i] || ff[i]->type != DS4_TENSOR_NVFP4) return false;
+        const ds4_tensor *proj[] = {
+            l->qwen_linear_attn ? l->attn_qkv : l->attn_q_b,
+            l->qwen_linear_attn ? l->attn_gate : l->attn_k_b,
+            l->qwen_linear_attn ? l->ssm_out : l->attn_v_b,
+            l->qwen_linear_attn ? l->ssm_alpha : l->attn_output,
+            l->qwen_linear_attn ? l->ssm_beta : l->attn_output,
+        };
+        for (unsigned i = 0; i < 5; i++)
+            if (!proj[i] || proj[i]->type != DS4_TENSOR_BF16) return false;
+    }
+    return true;
+}
+
+static int ds4_session_eval_qwen_nextn(
         ds4_session *s, int first_token, int max_tokens, int eos_token,
+        float temperature, int top_k, float top_p, float min_p, uint64_t *rng,
         int *accepted, int accepted_cap, char *err, size_t errlen) {
     if (!s || !s->engine || !accepted || max_tokens <= 0 || accepted_cap <= 0)
         return 0;
+    const bool sampled = temperature > 0.0f;
+    if (sampled && !rng) {
+        snprintf(err, errlen, "Qwen NextN sampling requires an RNG");
+        return -1;
+    }
     ds4_engine *e = s->engine;
     if (!ds4_session_qwen_activate(s, err, errlen)) return -1;
     qwen_mtp_weights_t mtp_w;
@@ -88635,33 +88673,58 @@ static int ds4_session_eval_qwen_nextn_argmax(
     int verify_tokens[8];
     int verify_argmax[8] = {0};
     float verify_hidden[8 * DS4_N_EMBD];
+    float *verify_logits = sampled ?
+        xmalloc(((size_t)drafted + 1u) * DS4_N_VOCAB * sizeof(float)) : NULL;
     verify_tokens[0] = first_token;
     for (int i = 0; i < drafted; i++) verify_tokens[i + 1] = drafts[i];
     if (!qwen_hybrid_metal_forward_tokens(
-            NULL, verify_argmax, verify_hidden, NULL, NULL, 0,
+            verify_logits, sampled ? NULL : verify_argmax, verify_hidden, NULL, NULL, 0,
             &e->model, &e->weights, verify_tokens,
             (uint32_t)drafted + 1u, (uint32_t)s->checkpoint.len, true, false)) {
         s->checkpoint_valid = false;
+        free(verify_logits);
         snprintf(err, errlen, "Qwen NextN target verification failed");
         return -1;
     }
 
     int matched = 0;
-    while (matched < drafted && verify_argmax[matched] == drafts[matched])
+    while (matched < drafted) {
+        /* Drafts are deterministic proposals, not samples from the target.
+         * Draw from the ordinary target distribution and only reuse a row
+         * when its sample matches the proposal. Rejected draws are replayed
+         * by the caller from the same logits/RNG state. This preserves the
+         * sampler, including top-k/top-p/min-p, without greedy substitutions
+         * or a second, draft-dependent rejection-sampling RNG stream. */
+        const uint64_t before = sampled ? *rng : 0;
+        const int next = sampled ? sample_top_p_min_p(
+            verify_logits + (size_t)matched * DS4_N_VOCAB, DS4_N_VOCAB,
+            temperature, top_k, top_p, min_p, rng, s->sample_probs) : verify_argmax[matched];
+        if (next != drafts[matched]) {
+            if (sampled) *rng = before;
+            break;
+        }
         matched++;
+    }
     s->mtp_probe_total += (uint64_t)drafted;
     s->mtp_probe_hit += (uint64_t)matched;
     if (matched < drafted && !qwen_hybrid_restore_gdn_prefix((uint32_t)matched)) {
         s->checkpoint_valid = false;
+        free(verify_logits);
         snprintf(err, errlen, "Qwen NextN recurrent rollback failed");
         return -1;
     }
 
     /* Greedy callers only need the next winner.  Avoid a 248k-float readback by
      * representing the verified row as an exact one-hot argmax distribution. */
-    memset(s->logits, 0, (size_t)DS4_N_VOCAB * sizeof(s->logits[0]));
-    const int next = verify_argmax[matched];
-    if (next >= 0 && next < (int)DS4_N_VOCAB) s->logits[next] = 1.0f;
+    if (sampled) {
+        memcpy(s->logits, verify_logits + (size_t)matched * DS4_N_VOCAB,
+               (size_t)DS4_N_VOCAB * sizeof(s->logits[0]));
+    } else {
+        memset(s->logits, 0, (size_t)DS4_N_VOCAB * sizeof(s->logits[0]));
+        const int next = verify_argmax[matched];
+        if (next >= 0 && next < (int)DS4_N_VOCAB) s->logits[next] = 1.0f;
+    }
+    free(verify_logits);
     memcpy(s->qwen_hidden, verify_hidden + (size_t)matched * DS4_N_EMBD,
            (size_t)DS4_N_EMBD * sizeof(s->qwen_hidden[0]));
 
@@ -88674,6 +88737,70 @@ static int ds4_session_eval_qwen_nextn_argmax(
     s->checkpoint_valid = true;
     s->mtp_draft_valid = false;
     return matched + 1;
+}
+
+static int ds4_session_eval_qwen_nextn_argmax(
+        ds4_session *s, int first_token, int max_tokens, int eos_token,
+        int *accepted, int accepted_cap, char *err, size_t errlen) {
+    return ds4_session_eval_qwen_nextn(s, first_token, max_tokens, eos_token,
+                                     0.0f, 0, 0.0f, 0.0f, NULL,
+                                     accepted, accepted_cap, err, errlen);
+}
+
+static int ds4_session_eval_qwen_nextn_sampled(
+        ds4_session *s, int first_token, int max_tokens, int eos_token,
+        float temperature, int top_k, float top_p, float min_p, uint64_t *rng,
+        int *accepted, int accepted_cap, char *err, size_t errlen) {
+    if (!s || !accepted || !rng || max_tokens <= 0 || accepted_cap <= 0)
+        return 0;
+    /* An explicit depth remains a fixed-depth diagnostic/benchmark override.
+     * Otherwise calibrate with two ordinary tokens, then measure windows of
+     * three speculative rounds. Unprofitable windows back off exponentially;
+     * retrying later lets prose transition into profitable code or a list. */
+    const char *depth = getenv("DS4_QWEN_MTP_K");
+    if ((depth && depth[0]) || max_tokens < 2 || accepted_cap < 2 || first_token == eos_token)
+        return ds4_session_eval_qwen_nextn(s, first_token, max_tokens, eos_token,
+            temperature, top_k, top_p, min_p, rng, accepted, accepted_cap, err, errlen);
+    if (s->qwen_sampled_mtp_cost.next_pos != s->checkpoint.len)
+        memset(&s->qwen_sampled_mtp_cost, 0, sizeof(s->qwen_sampled_mtp_cost));
+    const bool plain = s->qwen_sampled_mtp_cost.plain_n < 2 || s->qwen_sampled_mtp_cost.skip > 0;
+    const double start = now_sec();
+    int n;
+    if (plain) {
+        if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
+        accepted[0] = first_token;
+        n = 1;
+    } else {
+        n = ds4_session_eval_qwen_nextn(s, first_token, max_tokens, eos_token,
+            temperature, top_k, top_p, min_p, rng, accepted, accepted_cap, err, errlen);
+        if (n <= 0) return n;
+    }
+    const double elapsed = now_sec() - start;
+    s->qwen_sampled_mtp_cost.next_pos = s->checkpoint.len;
+    if (plain) {
+        s->qwen_sampled_mtp_cost.plain_sec = s->qwen_sampled_mtp_cost.plain_n == 0 ? elapsed :
+            .75 * s->qwen_sampled_mtp_cost.plain_sec + .25 * elapsed;
+        if (s->qwen_sampled_mtp_cost.plain_n < 2) s->qwen_sampled_mtp_cost.plain_n++;
+        if (s->qwen_sampled_mtp_cost.skip > 0) s->qwen_sampled_mtp_cost.skip--;
+    } else {
+        s->qwen_sampled_mtp_cost.trial_sec += elapsed;
+        s->qwen_sampled_mtp_cost.tokens += (uint32_t)n;
+        if (++s->qwen_sampled_mtp_cost.trials >= 3) {
+            const double per_token = s->qwen_sampled_mtp_cost.trial_sec / s->qwen_sampled_mtp_cost.tokens;
+            const bool profitable = per_token < .95 * s->qwen_sampled_mtp_cost.plain_sec;
+            s->qwen_sampled_mtp_cost.backoff = profitable ? 0 :
+                (s->qwen_sampled_mtp_cost.backoff == 0 ? 32 :
+                 (s->qwen_sampled_mtp_cost.backoff < 128 ? s->qwen_sampled_mtp_cost.backoff * 2 : 128));
+            s->qwen_sampled_mtp_cost.skip = s->qwen_sampled_mtp_cost.backoff;
+            if (getenv("DS4_QWEN_MTP_PROFILE"))
+                fprintf(stderr, "ds4: sampled Qwen MTP %.2f ms/token vs plain %.2f; skip=%u\n",
+                    1e3 * per_token, 1e3 * s->qwen_sampled_mtp_cost.plain_sec,
+                    s->qwen_sampled_mtp_cost.skip);
+            s->qwen_sampled_mtp_cost.trial_sec = 0;
+            s->qwen_sampled_mtp_cost.trials = s->qwen_sampled_mtp_cost.tokens = 0;
+        }
+    }
+    return n;
 }
 #endif
 
@@ -90590,9 +90717,14 @@ int ds4_session_eval_speculative(ds4_session *s, int first_token,
             accepted, accepted_cap, err, errlen);
     }
     if (ds4_session_is_qwen(s)) {
-        /* The current dense-Qwen NextN verifier exposes exact greedy winners,
-         * not full target rows for rejection sampling.  Sampled requests stay
-         * on the ordinary target path until that exact sampler is implemented. */
+#ifndef DS4_NO_GPU
+        if (!s->distributed && !ds4_session_is_cpu(s) && qwen_sampled_mtp_supported(s)) {
+            return ds4_session_eval_qwen_nextn_sampled(
+                s, first_token, max_tokens, eos_token,
+                temperature, top_k, top_p, min_p, rng,
+                accepted, accepted_cap, err, errlen);
+        }
+#endif
         if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
         accepted[0] = first_token;
         return 1;

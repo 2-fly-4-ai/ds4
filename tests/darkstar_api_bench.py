@@ -29,9 +29,13 @@ parser.add_argument("--repeats", type=int, default=2)
 parser.add_argument("--binary", type=Path, default=ROOT / "ds4-server")
 parser.add_argument("--background-lines", type=int, default=0)
 parser.add_argument("--validate-state", action="store_true")
+parser.add_argument("--state-only", action="store_true", help="Run correctness before timing experiments")
+parser.add_argument("--state-prompt-tokens", type=int, default=0)
 parser.add_argument("--cases", nargs="+", default=["code", "story", "json", "sampled-story"])
 parser.add_argument("--arms", nargs="+", choices=["off", "auto"], default=["off", "auto"])
 args = parser.parse_args()
+if args.state_only and not args.validate_state:
+    parser.error("--state-only requires --validate-state")
 for p in (args.model, args.mtp, args.binary):
     if not p.is_file():
         raise SystemExit(f"Missing {p}")
@@ -159,11 +163,13 @@ try:
         ("story", "Write a vivid short story about a lighthouse keeper receiving a letter from the future.", 0),
         ("json", 'Return only JSON with five objects in an array. Each object has integer id, a planet name, and boolean habitable.', 0),
         ("sampled-story", "Write a vivid short story about a botanist finding an impossible seed in winter.", .7),
+        ("sampled-code", "Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code.", .7),
+        ("sampled-json", 'Return only JSON with five objects in an array. Each object has integer id, a planet name, and boolean habitable.', .7),
     ]
     if not set(args.cases) <= {c[0] for c in cases}:
         raise ValueError("Unknown case")
     cases = [c for c in cases if c[0] in args.cases]
-    for arm in args.arms:
+    for arm in ([] if args.state_only else args.arms):
         base = start(arm)
         # Untimed warm-up, excluded from reported generation comparisons.
         http(base + "/v1/chat/completions", {"model": "qwen", "messages": [{"role": "user", "content": "Say hello."}],
@@ -207,6 +213,8 @@ try:
     if args.validate_state:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}
         env["DS4_QWEN_MTP_HEAD"] = str(args.mtp)
+        if args.state_prompt_tokens:
+            env["QWEN_TEST_CONTEXT"] = str(args.state_prompt_tokens)
         log = (args.output / "state-validation.log").open("x")
         child = subprocess.Popen([str(ROOT / "tests/test_qwen_small_runtime"), str(args.model)],
                                  cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)

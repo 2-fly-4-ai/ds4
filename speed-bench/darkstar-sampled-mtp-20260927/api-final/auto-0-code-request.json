@@ -1,0 +1,16 @@
+{
+  "model": "qwen",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code."
+    }
+  ],
+  "temperature": 0,
+  "seed": 42,
+  "max_tokens": 192,
+  "thinking": {
+    "type": "disabled"
+  },
+  "stream": false
+}

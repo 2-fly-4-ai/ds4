@@ -78,6 +78,28 @@ zero is for deterministic comparisons, not a universal user-facing requirement.
 Sampled prose is tested separately. Fenced JSON is recorded as failing raw-JSON
 formatting even when the JSON inside is valid.
 
+## Sampled MTP
+
+The audited dense-Qwen NVFP4/BF16 layout now uses its matching NextN/MTP head at nonzero temperature
+as well as greedy decoding. Deterministic MTP proposals are checked against draws
+from the full target logits with the requested temperature, top-k, top-p and
+min-p. A mismatch restores recurrent state and leaves the rejected draw's RNG
+position untouched for the caller. No greedy tokens are substituted for samples.
+This lives in the shared session engine used by both API and CLI.
+Older Q8/Q4 and sparse-Qwen layouts retain their existing sampled path. A Q8
+regression probe failed full-logit bit parity; greedy winner parity alone is
+not sufficient to enable the sampled verifier on another quantization layout.
+
+By default, sampled decoding measures two plain tokens, then compares windows of
+three speculative rounds by elapsed time per committed token. Unprofitable
+windows fall back for 32, then 64, then at most 128 plain tokens before retrying.
+This limits, but cannot eliminate, trial overhead on unpredictable prose.
+An explicit `DS4_QWEN_MTP_K` overrides adaptation for fixed-depth experiments;
+`0` disables drafting. The existing temperature-zero path is unchanged.
+
+See `speed-bench/darkstar-sampled-mtp-20260927/README.md` for measured results and
+the scope of parity checks. This is not a claim of speedup for every sampled task.
+
 ## Scope of runtime changes
 
 1. Accept BF16 embeddings in the dense-Qwen row reader and GPU gather, reusing

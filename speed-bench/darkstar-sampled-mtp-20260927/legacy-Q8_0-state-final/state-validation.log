@@ -1,0 +1,25 @@
+ds4: warming mapped tensor pages: 27.04 GiB
+ds4: warmed tensor pages in 4.467s (checksum=225073772)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.722 ms, residency requested in 257.553 ms, warmup 3.466 ms (mapped 27690.98 MiB from offset 10.49 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 27.04 GiB + dense Qwen KV pool 2.03 GiB = 29.32 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=27 encode=1.3 wait=309.4 ms ok=1 fail=- il=0
+ds4: n-row n=20 encode=0.6 wait=194.0 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.8 wait=73.1 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.6 wait=72.3 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.6 wait=72.0 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.6 wait=71.8 ms ok=1 fail=- il=0
+SAMPLED_MTP case=0 depth=1 cycles=48 drafted=0 accepted=0 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=1 depth=4 cycles=48 drafted=0 accepted=0 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=2 depth=7 cycles=48 drafted=0 accepted=0 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=3 depth=4 cycles=48 drafted=0 accepted=0 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=4 depth=-1 cycles=48 drafted=0 accepted=0 max_logit_error=0 RNG=exact tokens=exact
+SMALL_RUNTIME_PASS model=/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf tokens=96 hot_bytes=216627200 MTP_drafted=90 accepted=73

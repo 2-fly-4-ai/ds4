@@ -1,0 +1,21 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/darkstar-sampled-mtp/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "54679"
+  ],
+  "binary_sha256": "34ac02a046ec7d1aafeb39c867433ee412fe73e80947778473cb30373ec9aca6",
+  "env": {
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_QWEN_MTP_K": "0",
+    "DS4_PROMPT_LOOKUP_DISABLE": "1"
+  }
+}
