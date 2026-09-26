@@ -90,3 +90,12 @@ sampled-MTP speed claims for the older quants.
 
 Swap stayed at 4.25 MiB during the checks. The supervised GLM profile is restored
 after every run; no production server settings are replaced by this harness.
+
+## Integration
+
+Retained on main as `ec246b2`, with the sampled-tool protocol guard in `acdc3ff`.
+Main CLI/server/eval/bench/agent builds succeeded. Sampling and server unit tests
+passed. `main-smoke` used the rebuilt main server for 64 sampled coding tokens;
+its 262-character response exactly matches the tested 192-token output prefix.
+GLM was restored ready afterward; no model-selection default or weights changed.
+No GitHub push was performed during this task.

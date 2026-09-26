@@ -1,0 +1,21 @@
+[
+  {
+    "arm": "auto",
+    "repeat": 0,
+    "case": "sampled-code",
+    "wall_s": 2.3634070000000005,
+    "usage": {
+      "prompt_tokens": 35,
+      "completion_tokens": 64,
+      "total_tokens": 99,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 35
+      }
+    },
+    "timings": null,
+    "content_sha256": "d555563862d5ebc9a6231c689e9410329c5143642c701d933a0a8dc885a17c6f",
+    "finish": "length",
+    "text_chars": 262
+  }
+]
