@@ -20024,6 +20024,36 @@ static int qwen_hybrid_restore_gdn_prefix(uint32_t t) {
 
 
 
+/* Sampled verification must see the same logits as scalar decode. Q8's
+ * usual multi-row reduction and Q4_64A's row grouping change float addition
+ * order; use scalar-order rows only for sampled verifier matrices. */
+static int qwen_verify_matmul_quant(
+        ds4_gpu_tensor *out, const ds4_model *model, uint64_t offset,
+        uint32_t type, uint64_t in_dim, uint64_t out_dim,
+        const ds4_gpu_tensor *x, uint32_t rows, bool scalar_exact) {
+#ifdef __APPLE__
+    if (scalar_exact && type == DS4_TENSOR_Q8_0 && rows <= 16u)
+        return ds4_gpu_qwen4_q8_0_verify_rows_tensor(
+            out, model->map, model->size, offset, in_dim, out_dim, x, rows);
+    if (scalar_exact && type == DS4_TENSOR_Q4_64A && rows <= 8u)
+        return ds4_gpu_qwen_q4_64a_verify_rows_tensor(
+            out, model->map, model->size, offset, in_dim, out_dim, x, rows);
+#endif
+    return ds4_gpu_matmul_quant_tensor(out, model->map, model->size,
+                                      offset, type, in_dim, out_dim, x, rows);
+}
+
+static int qwen_verify_matmul(
+        ds4_gpu_tensor *out, const ds4_model *model, const ds4_tensor *w,
+        uint64_t in_dim, uint64_t out_dim, const ds4_gpu_tensor *x,
+        uint32_t rows, bool scalar_exact) {
+    if (w && (w->type == DS4_TENSOR_Q8_0 ||
+              w->type == DS4_TENSOR_Q4_64A))
+        return qwen_verify_matmul_quant(out, model, w->abs_offset, w->type,
+                                        in_dim, out_dim, x, rows, scalar_exact);
+    return qwen_gpu_matmul(out, model, w, in_dim, out_dim, x, rows);
+}
+
 static int qwen_hybrid_metal_forward_tokens(
         float *logits_out,
         int *argmax_out,
@@ -20044,6 +20074,8 @@ static int qwen_hybrid_metal_forward_tokens(
     const uint32_t head_dim = 256;
     const uint32_t ff_dense = DS4_N_FF_DENSE;
     const uint32_t n_vocab = DS4_N_VOCAB;
+    const bool scalar_exact = save_gdn_steps && logits_out && !argmax_out &&
+        !last_logits_only;
     if (n_tok == 0) return 1;
     if (n_tok == 1) {
         int one = 0;
@@ -20122,12 +20154,12 @@ static int qwen_hybrid_metal_forward_tokens(
             qwen_gpu_matvec_ok(lw->attn_qkv) && qwen_gpu_matvec_ok(lw->attn_gate) &&
             qwen_gpu_matvec_ok(lw->ssm_alpha) && qwen_gpu_matvec_ok(lw->ssm_beta) &&
             qwen_gpu_matvec_ok(lw->ssm_out)) {
-            if (!qwen_gpu_matmul(g_qwen_pool.batch_v, model, lw->attn_qkv,
-                                 n_embd, QWEN_GDN_QKV, g_qwen_pool.batch_normed, n_tok)) {
+            if (!qwen_verify_matmul(g_qwen_pool.batch_v, model, lw->attn_qkv,
+                                 n_embd, QWEN_GDN_QKV, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "qkv"; fail_il = il;
             }
-            if (ok && !qwen_gpu_matmul(g_qwen_pool.batch_heads, model, lw->attn_gate,
-                                       n_embd, QWEN_GDN_Z, g_qwen_pool.batch_normed, n_tok)) {
+            if (ok && !qwen_verify_matmul(g_qwen_pool.batch_heads, model, lw->attn_gate,
+                                       n_embd, QWEN_GDN_Z, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "gate"; fail_il = il;
             }
             ds4_gpu_tensor *a_all = ds4_gpu_tensor_view(g_qwen_pool.batch_k, 0,
@@ -20135,12 +20167,12 @@ static int qwen_hybrid_metal_forward_tokens(
             ds4_gpu_tensor *b_all = ds4_gpu_tensor_view(g_qwen_pool.batch_q, 0,
                                                         (uint64_t)n_tok * QWEN_GDN_V_HEADS * sizeof(float));
             if (!a_all || !b_all) { ok = 0; fail = "ab_view"; fail_il = il; }
-            if (ok && !qwen_gpu_matmul(a_all, model, lw->ssm_alpha,
-                                       n_embd, QWEN_GDN_V_HEADS, g_qwen_pool.batch_normed, n_tok)) {
+            if (ok && !qwen_verify_matmul(a_all, model, lw->ssm_alpha,
+                                       n_embd, QWEN_GDN_V_HEADS, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "alpha"; fail_il = il;
             }
-            if (ok && !qwen_gpu_matmul(b_all, model, lw->ssm_beta,
-                                       n_embd, QWEN_GDN_V_HEADS, g_qwen_pool.batch_normed, n_tok)) {
+            if (ok && !qwen_verify_matmul(b_all, model, lw->ssm_beta,
+                                       n_embd, QWEN_GDN_V_HEADS, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "beta"; fail_il = il;
             }
 
@@ -20156,8 +20188,8 @@ static int qwen_hybrid_metal_forward_tokens(
             }
             ds4_gpu_tensor_free(a_all);
             ds4_gpu_tensor_free(b_all);
-            if (ok && !qwen_gpu_matmul(g_qwen_pool.batch_attn_out, model, lw->ssm_out,
-                                       QWEN_GDN_Z, n_embd, g_qwen_pool.batch_mid, n_tok)) {
+            if (ok && !qwen_verify_matmul(g_qwen_pool.batch_attn_out, model, lw->ssm_out,
+                                       QWEN_GDN_Z, n_embd, g_qwen_pool.batch_mid, n_tok, scalar_exact)) {
                 ok = 0; fail = "ssm_out"; fail_il = il;
             }
 
@@ -20166,19 +20198,19 @@ static int qwen_hybrid_metal_forward_tokens(
                    qwen_gpu_matvec_ok(lw->attn_q_b) && qwen_gpu_matvec_ok(lw->attn_k_b) &&
                    qwen_gpu_matvec_ok(lw->attn_v_b)) {
             const uint64_t q_out = lw->attn_q_b->dim[1];
-            if (!ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_q, model->map, model->size,
+            if (!qwen_verify_matmul_quant(g_qwen_pool.batch_q, model,
                                              lw->attn_q_b->abs_offset, lw->attn_q_b->type,
-                                             n_embd, q_out, g_qwen_pool.batch_normed, n_tok)) {
+                                             n_embd, q_out, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "attn_q"; fail_il = il;
             }
-            if (ok && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_k, model->map, model->size,
+            if (ok && !qwen_verify_matmul_quant(g_qwen_pool.batch_k, model,
                                                    lw->attn_k_b->abs_offset, lw->attn_k_b->type,
-                                                   n_embd, n_head_kv * head_dim, g_qwen_pool.batch_normed, n_tok)) {
+                                                   n_embd, n_head_kv * head_dim, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "attn_k"; fail_il = il;
             }
-            if (ok && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_v, model->map, model->size,
+            if (ok && !qwen_verify_matmul_quant(g_qwen_pool.batch_v, model,
                                                    lw->attn_v_b->abs_offset, lw->attn_v_b->type,
-                                                   n_embd, n_head_kv * head_dim, g_qwen_pool.batch_normed, n_tok)) {
+                                                   n_embd, n_head_kv * head_dim, g_qwen_pool.batch_normed, n_tok, scalar_exact)) {
                 ok = 0; fail = "attn_v"; fail_il = il;
             }
             const int gated_q = (q_out == (uint64_t)n_head * head_dim * 2u);
@@ -20226,9 +20258,9 @@ static int qwen_hybrid_metal_forward_tokens(
                 ds4_gpu_tensor_free(row_v); ds4_gpu_tensor_free(row_h);
                 ds4_gpu_tensor_free(row_mid);
             }
-            if (ok && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_attn_out, model->map, model->size,
+            if (ok && !qwen_verify_matmul_quant(g_qwen_pool.batch_attn_out, model,
                                                    lw->attn_output->abs_offset, lw->attn_output->type,
-                                                   n_head * head_dim, n_embd, g_qwen_pool.batch_mid, n_tok)) {
+                                                   n_head * head_dim, n_embd, g_qwen_pool.batch_mid, n_tok, scalar_exact)) {
                 for (uint32_t t = 0; ok && t < n_tok; t++) {
                     ds4_gpu_tensor *row_mid = ds4_gpu_tensor_view(g_qwen_pool.batch_mid,
                         (uint64_t)t * n_head * head_dim * sizeof(float),
@@ -20236,9 +20268,9 @@ static int qwen_hybrid_metal_forward_tokens(
                     ds4_gpu_tensor *row_attn = ds4_gpu_tensor_view(g_qwen_pool.batch_attn_out,
                         (uint64_t)t * n_embd * sizeof(float), (uint64_t)n_embd * sizeof(float));
                     if (!row_mid || !row_attn) { ok = 0; fail = "attn_out_view"; fail_il = il; }
-                    if (ok && !ds4_gpu_matmul_quant_tensor(row_attn, model->map, model->size,
+                    if (ok && !qwen_verify_matmul_quant(row_attn, model,
                                                            lw->attn_output->abs_offset, lw->attn_output->type,
-                                                           n_head * head_dim, n_embd, row_mid, 1)) {
+                                                           n_head * head_dim, n_embd, row_mid, 1, scalar_exact)) {
                         ok = 0; fail = "attn_out"; fail_il = il;
                     }
                     ds4_gpu_tensor_free(row_mid);
@@ -20287,23 +20319,23 @@ static int qwen_hybrid_metal_forward_tokens(
                                                         g_qwen_pool.batch_ffn_normed, n_tok)) {
             fused_ffn = 1;
         }
-        if (ok && !fused_ffn && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_gate, model->map, model->size,
+        if (ok && !fused_ffn && !qwen_verify_matmul_quant(g_qwen_pool.batch_gate, model,
                                                lw->ffn_gate->abs_offset, lw->ffn_gate->type,
-                                               n_embd, ff_dense, g_qwen_pool.batch_ffn_normed, n_tok)) {
+                                               n_embd, ff_dense, g_qwen_pool.batch_ffn_normed, n_tok, scalar_exact)) {
             ok = 0; fail = "ffn_gate"; fail_il = il;
         }
-        if (ok && !fused_ffn && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_up, model->map, model->size,
+        if (ok && !fused_ffn && !qwen_verify_matmul_quant(g_qwen_pool.batch_up, model,
                                                lw->ffn_up->abs_offset, lw->ffn_up->type,
-                                               n_embd, ff_dense, g_qwen_pool.batch_ffn_normed, n_tok)) {
+                                               n_embd, ff_dense, g_qwen_pool.batch_ffn_normed, n_tok, scalar_exact)) {
             ok = 0; fail = "ffn_up"; fail_il = il;
         }
         if (ok && !fused_ffn && !ds4_gpu_swiglu_tensor(g_qwen_pool.batch_mid, g_qwen_pool.batch_gate, g_qwen_pool.batch_up,
                                          ff_dense * n_tok, 0.0f, 1.0f)) {
             ok = 0; fail = "swiglu"; fail_il = il;
         }
-        if (ok && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_ffn_out, model->map, model->size,
+        if (ok && !qwen_verify_matmul_quant(g_qwen_pool.batch_ffn_out, model,
                                                lw->ffn_down->abs_offset, lw->ffn_down->type,
-                                               ff_dense, n_embd, g_qwen_pool.batch_mid, n_tok)) {
+                                               ff_dense, n_embd, g_qwen_pool.batch_mid, n_tok, scalar_exact)) {
             ok = 0; fail = "ffn_down"; fail_il = il;
         }
         }
@@ -20346,9 +20378,9 @@ static int qwen_hybrid_metal_forward_tokens(
         } else {
             if (!ds4_gpu_rms_norm_weight_rows_tensor(g_qwen_pool.batch_norm, cur, model->map, model->size,
                                                      weights->output_norm->abs_offset, n_embd, n_tok, 1e-6f)) ok = 0;
-            if (ok && !ds4_gpu_matmul_quant_tensor(g_qwen_pool.batch_logits, model->map, model->size,
+            if (ok && !qwen_verify_matmul_quant(g_qwen_pool.batch_logits, model,
                                                    weights->output->abs_offset, weights->output->type,
-                                                   n_embd, n_vocab, g_qwen_pool.batch_norm, n_tok)) {
+                                                   n_embd, n_vocab, g_qwen_pool.batch_norm, n_tok, scalar_exact)) {
                 for (uint32_t t = 0; ok && t < n_tok; t++) {
                     ds4_gpu_tensor *row_n = ds4_gpu_tensor_view(g_qwen_pool.batch_norm,
                                                                 (uint64_t)t * n_embd * sizeof(float),
@@ -20357,9 +20389,9 @@ static int qwen_hybrid_metal_forward_tokens(
                                                                 (uint64_t)t * n_vocab * sizeof(float),
                                                                 (uint64_t)n_vocab * sizeof(float));
                     if (!row_n || !row_l) ok = 0;
-                    if (ok && !ds4_gpu_matmul_quant_tensor(row_l, model->map, model->size,
+                    if (ok && !qwen_verify_matmul_quant(row_l, model,
                                                            weights->output->abs_offset, weights->output->type,
-                                                           n_embd, n_vocab, row_n, 1)) ok = 0;
+                                                           n_embd, n_vocab, row_n, 1, scalar_exact)) ok = 0;
                     ds4_gpu_tensor_free(row_n);
                     ds4_gpu_tensor_free(row_l);
                 }
@@ -65607,6 +65639,8 @@ struct ds4_session {
         uint32_t plain_n, trials, tokens, skip, backoff;
         int next_pos;
     } qwen_sampled_mtp_cost;
+    bool (*qwen_spec_stop_after)(void *, int);
+    void *qwen_spec_stop_ud;
     float *glm_mtp_hc;
     float *glm_mtp_logits0;
     float *glm_rewind_logits;
@@ -88587,17 +88621,28 @@ static int ds4_sessions_eval_batch_with_prefill_cuda(
 
 #ifndef DS4_NO_GPU
 static bool qwen_sampled_mtp_supported(const ds4_session *s) {
-    /* Greedy winner parity does not establish full-logit parity: the older
-     * Q8 verifier changes reduction order. Enable sampled verification only
-     * for the audited NVFP4/BF16 matrix paths, which retain scalar reductions. */
+#ifndef __APPLE__
+    (void)s;
+    return false;
+#else
+    /* Guard by audited matrix layouts, not merely by greedy winners. Q8 and
+     * Q4_64A use scalar-order rows in the sampled verifier; NVFP4/BF16
+     * already preserves the serial reduction order. */
     if (!s || !s->engine || DS4_N_EXPERT != 0) return false;
     const ds4_weights *w = &s->engine->weights;
-    if (!w->output || w->output->type != DS4_TENSOR_NVFP4) return false;
+    if (!w->output) return false;
+    const uint32_t output_type = w->output->type;
+    if (output_type != DS4_TENSOR_Q8_0 &&
+        output_type != DS4_TENSOR_Q4_64A &&
+        output_type != DS4_TENSOR_NVFP4) return false;
+    const uint32_t ffn_type = output_type;
+    const uint32_t proj_type = output_type == DS4_TENSOR_NVFP4 ?
+        DS4_TENSOR_BF16 : output_type;
     for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
         const ds4_layer_weights *l = &w->layer[il];
         const ds4_tensor *ff[] = {l->ffn_gate, l->ffn_up, l->ffn_down};
         for (unsigned i = 0; i < 3; i++)
-            if (!ff[i] || ff[i]->type != DS4_TENSOR_NVFP4) return false;
+            if (!ff[i] || ff[i]->type != ffn_type) return false;
         const ds4_tensor *proj[] = {
             l->qwen_linear_attn ? l->attn_qkv : l->attn_q_b,
             l->qwen_linear_attn ? l->attn_gate : l->attn_k_b,
@@ -88606,9 +88651,10 @@ static bool qwen_sampled_mtp_supported(const ds4_session *s) {
             l->qwen_linear_attn ? l->ssm_beta : l->attn_output,
         };
         for (unsigned i = 0; i < 5; i++)
-            if (!proj[i] || proj[i]->type != DS4_TENSOR_BF16) return false;
+            if (!proj[i] || proj[i]->type != proj_type) return false;
     }
     return true;
+#endif
 }
 
 static int ds4_session_eval_qwen_nextn(
@@ -88641,6 +88687,15 @@ static int ds4_session_eval_qwen_nextn(
     const int room = capacity - s->checkpoint.len - 1;
     if (k > room) k = room;
     if (k <= 0 || first_token == eos_token) {
+        if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
+        accepted[0] = first_token;
+        return 1;
+    }
+
+    /* The server may change samplers between tool syntax and payload. Check
+     * the first token before drafting; no suffix may cross that boundary. */
+    if (s->qwen_spec_stop_after &&
+        s->qwen_spec_stop_after(s->qwen_spec_stop_ud, first_token)) {
         if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
         accepted[0] = first_token;
         return 1;
@@ -88704,6 +88759,9 @@ static int ds4_session_eval_qwen_nextn(
             break;
         }
         matched++;
+        if (s->qwen_spec_stop_after &&
+            s->qwen_spec_stop_after(s->qwen_spec_stop_ud, drafts[matched - 1]))
+            break;
     }
     s->mtp_probe_total += (uint64_t)drafted;
     s->mtp_probe_hit += (uint64_t)matched;
@@ -88803,6 +88861,18 @@ static int ds4_session_eval_qwen_nextn_sampled(
     return n;
 }
 #endif
+
+void ds4_session_set_qwen_spec_boundary(ds4_session *s,
+                                        bool (*stop_after)(void *, int),
+                                        void *ud) {
+    if (!s) return;
+#ifndef DS4_NO_GPU
+    s->qwen_spec_stop_after = stop_after;
+    s->qwen_spec_stop_ud = ud;
+#else
+    (void)stop_after; (void)ud;
+#endif
+}
 
 static int ds4_session_eval_speculative_argmax_impl(
         ds4_session *s, int first_token, int max_tokens, int eos_token,

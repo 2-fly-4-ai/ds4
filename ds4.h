@@ -600,6 +600,12 @@ int ds4_session_eval_speculative(ds4_session *s, int first_token,
                                  float top_p, float min_p, uint64_t *rng,
                                  int *accepted, int accepted_cap,
                                  char *err, size_t errlen);
+/* Dense-Qwen only: stop a verified block after the first token for which the
+ * caller's next-token sampling policy changes (for example, tool syntax).
+ * The callback sees committed tokens in order; clear it after each call. */
+void ds4_session_set_qwen_spec_boundary(ds4_session *s,
+                                        bool (*stop_after)(void *, int),
+                                        void *ud);
 /* TP worker side of a mirrored speculative-verify block: run its half of the
  * batch verify for KV side effects, then obey the leader's commit frame
  * (keep, or roll back and replay). Only called from ds4_tp_worker_run. */

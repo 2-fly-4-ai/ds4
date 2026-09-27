@@ -1,0 +1,21 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-sampled-all/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q4_64A.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "65016"
+  ],
+  "binary_sha256": "723c62a3891c2d68f3dabea0cd0c948086b9f3dcb3ca268da348beb684fb2411",
+  "env": {
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_QWEN_MTP_K": "0",
+    "DS4_PROMPT_LOOKUP_DISABLE": "1"
+  }
+}

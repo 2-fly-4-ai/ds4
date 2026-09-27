@@ -19577,7 +19577,8 @@ static int ds4_gpu_matmul_quant_impl_tensor(
         uint64_t                out_dim,
         const ds4_gpu_tensor *x,
         uint64_t                n_tok,
-        bool                    prefer_decode_mpp) {
+        bool                    prefer_decode_mpp,
+        bool                    qwen_exact_q4_rows) {
     if (weight_type == DS4_METAL_TENSOR_BF16) {
         if (in_dim > UINT32_MAX || out_dim > UINT32_MAX || n_tok > UINT32_MAX) return 0;
         return ds4_gpu_glm53_matmul_bf16(out, model_map, model_size, weight_offset,
@@ -20020,8 +20021,10 @@ static int ds4_gpu_matmul_quant_impl_tensor(
 
 
             const int16_t nsg = (weight_type == DS4_METAL_TENSOR_Q4_64A) ? 4 : 2;
-            const int16_t nxpsg = ds4_gpu_mv_ext_nxpsg(in_dim, n_tok);
-            const int16_t r1ptg = (n_tok == 1u) ? 1 : ds4_gpu_mv_ext_r1ptg(n_tok);
+            const int16_t nxpsg = ds4_gpu_mv_ext_nxpsg(
+                in_dim, qwen_exact_q4_rows ? 1u : n_tok);
+            const int16_t r1ptg = qwen_exact_q4_rows || n_tok == 1u ?
+                1 : ds4_gpu_mv_ext_r1ptg(n_tok);
             const char *fn_name = ds4_gpu_q4_mv_ext_name(weight_type, r1ptg);
             id<MTLComputePipelineState> pipeline =
                 fn_name ? ds4_gpu_get_mul_mv_ext_pipeline(fn_name, nsg, nxpsg) : nil;
@@ -21187,7 +21190,17 @@ int ds4_gpu_matmul_quant_tensor(
                                             out_dim,
                                             x,
                                             n_tok,
-                                            false);
+                                            false, false);
+}
+
+int ds4_gpu_qwen_q4_64a_verify_rows_tensor(
+        ds4_gpu_tensor *out, const void *model_map, uint64_t model_size,
+        uint64_t weight_offset, uint64_t in_dim, uint64_t out_dim,
+        const ds4_gpu_tensor *x, uint32_t rows) {
+    if (rows == 0 || rows > 8u || (in_dim % 128u) != 0) return 0;
+    return ds4_gpu_matmul_quant_impl_tensor(
+        out, model_map, model_size, weight_offset, DS4_METAL_TENSOR_Q4_64A,
+        in_dim, out_dim, x, rows, false, true);
 }
 
 int ds4_gpu_matmul_quant_decode_mpp_model_view_tensor(
@@ -21210,7 +21223,7 @@ int ds4_gpu_matmul_quant_decode_mpp_model_view_tensor(
                                             out_dim,
                                             x,
                                             n_tok,
-                                            false);
+                                            false, false);
 }
 
 int ds4_gpu_matmul_quant_rows_scalar_tensor(

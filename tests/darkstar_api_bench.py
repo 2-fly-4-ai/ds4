@@ -165,6 +165,8 @@ try:
         ("sampled-story", "Write a vivid short story about a botanist finding an impossible seed in winter.", .7),
         ("sampled-code", "Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code.", .7),
         ("sampled-json", 'Return only JSON with five objects in an array. Each object has integer id, a planet name, and boolean habitable.', .7),
+        ("tool-sampled", "Call the calculator tool with expression 123 * 47. Do not calculate it yourself or answer in text.", .7),
+        ("tool-code-sampled", "Call write_file with path /tmp/hello.py and content exactly two lines: print('hello') followed by print('world'). Do not answer in text.", .7),
     ]
     if not set(args.cases) <= {c[0] for c in cases}:
         raise ValueError("Unknown case")
@@ -182,6 +184,19 @@ try:
                 body = {"model": "qwen", "messages": [{"role": "user", "content": background + prompt}],
                         "temperature": temperature, "seed": 42, "max_tokens": args.tokens,
                         "thinking": {"type": "disabled"}, "stream": False}
+                if label == "tool-sampled":
+                    body["tools"] = [{"type": "function", "function": {"name": "calculator",
+                        "description": "Evaluate an arithmetic expression exactly.",
+                        "parameters": {"type": "object", "properties": {"expression": {"type": "string"}},
+                                       "required": ["expression"]}}}]
+                    body["tool_choice"] = "auto"
+                if label == "tool-code-sampled":
+                    body["tools"] = [{"type": "function", "function": {"name": "write_file",
+                        "description": "Write UTF-8 content to the specified file path.",
+                        "parameters": {"type": "object", "properties": {
+                            "path": {"type": "string"}, "content": {"type": "string"}},
+                            "required": ["path", "content"]}}}]
+                    body["tool_choice"] = "auto"
                 name = f"{arm}-{repeat}-{label}"
                 save(name + "-request.json", body)
                 t0 = time.monotonic()
@@ -192,11 +207,17 @@ try:
                     raise RuntimeError(result["error"])
                 msg = result["choices"][0]["message"]
                 content = msg.get("content") or ""
+                tool_calls = msg.get("tool_calls") or []
+                tool_payloads = [{"name": call["function"]["name"],
+                                  "arguments": call["function"]["arguments"]}
+                                 for call in tool_calls]
                 row = {"arm": arm, "repeat": repeat, "case": label, "wall_s": wall,
                        "usage": result.get("usage"), "timings": result.get("timings"),
                        "content_sha256": hashlib.sha256(content.encode()).hexdigest(),
+                       "tool_sha256": hashlib.sha256(json.dumps(tool_payloads, sort_keys=True).encode()).hexdigest(),
+                       "tool_count": len(tool_calls),
                        "finish": result["choices"][0]["finish_reason"], "text_chars": len(content)}
-                if not content.strip():
+                if not content.strip() and not tool_calls:
                     raise RuntimeError("Empty output")
                 if label == "json":
                     # Record strict-format compliance separately from content
@@ -210,9 +231,22 @@ try:
                 save("results.json", rows)
                 print(json.dumps(row), flush=True)
         stop()
+    if not args.state_only and set(args.arms) == {"off", "auto"}:
+        by_key = {(row["arm"], row["repeat"], row["case"]): row for row in rows}
+        for repeat in range(args.repeats):
+            for label, _, _ in cases:
+                off = by_key[("off", repeat, label)]
+                auto = by_key[("auto", repeat, label)]
+                for key in ("content_sha256", "tool_sha256", "tool_count", "finish"):
+                    if off[key] != auto[key]:
+                        raise RuntimeError(f"Off/auto {label} repeat {repeat} diverged at {key}")
     if args.validate_state:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}
         env["DS4_QWEN_MTP_HEAD"] = str(args.mtp)
+        if os.getenv("QWEN_LAYER_DIAG"):
+            env["QWEN_LAYER_DIAG"] = "1"
+        if os.getenv("QWEN_LAYER_DIAG_ROWS"):
+            env["QWEN_LAYER_DIAG_ROWS"] = os.environ["QWEN_LAYER_DIAG_ROWS"]
         if args.state_prompt_tokens:
             env["QWEN_TEST_CONTEXT"] = str(args.state_prompt_tokens)
         log = (args.output / "state-validation.log").open("x")

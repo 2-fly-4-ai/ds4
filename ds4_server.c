@@ -12034,13 +12034,34 @@ static bool server_glm_prompt_lookup_sampling_enabled(float temperature) {
     return temperature <= 1.0f;
 }
 
-static bool server_dense_qwen_sampled_tools(const request *r) {
-    /* Tool syntax can switch between greedy and sampled decoding mid-block.
-     * Until the dense verifier handles that protocol boundary, keep the whole
-     * sampled tool request serial, including its forced-greedy segments. */
-    return r && r->has_tools &&
-        (r->temperature > 0.0f ||
-         (!r->temperature_set && ds4_think_mode_enabled(r->think_mode)));
+typedef struct {
+    ds4_engine *engine;
+    dsml_decode_tracker tracker;
+    buf text;
+    bool sampled;
+    bool request_sampled;
+    ds4_think_mode think_mode;
+} server_qwen_tool_boundary;
+
+static bool server_qwen_tool_stop_after_piece(server_qwen_tool_boundary *b,
+                                              const char *piece, size_t len) {
+    buf_append(&b->text, piece, len);
+    dsml_decode_tracker_update(&b->tracker, b->text.ptr, b->text.len);
+    const dsml_decode_state state = b->tracker.decode;
+    const bool sampled_next = b->request_sampled &&
+        (!dsml_decode_state_is_tool(state) ||
+         dsml_decode_state_uses_payload_sampling(state));
+    return sampled_next != b->sampled;
+}
+
+static bool server_qwen_tool_stop_after(void *ud, int token) {
+    server_qwen_tool_boundary *b = ud;
+    size_t len = 0;
+    char *piece = ds4_token_text(b->engine, token, &len);
+    const bool stop = server_qwen_tool_stop_after_piece(b, piece, len) ||
+        ds4_token_is_stop_for_think_mode(b->engine, token, b->think_mode);
+    free(piece);
+    return stop;
 }
 
 typedef struct {
@@ -13985,6 +14006,7 @@ hybrid_chain_again:
             if (!j->req.top_p_set) top_p = DS4_DEFAULT_TOP_P;
             if (!j->req.min_p_set) min_p = DS4_DEFAULT_MIN_P;
         }
+        const bool request_sampled = temperature > 0.0f;
         if (in_tool_call && !dsml_decode_state_uses_payload_sampling(dsml_state)) {
             temperature = 0.0f;
         }
@@ -14015,9 +14037,8 @@ hybrid_chain_again:
         int toks[17];
         int ntok = 0;
         const ds4_decode_route route = ds4_session_select_decode_route(
-            slot->session, token, prompt_lookup_active,
-            !s->batched_mode && !(ds4_engine_is_qwen(s->engine) &&
-                                  server_dense_qwen_sampled_tools(&j->req)),
+            slot->session, token, prompt_lookup_active && !j->req.has_tools,
+            !s->batched_mode,
             j->req.ignore_eos);
         if (route == DS4_DECODE_ROUTE_PROMPT_LOOKUP) {
             /* Prompt-lookup drafting covers greedy decode spans, which includes
@@ -14042,6 +14063,17 @@ hybrid_chain_again:
             }
         } else if (route == DS4_DECODE_ROUTE_NEURAL_SPECULATION) {
             const bool qwen_serial = ds4_engine_is_qwen(s->engine);
+            server_qwen_tool_boundary boundary = {0};
+            if (qwen_serial && j->req.kind == REQ_CHAT && j->req.has_tools) {
+                boundary.engine = s->engine;
+                boundary.tracker = dsml_tracker;
+                boundary.sampled = temperature > 0.0f;
+                boundary.request_sampled = request_sampled;
+                boundary.think_mode = j->req.think_mode;
+                if (text.len) buf_append(&boundary.text, text.ptr, text.len);
+                ds4_session_set_qwen_spec_boundary(
+                    slot->session, server_qwen_tool_stop_after, &boundary);
+            }
             if (qwen_serial) pthread_mutex_lock(&s->inference_mu);
             if (j->req.ignore_eos) {
                 ntok = ds4_session_eval_speculative_argmax_ignoring_eos(
@@ -14057,6 +14089,10 @@ hybrid_chain_again:
                     err, sizeof(err));
             }
             if (qwen_serial) pthread_mutex_unlock(&s->inference_mu);
+            if (boundary.engine) {
+                ds4_session_set_qwen_spec_boundary(slot->session, NULL, NULL);
+                buf_free(&boundary.text);
+            }
             if (ntok < 0) {
                 finish = "error";
                 break;
@@ -17961,19 +17997,6 @@ static void test_greedy_chain_request_shape_guards_protocol_features(void) {
     r.temperature = 0.0f;
     r.think_mode = DS4_THINK_NONE;
 
-    TEST_ASSERT(!server_dense_qwen_sampled_tools(&r));
-    r.has_tools = true;
-    r.temperature = .7f;
-    TEST_ASSERT(server_dense_qwen_sampled_tools(&r));
-    r.temperature = 0.0f;
-    r.think_mode = DS4_THINK_HIGH;
-    TEST_ASSERT(server_dense_qwen_sampled_tools(&r));
-    r.temperature_set = true;
-    TEST_ASSERT(!server_dense_qwen_sampled_tools(&r));
-    r.has_tools = false;
-    r.think_mode = DS4_THINK_NONE;
-    r.temperature_set = false;
-
     TEST_ASSERT(server_greedy_chain_request_shape_eligible(&s, &r, 64, 128));
 
     r.stream = true;
@@ -18015,6 +18038,34 @@ static void test_greedy_chain_request_shape_guards_protocol_features(void) {
     r.think_mode = DS4_THINK_HIGH;
     TEST_ASSERT(!server_sampled_prompt_lookup_request_shape_eligible(
         &s, &r, 64, 128));
+}
+
+static void test_qwen_tool_spec_boundary(void) {
+    server_qwen_tool_boundary b = {.sampled = true, .request_sampled = true};
+    dsml_decode_tracker_init(&b.tracker);
+    TEST_ASSERT(!server_qwen_tool_stop_after_piece(&b, "hello", 5));
+    TEST_ASSERT(server_qwen_tool_stop_after_piece(
+        &b, DS4_TOOL_CALLS_START, strlen(DS4_TOOL_CALLS_START)));
+    TEST_ASSERT(b.tracker.decode == DSML_DECODE_STRUCTURAL);
+    buf_free(&b.text);
+
+    b.sampled = false;
+    dsml_decode_tracker_init(&b.tracker);
+    const char *prefix = DS4_TOOL_CALLS_START "\n"
+        DS4_INVOKE_START " name=\"edit\">\n";
+    buf_append(&b.text, prefix, strlen(prefix));
+    dsml_decode_tracker_update(&b.tracker, b.text.ptr, b.text.len);
+    const char *param = DS4_PARAM_START " name=\"path\" string=\"true\">abc";
+    TEST_ASSERT(server_qwen_tool_stop_after_piece(&b, param, strlen(param)));
+    TEST_ASSERT(b.tracker.decode == DSML_DECODE_STRING_BODY);
+    buf_free(&b.text);
+
+    b.sampled = false;
+    b.request_sampled = false;
+    dsml_decode_tracker_init(&b.tracker);
+    TEST_ASSERT(!server_qwen_tool_stop_after_piece(
+        &b, DS4_TOOL_CALLS_START, strlen(DS4_TOOL_CALLS_START)));
+    buf_free(&b.text);
 }
 
 static void test_server_stream_batch_preserves_first_token_and_time_cap(void) {
@@ -22306,6 +22357,7 @@ static void ds4_server_unit_tests_run(void) {
     test_dispatch_routes_alien_request_to_empty_slot();
     test_request_defaults_use_min_p_filtering();
     test_greedy_chain_request_shape_guards_protocol_features();
+    test_qwen_tool_spec_boundary();
     test_server_stream_batch_preserves_first_token_and_time_cap();
     test_chat_ignore_eos_contract();
     test_reasoning_effort_mapping();

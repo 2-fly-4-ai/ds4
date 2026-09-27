@@ -1,9 +1,68 @@
 /* Whole-model Metal correctness; bounded prompts, no CPU fallback. */
 #include "../ds4.c"
 static void check(int ok,const char *why){if(!ok){fprintf(stderr,"SMALL_RUNTIME_FAIL %s\n",why);exit(2);}}
+typedef struct { int seen, stop_at; } test_spec_boundary;
+static bool spec_stop_after(void *ud,int token) {
+ (void)token;
+ test_spec_boundary *b=ud;
+ return ++b->seen==b->stop_at;
+}
+static void layer_diag(ds4_session *s,const ds4_tokens *prompt) {
+ char err[512]={0};
+ const int first=ds4_session_argmax(s);
+ int rows=getenv("QWEN_LAYER_DIAG_ROWS")?atoi(getenv("QWEN_LAYER_DIAG_ROWS")):2;
+ check(rows>=2&&rows<=8,"layer diagnostic rows");
+ const ds4_layer_weights *l=&s->engine->weights.layer[0];
+ printf("LAYER_DIAG types output=%u gate=%u up=%u down=%u gdn_qkv=%u full_q=%u\n",
+        s->engine->weights.output->type,l->ffn_gate->type,l->ffn_up->type,
+        l->ffn_down->type,l->attn_qkv?l->attn_qkv->type:0,
+        l->attn_q_b?l->attn_q_b->type:0);
+ check(ds4_session_mark_rewind_point(s),"layer diagnostic mark");
+ float *one=calloc(8u*DS4_N_EMBD,sizeof(float));
+ float *many=calloc((size_t)rows*8u*DS4_N_EMBD,sizeof(float));
+ float *scalar_logits=malloc((size_t)DS4_N_VOCAB*sizeof(float));
+ float *batched_logits=malloc((size_t)rows*DS4_N_VOCAB*sizeof(float));
+ check(one&&many&&scalar_logits&&batched_logits,"layer diagnostic allocation");
+ for(uint32_t base=0;base<DS4_N_LAYER;base+=8) {
+  uint32_t ids[8],n=DS4_N_LAYER-base<8?DS4_N_LAYER-base:8;
+  for(uint32_t j=0;j<n;j++)ids[j]=base+j;
+  check(qwen_hybrid_metal_forward_token_ex(scalar_logits,NULL,NULL,one,ids,n,
+        &s->engine->model,&s->engine->weights,first,(uint32_t)prompt->len),"scalar diagnostic forward");
+  token_vec_push(&s->checkpoint,first);
+  ds4_session_rewind(s,prompt->len);
+  check(s->checkpoint_valid,"scalar diagnostic rewind");
+  int toks[8];for(int t=0;t<rows;t++)toks[t]=first;
+  check(qwen_hybrid_metal_forward_tokens(batched_logits,NULL,NULL,many,ids,n,
+        &s->engine->model,&s->engine->weights,toks,(uint32_t)rows,(uint32_t)prompt->len,true,false),"batched diagnostic forward");
+  token_vec_push(&s->checkpoint,first);
+  ds4_session_rewind(s,prompt->len);
+  check(s->checkpoint_valid,"batched diagnostic rewind");
+  for(uint32_t j=0;j<n;j++){
+   uint32_t diff=0;float max=0;
+   for(uint32_t d=0;d<DS4_N_EMBD;d++){
+    float a=one[(size_t)j*DS4_N_EMBD+d],b=many[(size_t)j*DS4_N_EMBD+d];
+    if(memcmp(&a,&b,sizeof(a)))diff++;
+    float delta=fabsf(a-b);if(delta>max)max=delta;
+   }
+   printf("LAYER_DIAG layer=%u differing=%u max=%g\n",ids[j],diff,max);
+  }
+ }
+ uint32_t diff=0;float max=0;
+ for(uint32_t i=0;i<DS4_N_VOCAB;i++){
+  float a=scalar_logits[i],b=batched_logits[i];
+  if(memcmp(&a,&b,sizeof(a)))diff++;
+  float delta=fabsf(a-b);if(delta>max)max=delta;
+ }
+ printf("LAYER_DIAG logits_differing=%u max=%g\n",diff,max);
+ free(one);free(many);free(scalar_logits);free(batched_logits);
+ (void)err;
+}
 static void sampled_mtp_check(ds4_session *s, int prompt_len) {
  const bool supported=qwen_sampled_mtp_supported(s);
- check(supported==(s->engine->weights.output->type==DS4_TENSOR_NVFP4),"expected sampled capability for tested quants");
+ check(supported==(s->engine->weights.output->type==DS4_TENSOR_NVFP4 ||
+                   s->engine->weights.output->type==DS4_TENSOR_Q8_0 ||
+                   s->engine->weights.output->type==DS4_TENSOR_Q4_64A),
+       "expected sampled capability for tested quants");
  const struct { float temp, p, min; int k, depth; uint64_t seed; } cases[] = {
   {.temp=.3f,.p=.9f,.min=.05f,.k=20,.depth=1,.seed=42},
   {.temp=.7f,.p=.95f,.min=0,.k=40,.depth=4,.seed=123},
@@ -63,6 +122,29 @@ static void sampled_mtp_check(ds4_session *s, int prompt_len) {
   check(n==1&&accepted[0]==first&&rng==before,"sampled EOS/budget/cap preserves RNG");
   check(!memcmp(rows,s->logits,(size_t)DS4_N_VOCAB*sizeof(float)),"sampled EOS/budget/cap full logits");
  }
+ if(supported)for(int boundary=1;boundary<=3;boundary+=2) {
+  int baseline[8];uint64_t states[8],seed=77;
+  ds4_session_rewind(s,prompt_len);
+  for(int i=0;i<8;i++) {
+   baseline[i]=ds4_session_sample(s,.7f,40,.95f,0,&seed);
+   check(!ds4_session_eval(s,baseline[i],err,sizeof(err)),err);
+   states[i]=seed;
+   memcpy(rows+(size_t)i*DS4_N_VOCAB,s->logits,(size_t)DS4_N_VOCAB*sizeof(float));
+  }
+  ds4_session_rewind(s,prompt_len);seed=77;
+  setenv("DS4_QWEN_MTP_K","7",1);
+  int first=ds4_session_sample(s,.7f,40,.95f,0,&seed),accepted[8];
+  test_spec_boundary b={.stop_at=boundary};
+  ds4_session_set_qwen_spec_boundary(s,spec_stop_after,&b);
+  int n=ds4_session_eval_speculative(s,first,8,-1,.7f,40,.95f,0,&seed,accepted,8,err,sizeof(err));
+  ds4_session_set_qwen_spec_boundary(s,NULL,NULL);
+  check(n>0&&n<=boundary,"tool boundary caps accepted batch");
+  for(int j=0;j<n;j++)check(accepted[j]==baseline[j],"tool boundary token parity");
+  check(seed==states[n-1],"tool boundary RNG parity");
+  check(!memcmp(s->logits,rows+(size_t)(n-1)*DS4_N_VOCAB,
+       (size_t)DS4_N_VOCAB*sizeof(float)),"tool boundary full logits parity");
+  printf("SAMPLED_BOUNDARY stop_at=%d accepted=%d seen=%d exact=1\n",boundary,n,b.seen);
+ }
  unsetenv("DS4_QWEN_MTP_K");free(rows);
 }
 static void run_model(const char *path) {
@@ -87,6 +169,11 @@ static void run_model(const char *path) {
  encode_chat_prompt(&e->vocab,NULL,"Tell a story about a lost sailor.",DS4_THINK_NONE,&other);
  ds4_session *s=NULL,*b=NULL;check(!ds4_session_create(&s,e,engine_context),"session");
  check(!ds4_session_sync(s,&prompt,err,sizeof(err)),err);
+ if(getenv("QWEN_LAYER_DIAG")) {
+  layer_diag(s,&prompt);
+  ds4_session_free(s);ds4_tokens_free(&prompt);ds4_tokens_free(&other);ds4_engine_close(e);
+  return;
+ }
  check(g_qwen_pool.max_ctx==(uint32_t)engine_context,"Metal pool follows engine context");
  check(!qwen_hybrid_metal_forward_token_ex(NULL,NULL,NULL,NULL,NULL,0,&e->model,&e->weights,prompt.v[0],g_qwen_pool.max_ctx),"scalar cache bound");
  check(!qwen_hybrid_metal_forward_tokens(NULL,NULL,NULL,NULL,NULL,0,&e->model,&e->weights,prompt.v,2,g_qwen_pool.max_ctx-1,true,false),"verifier cache bound");
