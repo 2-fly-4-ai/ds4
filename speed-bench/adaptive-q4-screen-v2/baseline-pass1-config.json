@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q4_64A.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "64008"
+  ],
+  "binary_sha256": "5772959d0722124d6869d489ed994134f3d681928308d97f2823f11c47f73e39",
+  "env": {
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

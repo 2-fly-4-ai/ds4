@@ -1,0 +1,30 @@
+[
+  {
+    "arm": "auto",
+    "reference": "off",
+    "repeat": 0,
+    "case": "sampled-story",
+    "differences": []
+  },
+  {
+    "arm": "baseline",
+    "reference": "off",
+    "repeat": 0,
+    "case": "sampled-story",
+    "differences": []
+  },
+  {
+    "arm": "auto",
+    "reference": "off",
+    "repeat": 0,
+    "case": "sampled-code",
+    "differences": []
+  },
+  {
+    "arm": "baseline",
+    "reference": "off",
+    "repeat": 0,
+    "case": "sampled-code",
+    "differences": []
+  }
+]

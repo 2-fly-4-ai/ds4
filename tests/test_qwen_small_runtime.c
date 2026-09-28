@@ -1,5 +1,8 @@
 /* Whole-model Metal correctness; bounded prompts, no CPU fallback. */
-#include "../ds4.c"
+#ifndef QWEN_TEST_SOURCE
+#define QWEN_TEST_SOURCE "../ds4.c"
+#endif
+#include QWEN_TEST_SOURCE
 static void check(int ok,const char *why){if(!ok){fprintf(stderr,"SMALL_RUNTIME_FAIL %s\n",why);exit(2);}}
 typedef struct { int seen, stop_at; } test_spec_boundary;
 static bool spec_stop_after(void *ud,int token) {
@@ -147,6 +150,27 @@ static void sampled_mtp_check(ds4_session *s, int prompt_len) {
  }
  unsetenv("DS4_QWEN_MTP_K");free(rows);
 }
+static void greedy_tool_boundary_check(ds4_session *s, int prompt_len) {
+ char err[512]={0};int tokens[8];
+ float *logits=malloc(8u*(size_t)DS4_N_VOCAB*sizeof(float));check(logits!=NULL,"tool logits allocation");
+ ds4_session_rewind(s,prompt_len);
+ for(int i=0;i<8;i++) {
+  tokens[i]=ds4_session_argmax(s);
+  check(!ds4_session_eval(s,tokens[i],err,sizeof(err)),err);
+  memcpy(logits+(size_t)i*DS4_N_VOCAB,s->logits,(size_t)DS4_N_VOCAB*sizeof(float));
+ }
+ ds4_session_rewind(s,prompt_len);
+ test_spec_boundary boundary={.stop_at=3};int accepted[8];
+ ds4_session_set_qwen_spec_boundary(s,spec_stop_after,&boundary);
+ int n=ds4_session_eval_speculative_argmax(s,tokens[0],8,-1,accepted,8,err,sizeof(err));
+ ds4_session_set_qwen_spec_boundary(s,NULL,NULL);
+ check(n>0&&n<=3,"greedy tool boundary cap");
+ for(int i=0;i<n;i++)check(accepted[i]==tokens[i],"greedy tool token parity");
+ check(!memcmp(s->logits,logits+(size_t)(n-1)*DS4_N_VOCAB,
+               (size_t)DS4_N_VOCAB*sizeof(float)),"greedy tool transition retains FULL distribution");
+ printf("GREEDY_TOOL_BOUNDARY accepted=%d full_logits=exact\n",n);
+ free(logits);
+}
 static void run_model(const char *path) {
  int engine_context=getenv("QWEN_ENGINE_CONTEXT")?atoi(getenv("QWEN_ENGINE_CONTEXT")):4096;
  if(engine_context<4096)engine_context=4096;
@@ -169,6 +193,12 @@ static void run_model(const char *path) {
  encode_chat_prompt(&e->vocab,NULL,"Tell a story about a lost sailor.",DS4_THINK_NONE,&other);
  ds4_session *s=NULL,*b=NULL;check(!ds4_session_create(&s,e,engine_context),"session");
  check(!ds4_session_sync(s,&prompt,err,sizeof(err)),err);
+ if(getenv("QWEN_BOUNDARY_ONLY")) {
+  check(ds4_session_mark_rewind_point(s),"boundary mark");
+  greedy_tool_boundary_check(s,prompt.len);
+  ds4_session_free(s);ds4_tokens_free(&prompt);ds4_tokens_free(&other);ds4_engine_close(e);
+  return;
+ }
  if(getenv("QWEN_LAYER_DIAG")) {
   layer_diag(s,&prompt);
   ds4_session_free(s);ds4_tokens_free(&prompt);ds4_tokens_free(&other);ds4_engine_close(e);
@@ -200,6 +230,7 @@ static void run_model(const char *path) {
    i+=n;
  }
  sampled_mtp_check(s,prompt.len);
+ greedy_tool_boundary_check(s,prompt.len);
  ds4_session_rewind(s,prompt.len-1);check(!s->checkpoint_valid,"unmarked rewind invalidates");
  check(!ds4_session_sync(s,&other,err,sizeof(err)),err);
  check(!ds4_session_can_rewind_to(s,prompt.len),"new prompt invalidates old mark");

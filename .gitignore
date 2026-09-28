@@ -65,6 +65,7 @@ __pycache__/
 .*.swp
 .DS_Store
 /tests/test_qwen_small_runtime
+/tests/test_qwen_policy
 /tests/test_qwen35_moe_port
 /tests/qwen_fixed_token_probe
 /tests/qwen_attn_tile_bench

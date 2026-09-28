@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "64127"
+  ],
+  "binary_sha256": "1690f8047acf91fd456fd8d4f02d8686737f21618f97a7cd307866762aaf3463",
+  "env": {
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

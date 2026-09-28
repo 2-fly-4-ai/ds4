@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import random
 import signal
 import socket
 import subprocess
@@ -27,15 +28,24 @@ parser.add_argument("--context", type=int, default=4096)
 parser.add_argument("--tokens", type=int, default=192)
 parser.add_argument("--repeats", type=int, default=2)
 parser.add_argument("--binary", type=Path, default=ROOT / "ds4-server")
+parser.add_argument("--baseline-binary", type=Path)
+parser.add_argument("--interleave", action="store_true", help="Reverse arm order on alternate passes")
+parser.add_argument("--stream", action="store_true", help="Measure SSE time to first content/tool token")
+parser.add_argument("--vary-seed", action="store_true", help="Use seed 42 + repeat, matched across arms")
+parser.add_argument("--temperature", type=float, help="Override the temperature of sampled cases")
 parser.add_argument("--background-lines", type=int, default=0)
 parser.add_argument("--validate-state", action="store_true")
 parser.add_argument("--state-only", action="store_true", help="Run correctness before timing experiments")
 parser.add_argument("--state-prompt-tokens", type=int, default=0)
+parser.add_argument("--state-binary", type=Path, default=ROOT / "tests/test_qwen_small_runtime")
+parser.add_argument("--boundary-only", action="store_true")
 parser.add_argument("--cases", nargs="+", default=["code", "story", "json", "sampled-story"])
-parser.add_argument("--arms", nargs="+", choices=["off", "auto"], default=["off", "auto"])
+parser.add_argument("--arms", nargs="+", choices=["off", "baseline", "auto"], default=["off", "auto"])
 args = parser.parse_args()
 if args.state_only and not args.validate_state:
     parser.error("--state-only requires --validate-state")
+if "baseline" in args.arms and (not args.baseline_binary or not args.baseline_binary.is_file()):
+    parser.error("baseline arm requires --baseline-binary")
 for p in (args.model, args.mtp, args.binary):
     if not p.is_file():
         raise SystemExit(f"Missing {p}")
@@ -57,8 +67,46 @@ def control(path, body=None):
     return http("http://100.109.208.12:8001" + path, body, token, 300)
 
 
+def completion(base, body):
+    if not args.stream:
+        return http(base + "/v1/chat/completions", body), None
+    body = dict(body, stream=True, stream_options={"include_usage": True})
+    request = urllib.request.Request(base + "/v1/chat/completions",
+        data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    started = time.monotonic()
+    first = None
+    content, calls, usage, finish = [], {}, None, None
+    with opener.open(request, timeout=240) as response:
+        for raw in response:
+            if not raw.startswith(b"data: "): continue
+            payload = raw[6:].strip()
+            if payload == b"[DONE]": break
+            event = json.loads(payload)
+            if "error" in event: raise RuntimeError(event["error"])
+            if event.get("usage"): usage = event["usage"]
+            for choice in event.get("choices", []):
+                delta = choice.get("delta", {})
+                text = delta.get("content") or ""
+                parts = delta.get("tool_calls") or []
+                if first is None and (text or parts): first = time.monotonic() - started
+                content.append(text)
+                for part in parts:
+                    call = calls.setdefault(part["index"], {"type": "function", "function": {"name": "", "arguments": ""}})
+                    if part.get("id"): call["id"] = part["id"]
+                    for key in ("name", "arguments"):
+                        call["function"][key] += part.get("function", {}).get(key) or ""
+                if choice.get("finish_reason"): finish = choice["finish_reason"]
+    return {"choices": [{"message": {"content": "".join(content),
+             "tool_calls": [calls[i] for i in sorted(calls)]}, "finish_reason": finish}],
+            "usage": usage}, first
+
+
 def save(name, value):
     (args.output / name).write_text(json.dumps(value, indent=2) + "\n")
+
+
+save("run-config.json", {k: str(v) if isinstance(v, Path) else v
+                         for k, v in vars(args).items()})
 
 
 def swap_mb():
@@ -99,7 +147,7 @@ def stop():
         log = None
 
 
-def start(arm):
+def start(arm, tag):
     global child, log
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -108,12 +156,13 @@ def start(arm):
     env.update(DS4_QWEN_MTP_HEAD=str(args.mtp), DS4_QWEN_MTP_PROFILE="1")
     if arm == "off":
         env.update(DS4_QWEN_MTP_K="0", DS4_PROMPT_LOOKUP_DISABLE="1")
-    command = [str(args.binary.resolve()), "--metal", "-m", str(args.model),
+    binary = args.baseline_binary if arm == "baseline" else args.binary
+    command = [str(binary.resolve()), "--metal", "-m", str(args.model),
                "--ctx", str(args.context), "--host", "127.0.0.1", "--port", str(port)]
-    save(arm + "-config.json", {"command": command,
-         "binary_sha256": hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+    save(tag + "-config.json", {"command": command,
+         "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
          "env": {k: v for k, v in env.items() if k.startswith("DS4_")}})
-    log = (args.output / (arm + ".log")).open("x")
+    log = (args.output / (tag + ".log")).open("x")
     child = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 180
@@ -165,25 +214,36 @@ try:
         ("sampled-story", "Write a vivid short story about a botanist finding an impossible seed in winter.", .7),
         ("sampled-code", "Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code.", .7),
         ("sampled-json", 'Return only JSON with five objects in an array. Each object has integer id, a planet name, and boolean habitable.', .7),
+        ("sampled-transition", "In one short sentence explain what an LRU cache does. Then write a Python LRU cache using OrderedDict with get and put methods. Finish with two short usage examples.", .7),
+        ("sampled-edit", "Revise this Python function to reject negative amounts and use Decimal. Return the revised function and three pytest tests.\n\ndef total_price(items, tax_rate):\n    subtotal = sum(item['price'] * item['quantity'] for item in items)\n    return subtotal * (1 + tax_rate)\n", .7),
         ("tool-sampled", "Call the calculator tool with expression 123 * 47. Do not calculate it yourself or answer in text.", .7),
         ("tool-code-sampled", "Call write_file with path /tmp/hello.py and content exactly two lines: print('hello') followed by print('world'). Do not answer in text.", .7),
     ]
     if not set(args.cases) <= {c[0] for c in cases}:
         raise ValueError("Unknown case")
     cases = [c for c in cases if c[0] in args.cases]
-    for arm in ([] if args.state_only else args.arms):
-        base = start(arm)
+    runs = [(arm, range(args.repeats), arm) for arm in args.arms]
+    if args.interleave:
+        runs = [(arm, [repeat], f"{arm}-pass{repeat}") for repeat in range(args.repeats)
+                for arm in (args.arms if repeat % 2 == 0 else list(reversed(args.arms)))]
+    for arm, repeats, tag in ([] if args.state_only else runs):
+        base = start(arm, tag)
         # Untimed warm-up, excluded from reported generation comparisons.
         http(base + "/v1/chat/completions", {"model": "qwen", "messages": [{"role": "user", "content": "Say hello."}],
              "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": 8})
-        for repeat in range(args.repeats):
-            for label, prompt, temperature in cases:
+        for repeat in repeats:
+            ordered = list(cases)
+            if args.interleave: random.Random(42 + repeat).shuffle(ordered)
+            for label, prompt, temperature in ordered:
                 if errors:
                     raise RuntimeError(errors)
                 background = "Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n" * args.background_lines
+                if temperature > 0 and args.temperature is not None:
+                    temperature = args.temperature
                 body = {"model": "qwen", "messages": [{"role": "user", "content": background + prompt}],
-                        "temperature": temperature, "seed": 42, "max_tokens": args.tokens,
-                        "thinking": {"type": "disabled"}, "stream": False}
+                        "temperature": temperature, "seed": 42 + (repeat if args.vary_seed else 0), "max_tokens": args.tokens,
+                        "thinking": {"type": "disabled"}, "stream": args.stream}
+                if args.stream: body["stream_options"] = {"include_usage": True}
                 if label == "tool-sampled":
                     body["tools"] = [{"type": "function", "function": {"name": "calculator",
                         "description": "Evaluate an arithmetic expression exactly.",
@@ -200,7 +260,7 @@ try:
                 name = f"{arm}-{repeat}-{label}"
                 save(name + "-request.json", body)
                 t0 = time.monotonic()
-                result = http(base + "/v1/chat/completions", body)
+                result, ttft = completion(base, body)
                 wall = time.monotonic() - t0
                 save(name + "-response.json", result)
                 if "error" in result:
@@ -211,7 +271,7 @@ try:
                 tool_payloads = [{"name": call["function"]["name"],
                                   "arguments": call["function"]["arguments"]}
                                  for call in tool_calls]
-                row = {"arm": arm, "repeat": repeat, "case": label, "wall_s": wall,
+                row = {"arm": arm, "repeat": repeat, "case": label, "wall_s": wall, "ttft_s": ttft,
                        "usage": result.get("usage"), "timings": result.get("timings"),
                        "content_sha256": hashlib.sha256(content.encode()).hexdigest(),
                        "tool_sha256": hashlib.sha256(json.dumps(tool_payloads, sort_keys=True).encode()).hexdigest(),
@@ -219,7 +279,18 @@ try:
                        "finish": result["choices"][0]["finish_reason"], "text_chars": len(content)}
                 if not content.strip() and not tool_calls:
                     raise RuntimeError("Empty output")
-                if label == "json":
+                if row["finish"] in (None, "error"):
+                    raise RuntimeError(f"Incomplete/error response: {row['finish']}")
+                if label.startswith("tool-") and (len(tool_calls) != 1 or row["finish"] != "tool_calls"):
+                    raise RuntimeError("Expected one complete tool call")
+                if label.startswith("tool-"):
+                    function = tool_calls[0]["function"]
+                    arguments = json.loads(function["arguments"])
+                    expected = "calculator" if label == "tool-sampled" else "write_file"
+                    required = ("expression",) if expected == "calculator" else ("path", "content")
+                    if function["name"] != expected or any(not isinstance(arguments.get(k), str) for k in required):
+                        raise RuntimeError("Invalid tool name/argument schema")
+                if label in ("json", "sampled-json"):
                     # Record strict-format compliance separately from content
                     # validity; a fenced JSON answer is not a raw-JSON pass.
                     stripped = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
@@ -231,15 +302,28 @@ try:
                 save("results.json", rows)
                 print(json.dumps(row), flush=True)
         stop()
-    if not args.state_only and set(args.arms) == {"off", "auto"}:
+    if not args.state_only and len(args.arms) > 1:
         by_key = {(row["arm"], row["repeat"], row["case"]): row for row in rows}
+        parity = []
+        reference_arm = "off" if "off" in args.arms else args.arms[0]
         for repeat in range(args.repeats):
             for label, _, _ in cases:
-                off = by_key[("off", repeat, label)]
-                auto = by_key[("auto", repeat, label)]
-                for key in ("content_sha256", "tool_sha256", "tool_count", "finish"):
-                    if off[key] != auto[key]:
-                        raise RuntimeError(f"Off/auto {label} repeat {repeat} diverged at {key}")
+                reference = by_key[(reference_arm, repeat, label)]
+                for arm in args.arms:
+                    if arm == reference_arm: continue
+                    other = by_key[(arm, repeat, label)]
+                    differences = [key for key in ("content_sha256", "tool_sha256", "tool_count", "finish")
+                                   if reference[key] != other[key]]
+                    differences += ["usage." + key for key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                                    if (reference.get("usage") or {}).get(key) !=
+                                       (other.get("usage") or {}).get(key)]
+                    parity.append({"arm": arm, "reference": reference_arm,
+                                   "repeat": repeat, "case": label, "differences": differences})
+                    save("parity.json", parity)
+                    if differences:
+                        message = f"{arm} {label} repeat {repeat} diverged from {reference_arm}: {differences}"
+                        if arm != "baseline": raise RuntimeError(message)
+                        print("BASELINE_PARITY_FAILURE:", message, flush=True)
     if args.validate_state:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}
         env["DS4_QWEN_MTP_HEAD"] = str(args.mtp)
@@ -249,8 +333,10 @@ try:
             env["QWEN_LAYER_DIAG_ROWS"] = os.environ["QWEN_LAYER_DIAG_ROWS"]
         if args.state_prompt_tokens:
             env["QWEN_TEST_CONTEXT"] = str(args.state_prompt_tokens)
+        if args.boundary_only:
+            env["QWEN_BOUNDARY_ONLY"] = "1"
         log = (args.output / "state-validation.log").open("x")
-        child = subprocess.Popen([str(ROOT / "tests/test_qwen_small_runtime"), str(args.model)],
+        child = subprocess.Popen([str(args.state_binary.resolve()), str(args.model)],
                                  cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
         if child.wait(timeout=300) != 0:
             raise RuntimeError("State/rewind/MTP validation failed")

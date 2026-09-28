@@ -1,0 +1,28 @@
+ds4: warming mapped tensor pages: 14.32 GiB
+ds4: warmed tensor pages in 1.177s (checksum=118778210)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.432 ms, residency requested in 172.844 ms, warmup 3.698 ms (mapped 14664.73 MiB from offset 10.49 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 14.32 GiB + dense Qwen KV pool 2.03 GiB = 16.60 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.2 wait=293.4 ms ok=1 fail=- il=0
+ds4: n-row n=11 encode=0.8 wait=182.6 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.6 wait=279.8 ms ok=1 fail=- il=0
+ds4: n-row n=4 encode=1.0 wait=68.6 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.8 wait=87.5 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.6 wait=89.9 ms ok=1 fail=- il=0
+SAMPLED_MTP case=0 depth=1 cycles=24 drafted=24 accepted=24 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=1 depth=4 cycles=11 drafted=42 accepted=37 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=2 depth=7 cycles=9 drafted=55 accepted=39 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=3 depth=4 cycles=11 drafted=42 accepted=37 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_MTP case=4 depth=-1 cycles=18 drafted=32 accepted=30 max_logit_error=0 RNG=exact tokens=exact
+SAMPLED_BOUNDARY stop_at=1 accepted=1 seen=1 exact=1
+SAMPLED_BOUNDARY stop_at=3 accepted=3 seen=3 exact=1
+GREEDY_TOOL_BOUNDARY accepted=3 full_logits=exact
+SMALL_RUNTIME_PASS model=/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q4_64A.gguf tokens=96 hot_bytes=216627200 MTP_drafted=300 accepted=243

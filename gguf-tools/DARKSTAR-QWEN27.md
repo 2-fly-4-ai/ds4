@@ -86,21 +86,31 @@ from the full target logits with the requested temperature, top-k, top-p and
 min-p. A mismatch restores recurrent state and leaves the rejected draw's RNG
 position untouched for the caller. No greedy tokens are substituted for samples.
 This lives in the shared session engine used by both API and CLI.
-Sampled API requests with tools stay serial: tool syntax can change the sampler
-mid-block, so they need token-aware protocol verification before acceleration.
-Older Q8/Q4 and sparse-Qwen layouts retain their existing sampled path. A Q8
-regression probe failed full-logit bit parity; greedy winner parity alone is
-not sufficient to enable the sampled verifier on another quantization layout.
+Sampled API tool calls use token-aware protocol boundaries: a proposed block
+stops before the parser changes between greedy syntax and sampled payload.
+Greedy syntax must retain the full next-token distribution at that boundary,
+not just its winning token. Audited dense Q8_0 and Q4_64A layouts also support
+sampled MTP through scalar-order verifier rows. Unaudited layouts retain the
+serial sampled path; greedy-winner parity alone is not sufficient.
 
-By default, sampled decoding measures two plain tokens, then compares windows of
-three speculative rounds by elapsed time per committed token. Unprofitable
-windows fall back for 32, then 64, then at most 128 plain tokens before retrying.
-This limits, but cannot eliminate, trial overhead on unpredictable prose.
+By default, sampled decoding measures two plain tokens, then learns the cost
+and accepted prefix lengths of depths 1, 2, 4 and 7. It chooses expected wall
+time per committed token, including proposal, verification and rollback. It
+starts NVFP4/BF16's batched verifier at depth four and Q8/Q4's scalar-order
+verifier at two; these are initial measurements, not permanently fixed depths. It
+refreshes the plain-token estimate periodically, pauses unprofitable drafting
+for 16/32/64/128 tokens, and probes again cheaply so a prose-to-code transition
+can recover. Learning is session-local and resets on a changed frontier or
+sampler. This limits, but cannot eliminate, trial overhead on unpredictable prose.
 An explicit `DS4_QWEN_MTP_K` overrides adaptation for fixed-depth experiments;
-`0` disables drafting. The existing temperature-zero path is unchanged.
+`0` disables drafting. Ordinary temperature-zero decoding keeps its existing
+policy; tool-boundary handling additionally preserves the full distribution.
 
 See `speed-bench/darkstar-sampled-mtp-20260927/README.md` for measured results and
 the scope of parity checks. This is not a claim of speedup for every sampled task.
+The adaptive-depth follow-up, including modest Darkstar changes versus stronger
+Q8 gains and the tool-boundary regression fix, is documented in
+[`speed-bench/qwen-adaptive-depth-20260929.md`](../speed-bench/qwen-adaptive-depth-20260929.md).
 
 ## Scope of runtime changes
 

@@ -65592,6 +65592,10 @@ typedef struct {
     uint8_t fingerprint[32];
 } ds4_vision_identity;
 
+#ifndef DS4_NO_GPU
+#include "ds4_qwen_policy.h"
+#endif
+
 struct ds4_session {
     ds4_engine *engine;
     ds4_dist_session *distributed;
@@ -65634,11 +65638,12 @@ struct ds4_session {
     bool glm_mtp_last_gate_skip;
     /* Dense Qwen sampled MTP learns actual cost per committed token, not
      * just acceptance. This state affects scheduling only, never sampling. */
+    ds4_qwen_policy qwen_sampled_mtp_cost;
     struct {
-        double plain_sec, trial_sec;
-        uint32_t plain_n, trials, tokens, skip, backoff;
-        int next_pos;
-    } qwen_sampled_mtp_cost;
+        unsigned drafted, accepted;
+        bool boundary;
+        double draft_sec, verify_sec, sample_sec, recover_sec;
+    } qwen_mtp_round;
     bool (*qwen_spec_stop_after)(void *, int);
     void *qwen_spec_stop_ud;
     float *glm_mtp_hc;
@@ -88660,13 +88665,25 @@ static bool qwen_sampled_mtp_supported(const ds4_session *s) {
 static int ds4_session_eval_qwen_nextn(
         ds4_session *s, int first_token, int max_tokens, int eos_token,
         float temperature, int top_k, float top_p, float min_p, uint64_t *rng,
-        int *accepted, int accepted_cap, char *err, size_t errlen) {
+        int *accepted, int accepted_cap, char *err, size_t errlen,
+        int adaptive_depth) {
     if (!s || !s->engine || !accepted || max_tokens <= 0 || accepted_cap <= 0)
         return 0;
     const bool sampled = temperature > 0.0f;
+    memset(&s->qwen_mtp_round, 0, sizeof(s->qwen_mtp_round));
+    /* Tool syntax can switch back to sampling after an accepted draft. A
+     * one-hot greedy result cannot serve as the next payload distribution. */
+    const bool full_logits = sampled || s->qwen_spec_stop_after != NULL;
     if (sampled && !rng) {
         snprintf(err, errlen, "Qwen NextN sampling requires an RNG");
         return -1;
+    }
+    if (s->qwen_spec_stop_after && !qwen_sampled_mtp_supported(s)) {
+        /* A tool boundary may require sampled logits even during greedy
+         * syntax. Unverified matrix layouts keep the ordinary distribution. */
+        if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
+        accepted[0] = first_token;
+        return 1;
     }
     ds4_engine *e = s->engine;
     if (!ds4_session_qwen_activate(s, err, errlen)) return -1;
@@ -88679,7 +88696,8 @@ static int ds4_session_eval_qwen_nextn(
     }
 
     const char *depth = getenv("DS4_QWEN_MTP_K");
-    int k = depth && depth[0] ? atoi(depth) : 4;
+    int k = depth && depth[0] ? atoi(depth) :
+        adaptive_depth >= 0 ? adaptive_depth : 4;
     if (k > 7) k = 7;
     if (k > max_tokens - 1) k = max_tokens - 1;
     if (k > accepted_cap - 1) k = accepted_cap - 1;
@@ -88696,12 +88714,14 @@ static int ds4_session_eval_qwen_nextn(
      * the first token before drafting; no suffix may cross that boundary. */
     if (s->qwen_spec_stop_after &&
         s->qwen_spec_stop_after(s->qwen_spec_stop_ud, first_token)) {
+        s->qwen_mtp_round.boundary = true;
         if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
         accepted[0] = first_token;
         return 1;
     }
 
     int drafts[8] = {0};
+    const double draft_start = sampled ? now_sec() : 0;
     int drafted = 0;
     int cur_token = first_token;
     uint32_t cur_pos = s->checkpoint.len > 0 ?
@@ -88725,15 +88745,19 @@ static int ds4_session_eval_qwen_nextn(
         return 1;
     }
 
+    const double verify_start = sampled ? now_sec() : 0;
+    s->qwen_mtp_round.drafted = (unsigned)drafted;
+    s->qwen_mtp_round.draft_sec = verify_start - draft_start;
+
     int verify_tokens[8];
     int verify_argmax[8] = {0};
     float verify_hidden[8 * DS4_N_EMBD];
-    float *verify_logits = sampled ?
+    float *verify_logits = full_logits ?
         xmalloc(((size_t)drafted + 1u) * DS4_N_VOCAB * sizeof(float)) : NULL;
     verify_tokens[0] = first_token;
     for (int i = 0; i < drafted; i++) verify_tokens[i + 1] = drafts[i];
     if (!qwen_hybrid_metal_forward_tokens(
-            verify_logits, sampled ? NULL : verify_argmax, verify_hidden, NULL, NULL, 0,
+            verify_logits, full_logits ? NULL : verify_argmax, verify_hidden, NULL, NULL, 0,
             &e->model, &e->weights, verify_tokens,
             (uint32_t)drafted + 1u, (uint32_t)s->checkpoint.len, true, false)) {
         s->checkpoint_valid = false;
@@ -88742,6 +88766,8 @@ static int ds4_session_eval_qwen_nextn(
         return -1;
     }
 
+    const double sample_start = sampled ? now_sec() : 0;
+    s->qwen_mtp_round.verify_sec = sample_start - verify_start;
     int matched = 0;
     while (matched < drafted) {
         /* Drafts are deterministic proposals, not samples from the target.
@@ -88753,16 +88779,23 @@ static int ds4_session_eval_qwen_nextn(
         const uint64_t before = sampled ? *rng : 0;
         const int next = sampled ? sample_top_p_min_p(
             verify_logits + (size_t)matched * DS4_N_VOCAB, DS4_N_VOCAB,
-            temperature, top_k, top_p, min_p, rng, s->sample_probs) : verify_argmax[matched];
+            temperature, top_k, top_p, min_p, rng, s->sample_probs) :
+            full_logits ? sample_argmax(verify_logits + (size_t)matched * DS4_N_VOCAB,
+                                       DS4_N_VOCAB) : verify_argmax[matched];
         if (next != drafts[matched]) {
             if (sampled) *rng = before;
             break;
         }
         matched++;
         if (s->qwen_spec_stop_after &&
-            s->qwen_spec_stop_after(s->qwen_spec_stop_ud, drafts[matched - 1]))
+            s->qwen_spec_stop_after(s->qwen_spec_stop_ud, drafts[matched - 1])) {
+            s->qwen_mtp_round.boundary = true;
             break;
+        }
     }
+    const double recover_start = sampled ? now_sec() : 0;
+    s->qwen_mtp_round.sample_sec = recover_start - sample_start;
+    s->qwen_mtp_round.accepted = (unsigned)matched;
     s->mtp_probe_total += (uint64_t)drafted;
     s->mtp_probe_hit += (uint64_t)matched;
     if (matched < drafted && !qwen_hybrid_restore_gdn_prefix((uint32_t)matched)) {
@@ -88772,9 +88805,9 @@ static int ds4_session_eval_qwen_nextn(
         return -1;
     }
 
-    /* Greedy callers only need the next winner.  Avoid a 248k-float readback by
-     * representing the verified row as an exact one-hot argmax distribution. */
-    if (sampled) {
+    /* Greedy callers without a protocol boundary only need the next winner.
+     * Represent that row as a one-hot argmax distribution to avoid readback. */
+    if (full_logits) {
         memcpy(s->logits, verify_logits + (size_t)matched * DS4_N_VOCAB,
                (size_t)DS4_N_VOCAB * sizeof(s->logits[0]));
     } else {
@@ -88794,6 +88827,7 @@ static int ds4_session_eval_qwen_nextn(
     }
     s->checkpoint_valid = true;
     s->mtp_draft_valid = false;
+    s->qwen_mtp_round.recover_sec = sampled ? now_sec() - recover_start : 0;
     return matched + 1;
 }
 
@@ -88802,7 +88836,7 @@ static int ds4_session_eval_qwen_nextn_argmax(
         int *accepted, int accepted_cap, char *err, size_t errlen) {
     return ds4_session_eval_qwen_nextn(s, first_token, max_tokens, eos_token,
                                      0.0f, 0, 0.0f, 0.0f, NULL,
-                                     accepted, accepted_cap, err, errlen);
+                                     accepted, accepted_cap, err, errlen, -1);
 }
 
 static int ds4_session_eval_qwen_nextn_sampled(
@@ -88811,52 +88845,55 @@ static int ds4_session_eval_qwen_nextn_sampled(
         int *accepted, int accepted_cap, char *err, size_t errlen) {
     if (!s || !accepted || !rng || max_tokens <= 0 || accepted_cap <= 0)
         return 0;
-    /* An explicit depth remains a fixed-depth diagnostic/benchmark override.
-     * Otherwise calibrate with two ordinary tokens, then measure windows of
-     * three speculative rounds. Unprofitable windows back off exponentially;
-     * retrying later lets prose transition into profitable code or a list. */
+    /* Explicit depth is a diagnostic override. Auto learns depth and pauses
+     * from wall time, with ordinary tokens refreshing the cost of fallback.
+     * A changed frontier or sampler begins fresh evidence for this request. */
     const char *depth = getenv("DS4_QWEN_MTP_K");
     if ((depth && depth[0]) || max_tokens < 2 || accepted_cap < 2 || first_token == eos_token)
         return ds4_session_eval_qwen_nextn(s, first_token, max_tokens, eos_token,
-            temperature, top_k, top_p, min_p, rng, accepted, accepted_cap, err, errlen);
-    if (s->qwen_sampled_mtp_cost.next_pos != s->checkpoint.len)
-        memset(&s->qwen_sampled_mtp_cost, 0, sizeof(s->qwen_sampled_mtp_cost));
-    const bool plain = s->qwen_sampled_mtp_cost.plain_n < 2 || s->qwen_sampled_mtp_cost.skip > 0;
+            temperature, top_k, top_p, min_p, rng, accepted, accepted_cap, err, errlen, -1);
+    ds4_qwen_policy *p = &s->qwen_sampled_mtp_cost;
+    if (p->next_pos != s->checkpoint.len || p->temperature != temperature ||
+        p->top_k != top_k || p->top_p != top_p || p->min_p != min_p) {
+        memset(p, 0, sizeof(*p));
+        p->temperature = temperature;
+        p->top_k = top_k;
+        p->top_p = top_p;
+        p->min_p = min_p;
+        /* NVFP4/BF16 has a genuinely batched exact verifier; seed its cost
+         * measurement at four draft tokens. Q8/Q4 exact scalar-order rows start at
+         * two. This is only the first probe, never a fixed model policy. */
+        p->depth = s->engine->weights.output->type == DS4_TENSOR_NVFP4 ? 4 : 2;
+    }
+    const unsigned k = ds4_qwen_policy_depth(p);
     const double start = now_sec();
     int n;
-    if (plain) {
+    if (k == 0) {
         if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
         accepted[0] = first_token;
         n = 1;
     } else {
         n = ds4_session_eval_qwen_nextn(s, first_token, max_tokens, eos_token,
-            temperature, top_k, top_p, min_p, rng, accepted, accepted_cap, err, errlen);
+            temperature, top_k, top_p, min_p, rng, accepted, accepted_cap, err, errlen, (int)k);
         if (n <= 0) return n;
     }
     const double elapsed = now_sec() - start;
-    s->qwen_sampled_mtp_cost.next_pos = s->checkpoint.len;
-    if (plain) {
-        s->qwen_sampled_mtp_cost.plain_sec = s->qwen_sampled_mtp_cost.plain_n == 0 ? elapsed :
-            .75 * s->qwen_sampled_mtp_cost.plain_sec + .25 * elapsed;
-        if (s->qwen_sampled_mtp_cost.plain_n < 2) s->qwen_sampled_mtp_cost.plain_n++;
-        if (s->qwen_sampled_mtp_cost.skip > 0) s->qwen_sampled_mtp_cost.skip--;
+    p->next_pos = s->checkpoint.len;
+    if (k == 0) {
+        ds4_qwen_policy_plain(p, elapsed);
     } else {
-        s->qwen_sampled_mtp_cost.trial_sec += elapsed;
-        s->qwen_sampled_mtp_cost.tokens += (uint32_t)n;
-        if (++s->qwen_sampled_mtp_cost.trials >= 3) {
-            const double per_token = s->qwen_sampled_mtp_cost.trial_sec / s->qwen_sampled_mtp_cost.tokens;
-            const bool profitable = per_token < .95 * s->qwen_sampled_mtp_cost.plain_sec;
-            s->qwen_sampled_mtp_cost.backoff = profitable ? 0 :
-                (s->qwen_sampled_mtp_cost.backoff == 0 ? 32 :
-                 (s->qwen_sampled_mtp_cost.backoff < 128 ? s->qwen_sampled_mtp_cost.backoff * 2 : 128));
-            s->qwen_sampled_mtp_cost.skip = s->qwen_sampled_mtp_cost.backoff;
-            if (getenv("DS4_QWEN_MTP_PROFILE"))
-                fprintf(stderr, "ds4: sampled Qwen MTP %.2f ms/token vs plain %.2f; skip=%u\n",
-                    1e3 * per_token, 1e3 * s->qwen_sampled_mtp_cost.plain_sec,
-                    s->qwen_sampled_mtp_cost.skip);
-            s->qwen_sampled_mtp_cost.trial_sec = 0;
-            s->qwen_sampled_mtp_cost.trials = s->qwen_sampled_mtp_cost.tokens = 0;
-        }
+        ds4_qwen_policy_observe(p, k, s->qwen_mtp_round.drafted,
+            s->qwen_mtp_round.accepted, (unsigned)n, elapsed,
+            s->qwen_mtp_round.boundary);
+        if (getenv("DS4_QWEN_MTP_PROFILE"))
+            fprintf(stderr, "ds4: sampled Qwen route depth=%u drafted=%u accepted=%u "
+                "draft_ms=%.3f verify_ms=%.3f sample_ms=%.3f recover_ms=%.3f "
+                "ms/token=%.3f plain_ms=%.3f next_depth=%u skip=%u boundary=%d\n",
+                k, s->qwen_mtp_round.drafted, s->qwen_mtp_round.accepted,
+                1e3*s->qwen_mtp_round.draft_sec, 1e3*s->qwen_mtp_round.verify_sec,
+                1e3*s->qwen_mtp_round.sample_sec, 1e3*s->qwen_mtp_round.recover_sec,
+                1e3*elapsed/n, 1e3*p->plain_sec, ds4_qwen_policy_depth(p),
+                p->skip, s->qwen_mtp_round.boundary);
     }
     return n;
 }
