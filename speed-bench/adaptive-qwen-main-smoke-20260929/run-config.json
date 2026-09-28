@@ -1,0 +1,27 @@
+{
+  "model": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+  "mtp": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+  "output": "speed-bench/adaptive-qwen-main-smoke-20260929",
+  "context": 4096,
+  "tokens": 96,
+  "repeats": 1,
+  "binary": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+  "baseline_binary": null,
+  "interleave": false,
+  "stream": true,
+  "vary_seed": false,
+  "temperature": null,
+  "background_lines": 0,
+  "validate_state": false,
+  "state_only": false,
+  "state_prompt_tokens": 0,
+  "state_binary": "/Users/brianfarley/Developer/github-projects/projects/ds4/tests/test_qwen_small_runtime",
+  "boundary_only": false,
+  "cases": [
+    "sampled-code",
+    "tool-code-sampled"
+  ],
+  "arms": [
+    "auto"
+  ]
+}

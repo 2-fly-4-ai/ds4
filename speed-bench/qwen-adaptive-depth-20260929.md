@@ -4,6 +4,20 @@ Baseline: `9958a9e` on this M5 Max 128 GB. Existing weights and quants are
 unchanged. This work changes scheduling in the shared session engine, not
 Metal kernels, the sampler, or the DeepSeek/GLM/Qwen-Next controllers.
 
+## Installed status
+
+Implemented on local `main` in `58d1894c`; `make -j4 all test-qwen-policy`
+passed and rebuilt the CLI, server, agent, bench and eval executables. Nothing
+was pushed remotely during this task. Existing unrelated working files were
+left alone.
+
+The rebuilt production server passed a final streamed Darkstar code/tool smoke
+test (`adaptive-qwen-main-smoke-20260929/`). The GLM profile was restored using
+the rebuilt server, reports ready with context 262144, and a live API canary
+returned exactly `OK`. No benchmark worker remains running. The new controller
+is automatic in the shared API/CLI/agent session path when a supported sampled
+dense-Qwen request reaches neural speculation. No new user-facing flag is needed.
+
 ## What changed
 
 - Two ordinary tokens calibrate fallback cost. The controller learns full
