@@ -1,0 +1,53 @@
+GUARD command=['tests/test_qwen_small_runtime', '/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf'] initial_swap_mb=4.25
+ds4: warming mapped tensor pages: 25.49 GiB
+ds4: warmed tensor pages in 1.498s (checksum=204400380)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.742 ms, residency requested in 134.989 ms, warmup 3.418 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.2 wait=335.8 ms ok=1 fail=- il=0
+ds4: n-row n=11 encode=0.6 wait=210.6 ms ok=1 fail=- il=0
+ds4: n-row n=2 encode=0.7 wait=63.2 ms ok=1 fail=- il=0
+VERIFY_ROWS context=27 rows=2 pass=0 arm=0 ms=64.107000 logits=exact
+ds4: n-row n=2 encode=0.5 wait=60.4 ms ok=1 fail=- il=0
+VERIFY_ROWS context=27 rows=2 pass=0 arm=1 ms=61.005000 logits=exact
+ds4: n-row n=2 encode=0.4 wait=60.4 ms ok=1 fail=- il=0
+VERIFY_ROWS context=27 rows=2 pass=1 arm=1 ms=60.873000 logits=exact
+ds4: n-row n=2 encode=0.4 wait=62.9 ms ok=1 fail=- il=0
+VERIFY_ROWS context=27 rows=2 pass=1 arm=0 ms=63.368000 logits=exact
+VERIFY_ROWS context=27 rows=2 pass=2 arm=0 ms=65.563000 logits=exact
+VERIFY_ROWS context=27 rows=2 pass=2 arm=1 ms=63.832000 logits=exact
+VERIFY_ROWS context=27 rows=2 pass=3 arm=1 ms=64.009000 logits=exact
+VERIFY_ROWS context=27 rows=2 pass=3 arm=0 ms=69.333000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=0 arm=0 ms=89.672000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=0 arm=1 ms=74.012000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=1 arm=1 ms=77.681000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=1 arm=0 ms=93.995000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=2 arm=0 ms=95.421000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=2 arm=1 ms=84.274000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=3 arm=1 ms=80.331000 logits=exact
+VERIFY_ROWS context=27 rows=3 pass=3 arm=0 ms=97.234000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=0 arm=0 ms=139.338000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=0 arm=1 ms=125.544000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=1 arm=1 ms=120.715000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=1 arm=0 ms=135.556000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=2 arm=0 ms=133.088000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=2 arm=1 ms=116.216000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=3 arm=1 ms=112.842000 logits=exact
+VERIFY_ROWS context=27 rows=5 pass=3 arm=0 ms=130.007000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=0 arm=0 ms=198.529000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=0 arm=1 ms=159.031000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=1 arm=1 ms=151.289000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=1 arm=0 ms=186.289000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=2 arm=0 ms=183.700000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=2 arm=1 ms=145.726000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=3 arm=1 ms=147.952000 logits=exact
+VERIFY_ROWS context=27 rows=8 pass=3 arm=0 ms=182.856000 logits=exact
+GUARD exit=0 reason=None seconds=8.035 final_swap_mb=4.25

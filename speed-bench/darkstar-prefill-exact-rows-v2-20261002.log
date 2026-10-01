@@ -1,0 +1,41 @@
+GUARD command=['tests/test_darkstar_prefill_caps_v2', '/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf'] initial_swap_mb=4.25
+ds4: warming mapped tensor pages: 25.49 GiB
+ds4: warmed tensor pages in 1.462s (checksum=204400380)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.745 ms, residency requested in 139.105 ms, warmup 4.162 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.1 wait=331.7 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=247.5 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=277.8 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=327.6 ms ok=1 fail=- il=0
+CAP_CHECK case=0 prompt=65 arm=0 cap=16 seconds=1.251725 tps=51.928 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+ds4: n-row n=16 encode=0.6 wait=247.4 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=281.3 ms ok=1 fail=- il=0
+CAP_CHECK case=0 prompt=65 arm=1 cap=16 seconds=1.202179 tps=54.068 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=0 prompt=65 arm=2 cap=32 seconds=1.179636 tps=55.102 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=0 prompt=65 arm=3 cap=64 seconds=1.151355 tps=56.455 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=1 prompt=129 arm=0 cap=16 seconds=2.664319 tps=48.418 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=1 prompt=129 arm=1 cap=16 seconds=2.206283 tps=58.469 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=1 prompt=129 arm=2 cap=32 seconds=2.136756 tps=60.372 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=1 prompt=129 arm=3 cap=64 seconds=2.093733 tps=61.612 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=2 prompt=257 arm=0 cap=16 seconds=4.992977 tps=51.472 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=2 prompt=257 arm=1 cap=16 seconds=4.161829 tps=61.752 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=2 prompt=257 arm=2 cap=32 seconds=4.018348 tps=63.957 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_CHECK case=2 prompt=257 arm=3 cap=64 seconds=3.965537 tps=64.808 logits_exact=1 state_exact=1 tokens_rng_exact=1 max_error=0
+CAP_TIMING pass=0 arm=0 cap=16 seconds=40.373588 tps=50.726 logits_exact=1
+CAP_TIMING pass=0 arm=1 cap=16 seconds=34.845696 tps=58.773 logits_exact=1
+CAP_TIMING pass=0 arm=2 cap=32 seconds=34.169083 tps=59.937 logits_exact=1
+CAP_TIMING pass=0 arm=3 cap=64 seconds=34.154803 tps=59.962 logits_exact=1
+CAP_TIMING pass=1 arm=3 cap=64 seconds=34.334501 tps=59.648 logits_exact=1
+CAP_TIMING pass=1 arm=2 cap=32 seconds=35.044294 tps=58.440 logits_exact=1
+CAP_TIMING pass=1 arm=1 cap=16 seconds=36.433596 tps=56.212 logits_exact=1
+CAP_TIMING pass=1 arm=0 cap=16 seconds=43.954992 tps=46.593 logits_exact=1
+CAP_RESULT baseline=1 eligible16=1 eligible32=1 eligible64=1
+GUARD exit=0 reason=None seconds=339.453 final_swap_mb=4.25

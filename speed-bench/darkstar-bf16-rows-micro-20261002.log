@@ -1,0 +1,200 @@
+GUARD command=['tests/test_qwen_bf16_rows'] initial_swap_mb=4.25
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.043 ms, residency requested in 3.385 ms, warmup 3.770 ms (mapped 128.00 MiB from offset 0.00 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=1 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=2 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=3 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=4 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=5 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=7 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=8 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=9 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=16 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=17 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=32 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=33 m=35 rows=64 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=1 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=2 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=3 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=4 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=5 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=7 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=8 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=9 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=16 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=17 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=32 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=257 m=35 rows=64 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=1 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=2 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=3 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=4 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=5 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=7 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=8 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=9 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=16 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=17 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=32 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=512 m=35 rows=64 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=1 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=2 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=3 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=4 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=5 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=7 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=8 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=9 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=16 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=17 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=32 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=1025 m=35 rows=64 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=1 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=1 pass=0 arm=0 ms=0.412900
+BF16_ROWS_TIME rows=1 pass=0 arm=1 ms=0.310700
+BF16_ROWS_TIME rows=1 pass=1 arm=1 ms=0.263200
+BF16_ROWS_TIME rows=1 pass=1 arm=0 ms=0.205100
+BF16_ROWS_TIME rows=1 pass=2 arm=0 ms=0.202400
+BF16_ROWS_TIME rows=1 pass=2 arm=1 ms=0.204100
+BF16_ROWS_TIME rows=1 pass=3 arm=1 ms=0.199200
+BF16_ROWS_TIME rows=1 pass=3 arm=0 ms=0.233200
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=2 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=2 pass=0 arm=0 ms=0.227200
+BF16_ROWS_TIME rows=2 pass=0 arm=1 ms=0.201000
+BF16_ROWS_TIME rows=2 pass=1 arm=1 ms=0.238300
+BF16_ROWS_TIME rows=2 pass=1 arm=0 ms=0.209500
+BF16_ROWS_TIME rows=2 pass=2 arm=0 ms=0.216500
+BF16_ROWS_TIME rows=2 pass=2 arm=1 ms=0.201400
+BF16_ROWS_TIME rows=2 pass=3 arm=1 ms=0.199300
+BF16_ROWS_TIME rows=2 pass=3 arm=0 ms=0.211100
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=3 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=3 pass=0 arm=0 ms=0.260600
+BF16_ROWS_TIME rows=3 pass=0 arm=1 ms=0.202900
+BF16_ROWS_TIME rows=3 pass=1 arm=1 ms=0.236600
+BF16_ROWS_TIME rows=3 pass=1 arm=0 ms=0.257500
+BF16_ROWS_TIME rows=3 pass=2 arm=0 ms=0.254600
+BF16_ROWS_TIME rows=3 pass=2 arm=1 ms=0.238400
+BF16_ROWS_TIME rows=3 pass=3 arm=1 ms=0.202600
+BF16_ROWS_TIME rows=3 pass=3 arm=0 ms=0.260700
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=4 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=4 pass=0 arm=0 ms=0.304100
+BF16_ROWS_TIME rows=4 pass=0 arm=1 ms=0.215700
+BF16_ROWS_TIME rows=4 pass=1 arm=1 ms=0.217400
+BF16_ROWS_TIME rows=4 pass=1 arm=0 ms=0.341700
+BF16_ROWS_TIME rows=4 pass=2 arm=0 ms=0.301500
+BF16_ROWS_TIME rows=4 pass=2 arm=1 ms=0.217100
+BF16_ROWS_TIME rows=4 pass=3 arm=1 ms=0.213200
+BF16_ROWS_TIME rows=4 pass=3 arm=0 ms=0.303800
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=5 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=5 pass=0 arm=0 ms=0.369900
+BF16_ROWS_TIME rows=5 pass=0 arm=1 ms=0.247300
+BF16_ROWS_TIME rows=5 pass=1 arm=1 ms=0.247900
+BF16_ROWS_TIME rows=5 pass=1 arm=0 ms=0.420800
+BF16_ROWS_TIME rows=5 pass=2 arm=0 ms=0.379000
+BF16_ROWS_TIME rows=5 pass=2 arm=1 ms=0.246500
+BF16_ROWS_TIME rows=5 pass=3 arm=1 ms=0.254800
+BF16_ROWS_TIME rows=5 pass=3 arm=0 ms=0.377200
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=7 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=7 pass=0 arm=0 ms=0.449600
+BF16_ROWS_TIME rows=7 pass=0 arm=1 ms=0.284200
+BF16_ROWS_TIME rows=7 pass=1 arm=1 ms=0.288300
+BF16_ROWS_TIME rows=7 pass=1 arm=0 ms=0.488000
+BF16_ROWS_TIME rows=7 pass=2 arm=0 ms=0.452000
+BF16_ROWS_TIME rows=7 pass=2 arm=1 ms=0.282200
+BF16_ROWS_TIME rows=7 pass=3 arm=1 ms=0.279200
+BF16_ROWS_TIME rows=7 pass=3 arm=0 ms=0.447600
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=8 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=8 pass=0 arm=0 ms=0.497500
+BF16_ROWS_TIME rows=8 pass=0 arm=1 ms=0.346100
+BF16_ROWS_TIME rows=8 pass=1 arm=1 ms=0.304900
+BF16_ROWS_TIME rows=8 pass=1 arm=0 ms=0.493700
+BF16_ROWS_TIME rows=8 pass=2 arm=0 ms=0.497000
+BF16_ROWS_TIME rows=8 pass=2 arm=1 ms=0.354800
+BF16_ROWS_TIME rows=8 pass=3 arm=1 ms=0.303300
+BF16_ROWS_TIME rows=8 pass=3 arm=0 ms=0.529000
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=9 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=9 pass=0 arm=0 ms=0.535900
+BF16_ROWS_TIME rows=9 pass=0 arm=1 ms=0.377400
+BF16_ROWS_TIME rows=9 pass=1 arm=1 ms=0.410400
+BF16_ROWS_TIME rows=9 pass=1 arm=0 ms=0.538900
+BF16_ROWS_TIME rows=9 pass=2 arm=0 ms=0.549000
+BF16_ROWS_TIME rows=9 pass=2 arm=1 ms=0.414700
+BF16_ROWS_TIME rows=9 pass=3 arm=1 ms=0.376100
+BF16_ROWS_TIME rows=9 pass=3 arm=0 ms=0.539400
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=16 tails_bounds_offsets=PASS
+BF16_ROWS_TIME rows=16 pass=0 arm=0 ms=0.941100
+BF16_ROWS_TIME rows=16 pass=0 arm=1 ms=0.583600
+BF16_ROWS_TIME rows=16 pass=1 arm=1 ms=0.621000
+BF16_ROWS_TIME rows=16 pass=1 arm=0 ms=0.940700
+BF16_ROWS_TIME rows=16 pass=2 arm=0 ms=0.945700
+BF16_ROWS_TIME rows=16 pass=2 arm=1 ms=0.621800
+BF16_ROWS_TIME rows=16 pass=3 arm=1 ms=0.615300
+BF16_ROWS_TIME rows=16 pass=3 arm=0 ms=0.943400
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=17 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=32 tails_bounds_offsets=PASS
+ds4: GLM-5.3 Qwen BF16 rows range is outside the mapped model
+BF16_ROWS_EXACT k=5120 m=10240 rows=64 tails_bounds_offsets=PASS
+BF16_ROWS_PASS
+GUARD exit=0 reason=None seconds=2.009 final_swap_mb=4.25

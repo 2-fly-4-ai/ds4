@@ -78,6 +78,47 @@ kernel void kernel_glm53_mul_mv_bf16_f32(
     if (lane == 0u) out[(ulong)token * args.out_dim + out_row] = sum;
 }
 
+/* Dense Qwen: share a BF16 weight load across four token rows,
+ * while retaining the scalar kernel's lane assignment, FMA order and sum.
+ * No half activation conversion or matrix-unit reduction is used. */
+kernel void kernel_qwen_mul_mv_bf16_f32_rows4(
+        constant glm53_bf16_matmul_args &args,
+        device const ushort *weights,
+        device const float *x,
+        device float *out,
+        uint2 tg [[threadgroup_position_in_grid]],
+        ushort lane [[thread_index_in_simdgroup]],
+        ushort sg [[simdgroup_index_in_threadgroup]],
+        ushort nsg [[simdgroups_per_threadgroup]]) {
+    const uint row=tg.x*(uint)nsg+sg, first=tg.y*4u;
+    if(row>=args.out_dim)return;
+    device const ushort *w=weights+(ulong)row*args.in_dim;
+    float sums[4]={0,0,0,0};
+    uint k=lane;
+    for(;k+224u<args.in_dim;k+=256u) {
+        float ws[8];
+#pragma clang loop unroll(full)
+        for(uint j=0;j<8;j++)ws[j]=glm53_bf16_to_f32(w[k+j*32u]);
+#pragma clang loop unroll(full)
+        for(uint c=0;c<4;c++)if(first+c<args.n_rows) {
+            device const float *xr=x+(ulong)(first+c)*args.in_dim;
+#pragma clang loop unroll(full)
+            for(uint j=0;j<8;j++)sums[c]=fma(ws[j],xr[k+j*32u],sums[c]);
+        }
+    }
+    for(;k<args.in_dim;k+=32u) {
+        float value=glm53_bf16_to_f32(w[k]);
+#pragma clang loop unroll(full)
+        for(uint c=0;c<4;c++)if(first+c<args.n_rows)
+            sums[c]=fma(value,x[(ulong)(first+c)*args.in_dim+k],sums[c]);
+    }
+#pragma clang loop unroll(full)
+    for(uint c=0;c<4;c++) {
+        float value=simd_sum(sums[c]);
+        if(lane==0&&first+c<args.n_rows)out[(ulong)(first+c)*args.out_dim+row]=value;
+    }
+}
+
 struct glm53_bf16_block16 {
     ushort v[16];
 };

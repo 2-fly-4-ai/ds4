@@ -171,6 +171,29 @@ static void greedy_tool_boundary_check(ds4_session *s, int prompt_len) {
  printf("GREEDY_TOOL_BOUNDARY accepted=%d full_logits=exact\n",n);
  free(logits);
 }
+static void verifier_rows_bench(ds4_session *s, int prompt_len) {
+ char err[512]={0};int tokens[8];size_t rowbytes=(size_t)DS4_N_VOCAB*sizeof(float);
+ float *ref=malloc(8*rowbytes),*got=malloc(8*rowbytes);check(ref&&got,"verifier bench memory");
+ check(ds4_session_mark_rewind_point(s),"verifier bench mark");
+ for(int i=0;i<8;i++) {
+  tokens[i]=ds4_session_argmax(s);check(!ds4_session_eval(s,tokens[i],err,sizeof(err)),err);
+  memcpy((char*)ref+i*rowbytes,s->logits,rowbytes);
+ }
+ const int widths[]={2,3,5,8};
+ for(size_t w=0;w<sizeof(widths)/sizeof(*widths);w++)for(int pass=0;pass<4;pass++)for(int a=0;a<2;a++) {
+  int arm=pass%2?1-a:a,n=widths[w];
+  ds4_session_rewind(s,prompt_len);check(s->checkpoint_valid,"verifier bench rewind");
+  setenv("DS4_QWEN_BF16_ROWS",arm?"1":"0",1);
+  double t=now_sec();
+  check(qwen_hybrid_metal_forward_tokens(got,NULL,NULL,NULL,NULL,0,&s->engine->model,&s->engine->weights,tokens,n,prompt_len,true,false),"verifier bench forward");
+  double elapsed=now_sec()-t;
+  check(!memcmp(ref,got,n*rowbytes),"verifier every row scalar-bit parity");
+  for(int i=0;i<n;i++)token_vec_push(&s->checkpoint,tokens[i]);
+  printf("VERIFY_ROWS context=%d rows=%d pass=%d arm=%d ms=%.6f logits=exact\n",prompt_len,n,pass,arm,elapsed*1000);
+  fflush(stdout);
+ }
+ unsetenv("DS4_QWEN_BF16_ROWS");free(ref);free(got);
+}
 static void run_model(const char *path) {
  int engine_context=getenv("QWEN_ENGINE_CONTEXT")?atoi(getenv("QWEN_ENGINE_CONTEXT")):4096;
  if(engine_context<4096)engine_context=4096;
@@ -193,6 +216,11 @@ static void run_model(const char *path) {
  encode_chat_prompt(&e->vocab,NULL,"Tell a story about a lost sailor.",DS4_THINK_NONE,&other);
  ds4_session *s=NULL,*b=NULL;check(!ds4_session_create(&s,e,engine_context),"session");
  check(!ds4_session_sync(s,&prompt,err,sizeof(err)),err);
+ if(getenv("QWEN_VERIFY_BENCH")) {
+  verifier_rows_bench(s,prompt.len);
+  ds4_session_free(s);ds4_tokens_free(&prompt);ds4_tokens_free(&other);ds4_engine_close(e);
+  return;
+ }
  if(getenv("QWEN_BOUNDARY_ONLY")) {
   check(ds4_session_mark_rewind_point(s),"boundary mark");
   greedy_tool_boundary_check(s,prompt.len);

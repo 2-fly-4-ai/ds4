@@ -3529,6 +3529,11 @@ int ds4_gpu_glm53_embedding_bf16(
         uint32_t              n_embd,
         uint32_t              n_vocab);
 
+/* Shared weight reads with the ordinary BF16 matvec's exact FP32 reduction. */
+int ds4_gpu_qwen_bf16_rows_tensor(
+        ds4_gpu_tensor *out, const void *model_map, uint64_t model_size,
+        uint64_t weight_offset, uint32_t in_dim, uint32_t out_dim,
+        const ds4_gpu_tensor *x, uint32_t n_rows);
 int ds4_gpu_glm53_matmul_bf16(
         ds4_gpu_tensor       *out,
         const void           *model_map,

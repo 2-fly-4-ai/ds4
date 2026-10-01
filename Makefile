@@ -402,6 +402,12 @@ test: test-qwen-policy
 tests/test_qwen_small_runtime: tests/test_qwen_small_runtime.c ds4.c ds4.h ds4_gpu.h ds4_qwen_policy.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o
 	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o $(METAL_LDLIBS)
 
+tests/test_qwen_bf16_rows: tests/test_qwen_bf16_rows.c ds4_gpu.h ds4_metal.o ds4_image.o
+	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_metal.o ds4_image.o $(METAL_LDLIBS)
+
+tests/test_darkstar_prefill_caps: tests/test_darkstar_prefill_caps.c ds4.c ds4.h ds4_gpu.h ds4_qwen_policy.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o
+	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o $(METAL_LDLIBS)
+
 tests/test_qwen_prefill_port: tests/test_qwen_prefill_port.c tests/test_ds4_hot_rewind.c ds4.c ds4.h ds4_gpu.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o
 	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o $(METAL_LDLIBS)
 
@@ -745,6 +751,7 @@ clean:
 	$(RM) tests/test_qwen35_gdn_port
 	$(RM) tests/test_qwen35_contract
 	$(RM) tests/test_qwen_small_runtime
+	$(RM) tests/test_qwen_bf16_rows tests/test_darkstar_prefill_caps
 	$(RM) tests/test_qwen_policy
 	$(RM) tests/test_qwen35_moe_port
 	$(RM) tests/qwen_fixed_token_probe

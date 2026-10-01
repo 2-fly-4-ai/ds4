@@ -29,6 +29,9 @@ parser.add_argument("--tokens", type=int, default=192)
 parser.add_argument("--repeats", type=int, default=2)
 parser.add_argument("--binary", type=Path, default=ROOT / "ds4-server")
 parser.add_argument("--baseline-binary", type=Path)
+parser.add_argument("--standalone", action="store_true", help="No supervised service is running; leave it stopped")
+parser.add_argument("--candidate-env", action="append", default=[], metavar="KEY=VALUE", help="Diagnostic override on the auto arm only")
+parser.add_argument("--baseline-env", action="append", default=[], metavar="KEY=VALUE", help="Diagnostic override on the baseline arm only")
 parser.add_argument("--interleave", action="store_true", help="Reverse arm order on alternate passes")
 parser.add_argument("--stream", action="store_true", help="Measure SSE time to first content/tool token")
 parser.add_argument("--vary-seed", action="store_true", help="Use seed 42 + repeat, matched across arms")
@@ -50,7 +53,9 @@ for p in (args.model, args.mtp, args.binary):
     if not p.is_file():
         raise SystemExit(f"Missing {p}")
 args.output.mkdir(parents=True, exist_ok=False)
-token = os.environ["DS4_PROFILE_CONTROL_TOKEN"]
+token = os.environ.get("DS4_PROFILE_CONTROL_TOKEN")
+if not args.standalone and not token:
+    parser.error("supervised mode requires DS4_PROFILE_CONTROL_TOKEN")
 opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -154,6 +159,11 @@ def start(arm, tag):
         port = sock.getsockname()[1]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}
     env.update(DS4_QWEN_MTP_HEAD=str(args.mtp), DS4_QWEN_MTP_PROFILE="1")
+    if arm in ("auto", "baseline"):
+        for assignment in (args.candidate_env if arm == "auto" else args.baseline_env):
+            key, value = assignment.split("=", 1)
+            if not key.startswith("DS4_"): raise ValueError("Only DS4_ diagnostic overrides are accepted")
+            env[key] = value
     if arm == "off":
         env.update(DS4_QWEN_MTP_K="0", DS4_PROMPT_LOOKUP_DISABLE="1")
     binary = args.baseline_binary if arm == "baseline" else args.binary
@@ -181,14 +191,19 @@ def interrupted(sig, frame):
     raise KeyboardInterrupt()
 
 
-status = control("/status")
-if not status.get("ready") or not status.get("pid"):
-    raise SystemExit("Original service not ready")
-worker = status["pid"]
-supervisor = int(subprocess.check_output(["ps", "-p", str(worker), "-o", "ppid="], text=True))
-parent_command = subprocess.check_output(["ps", "-p", str(supervisor), "-o", "command="], text=True)
-if "ds4_model_supervisor.py" not in parent_command:
-    raise SystemExit("Unexpected worker parent")
+if args.standalone:
+    if subprocess.run(["pgrep", "-x", "ds4-server"], capture_output=True).returncode == 0:
+        raise SystemExit("Existing ds4-server; standalone experiment refuses to overlap it")
+    status = {"ready": False, "standalone": True}
+else:
+    status = control("/status")
+    if not status.get("ready") or not status.get("pid"):
+        raise SystemExit("Original service not ready")
+    worker = status["pid"]
+    supervisor = int(subprocess.check_output(["ps", "-p", str(worker), "-o", "ppid="], text=True))
+    parent_command = subprocess.check_output(["ps", "-p", str(supervisor), "-o", "command="], text=True)
+    if "ds4_model_supervisor.py" not in parent_command:
+        raise SystemExit("Unexpected worker parent")
 save("original.json", status)
 for sig in (signal.SIGINT, signal.SIGTERM):
     signal.signal(sig, interrupted)
@@ -196,16 +211,17 @@ watcher = threading.Thread(target=guard, daemon=True)
 paused = False
 rows = []
 try:
-    os.kill(supervisor, signal.SIGSTOP)
-    paused = True
-    os.kill(worker, signal.SIGTERM)
-    for _ in range(200):
-        state = subprocess.run(["ps", "-p", str(worker), "-o", "stat="], capture_output=True, text=True).stdout.strip()
-        if not state or state.startswith("Z"):
-            break
-        time.sleep(.1)
-    else:
-        raise RuntimeError("Original worker still alive; no experiment started")
+    if not args.standalone:
+        os.kill(supervisor, signal.SIGSTOP)
+        paused = True
+        os.kill(worker, signal.SIGTERM)
+        for _ in range(200):
+            state = subprocess.run(["ps", "-p", str(worker), "-o", "stat="], capture_output=True, text=True).stdout.strip()
+            if not state or state.startswith("Z"):
+                break
+            time.sleep(.1)
+        else:
+            raise RuntimeError("Original worker still alive; no experiment started")
     watcher.start()
     cases = [
         ("code", "Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code.", 0),

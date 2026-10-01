@@ -1,0 +1,210 @@
+{
+  "title": "Darkstar exact BF16 row reuse validation",
+  "date": "2026-10-02",
+  "baseline_commit": "8f3c40b0",
+  "hardware": "Apple M5 Max 128 GB",
+  "model": "gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+  "mtp_head": "gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+  "decision": {
+    "retained": "Four-row BF16 weight reuse, preserving scalar FP32 FMA and SIMD reduction order. Enabled by default for 2–16 rows in the shared dense-Qwen Metal runner used by CLI, API and agent.",
+    "unchanged": [
+      "Model weights and quantization",
+      "Sampling distributions and RNG contract",
+      "Adaptive MTP/lookup policy",
+      "16-row non-Q8 prefill cap",
+      "Single-token BF16 path",
+      "GLM, DeepSeek and Qwen Next graph dispatch"
+    ],
+    "not_retained": [
+      "Naive prefill cap increase: changed logits/state through the old BF16 matrix path",
+      "Larger exact prefill caps: 32/64 validated in the bounded experiment but only about 3–4% beyond the retained kernel; not made default",
+      "Per-session verifier logits-buffer reuse: no repeatable gain (median time about 1.1% worse)"
+    ],
+    "diagnostic": "DS4_QWEN_BF16_ROWS=0 restores the old BF16 dispatch for A/B. Value 1 also permits experiments above 16 rows; absence is the conservative production default."
+  },
+  "performance": {
+    "prefill_2048": {
+      "method": "Two interleaved passes, baseline/candidate16/candidate32/candidate64 then reversed; identical weights and prompts. No MTP during prefill.",
+      "baseline_seconds": 42.16429,
+      "candidate_seconds": 35.639646,
+      "baseline_tps": 48.57190765,
+      "candidate_tps": 57.4640949,
+      "latency_reduction_percent": 15.47433622,
+      "throughput_increase_percent": 18.30726576,
+      "source": "darkstar-prefill-exact-rows-v2-20261002.log"
+    },
+    "verifier": {
+      "method": "Four alternating paired repeats per width, same tokens and restored prefix; every output logit compared to scalar reference.",
+      "rows": [
+        {
+          "rows": 2,
+          "baseline_ms": 64.835,
+          "candidate_ms": 62.4185
+        },
+        {
+          "rows": 3,
+          "baseline_ms": 94.708,
+          "candidate_ms": 79.006
+        },
+        {
+          "rows": 5,
+          "baseline_ms": 134.322,
+          "candidate_ms": 118.4655
+        },
+        {
+          "rows": 8,
+          "baseline_ms": 184.9945,
+          "candidate_ms": 149.6205
+        }
+      ],
+      "source": "darkstar-verify-rows-20261002.log"
+    },
+    "api": {
+      "method": "24 requests, six workloads, two matched seeds/repeats, arm order reversed on pass two. Both arms use the existing adaptive router, with MTP available. 192-token cap; JSON/tool calls may end earlier. Prompt lengths 29–307. Warmup excluded.",
+      "totals": {
+        "baseline": {
+          "requests": 12,
+          "tokens": 1946,
+          "decode_seconds": 79.787,
+          "wall_seconds": 98.55888920899994,
+          "decode_tps": 24.389938210485415
+        },
+        "auto": {
+          "requests": 12,
+          "tokens": 1946,
+          "decode_seconds": 66.792,
+          "wall_seconds": 81.42699670700003,
+          "decode_tps": 29.13522577554198
+        }
+      },
+      "by_case": {
+        "sampled-code": {
+          "baseline": {
+            "tokens": 384,
+            "decode_seconds": 12.806000000000001,
+            "wall_seconds": 14.210185499999985,
+            "decode_tps": 29.985944088708415
+          },
+          "auto": {
+            "tokens": 384,
+            "decode_seconds": 9.567,
+            "wall_seconds": 10.566486084000005,
+            "decode_tps": 40.13797428661022
+          }
+        },
+        "story": {
+          "baseline": {
+            "tokens": 384,
+            "decode_seconds": 20.267,
+            "wall_seconds": 21.61098516699999,
+            "decode_tps": 18.947056791829084
+          },
+          "auto": {
+            "tokens": 384,
+            "decode_seconds": 16.48,
+            "wall_seconds": 17.474154207000012,
+            "decode_tps": 23.300970873786408
+          }
+        },
+        "sampled-story": {
+          "baseline": {
+            "tokens": 384,
+            "decode_seconds": 21.364,
+            "wall_seconds": 22.65783229099999,
+            "decode_tps": 17.97416214192099
+          },
+          "auto": {
+            "tokens": 384,
+            "decode_seconds": 19.567999999999998,
+            "wall_seconds": 20.608299292000005,
+            "decode_tps": 19.623875715453803
+          }
+        },
+        "sampled-json": {
+          "baseline": {
+            "tokens": 314,
+            "decode_seconds": 9.488,
+            "wall_seconds": 11.044100333999985,
+            "decode_tps": 33.09443507588533
+          },
+          "auto": {
+            "tokens": 314,
+            "decode_seconds": 7.651,
+            "wall_seconds": 8.795399624999988,
+            "decode_tps": 41.04038687753235
+          }
+        },
+        "code": {
+          "baseline": {
+            "tokens": 384,
+            "decode_seconds": 11.777999999999999,
+            "wall_seconds": 13.280210749999995,
+            "decode_tps": 32.603158430973004
+          },
+          "auto": {
+            "tokens": 384,
+            "decode_seconds": 10.440000000000001,
+            "wall_seconds": 11.650626749000011,
+            "decode_tps": 36.7816091954023
+          }
+        },
+        "tool-code-sampled": {
+          "baseline": {
+            "tokens": 96,
+            "decode_seconds": 4.084,
+            "wall_seconds": 15.75557516699999,
+            "decode_tps": 23.50636630754163
+          },
+          "auto": {
+            "tokens": 96,
+            "decode_seconds": 3.0860000000000003,
+            "wall_seconds": 12.332030750000001,
+            "decode_tps": 31.108230719377833
+          }
+        }
+      },
+      "wall_reduction_percent": 17.382392029267624,
+      "decode_throughput_increase_percent": 19.455922865013786,
+      "source": "darkstar-bf16-api-20261002/summary.json",
+      "caveats": [
+        "One sampled-story pair was 6.0% slower; the two-pair aggregate improved. This is not a guarantee that every adaptive request speeds up.",
+        "Timing varied over the sustained run; paired kernel and prefill tests corroborate the direction. These are not peak or universal speeds.",
+        "Tool-call first visible output can occur at the end of generation, so streaming TTFT is not used to estimate model decode throughput."
+      ]
+    }
+  },
+  "correctness": {
+    "matrix_oracle": "60 size/width combinations, non-dyadic inputs, exact scalar bits, view offsets, red zones, partial rows, truncated model bounds",
+    "prefill": "65/129/257-token prompts: full hot state, logits, and greedy/sampled continuation comparisons. 2048-token timing runs also had exact logits.",
+    "api": "12/12 paired responses matched content/tool hashes, finish reason and token usage; tool schemas and JSON validated",
+    "whole_model": [
+      "Darkstar short-context sampled MTP, rewind/ownership and tool boundaries passed",
+      "Final default Darkstar 2048-token context: depths 1/4/7/auto, full logits at every committed boundary, RNG, rejection rollback and tool boundaries passed",
+      "Qwen 27B Q4_64A final-default whole-model regression passed",
+      "Qwen 27B Q8_0 final-default whole-model regression passed"
+    ],
+    "other_checks": [
+      "Server unit tests",
+      "Sampling distribution tests",
+      "Adaptive policy unit tests",
+      "SSD cache-sizing tests",
+      "Five supervisor unit tests",
+      "DS4_NO_GPU syntax/build/link via sampling test"
+    ],
+    "scope": "No new quality tradeoff or re-quantization. Exactness is established for the tested paths and fixtures, not a new general model-capability evaluation. No full GLM/DeepSeek/SSD-streaming performance run or CUDA/distributed hardware test was performed; those dispatch paths were not changed."
+  },
+  "safety": {
+    "one_model_process_at_a_time": true,
+    "guard": "Stop experiment on >1 GiB swap growth or per-run deadline",
+    "initial_swap_mb": 4.25,
+    "final_swap_mb": 4.25,
+    "service_state": "Initially stopped; leave stopped",
+    "power": "pmset powermode=0 on AC and battery; no power/fan settings changed"
+  },
+  "reproduction": {
+    "oracle": "make tests/test_qwen_bf16_rows && ./tests/test_qwen_bf16_rows",
+    "runtime": "DS4_QWEN_MTP_HEAD=/absolute/path/to/matching-head.gguf QWEN_TEST_CONTEXT=2048 ./tests/test_qwen_small_runtime /absolute/path/to/model.gguf",
+    "api": "See darkstar-bf16-api-20261002/run-config.json and per-arm config files for commands, paths, seeds, environment and binary hashes.",
+    "rejected_experiment": "darkstar-bf16-screen-20261002.json contains a unified_diff against baseline 8f3c40b0 preserving the tested buffer-reuse experiment; it is not production code."
+  }
+}

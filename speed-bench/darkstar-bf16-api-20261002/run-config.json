@@ -1,0 +1,37 @@
+{
+  "model": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+  "mtp": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+  "output": "speed-bench/darkstar-bf16-api-20261002",
+  "context": 4096,
+  "tokens": 192,
+  "repeats": 2,
+  "binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/ds4-server",
+  "baseline_binary": "/Users/brianfarley/Desktop/ds4/ds4-server",
+  "standalone": true,
+  "candidate_env": [
+    "DS4_QWEN_BF16_ROWS=1"
+  ],
+  "baseline_env": [],
+  "interleave": true,
+  "stream": true,
+  "vary_seed": true,
+  "temperature": null,
+  "background_lines": 0,
+  "validate_state": false,
+  "state_only": false,
+  "state_prompt_tokens": 0,
+  "state_binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/tests/test_qwen_small_runtime",
+  "boundary_only": false,
+  "cases": [
+    "code",
+    "story",
+    "sampled-code",
+    "sampled-story",
+    "sampled-json",
+    "tool-code-sampled"
+  ],
+  "arms": [
+    "baseline",
+    "auto"
+  ]
+}

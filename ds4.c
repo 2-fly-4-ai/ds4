@@ -19576,6 +19576,17 @@ static int qwen_gpu_matvec_ok(const ds4_tensor *w) {
     return w && w->type != DS4_TENSOR_Q6_K && w->type != DS4_TENSOR_Q5_K;
 }
 
+#ifdef __APPLE__
+/* Small-row BF16 projections retain scalar FMA/reduction order while sharing
+ * weight reads. Larger prefills keep their existing matrix dispatch by default.
+ * The override is diagnostic: 0 selects the old path, 1 also tests larger rows. */
+static bool qwen_bf16_shared_rows(uint64_t rows) {
+    if (rows < 2u) return false;
+    const char *env = getenv("DS4_QWEN_BF16_ROWS");
+    return env ? env[0] != '0' : rows <= 16u;
+}
+#endif
+
 static int qwen_gpu_matmul(
         ds4_gpu_tensor *out,
         const ds4_model *model,
@@ -19586,6 +19597,10 @@ static int qwen_gpu_matmul(
         uint64_t n_tok) {
     if (!out || !model || !w || !x) return 0;
 #ifdef __APPLE__
+    if (w->type == DS4_TENSOR_BF16 && qwen_bf16_shared_rows(n_tok) &&
+        in_dim<=UINT32_MAX && out_dim<=UINT32_MAX && n_tok<=UINT32_MAX)
+        return ds4_gpu_qwen_bf16_rows_tensor(out,model->map,model->size,w->abs_offset,
+                                       (uint32_t)in_dim,(uint32_t)out_dim,x,(uint32_t)n_tok);
     if (w->type == DS4_TENSOR_BF16 && in_dim<=UINT32_MAX && out_dim<=UINT32_MAX && n_tok<=UINT32_MAX)
         return ds4_gpu_glm53_matmul_bf16(out,model->map,model->size,w->abs_offset,
                                        (uint32_t)in_dim,(uint32_t)out_dim,x,(uint32_t)n_tok);
@@ -20032,6 +20047,10 @@ static int qwen_verify_matmul_quant(
         uint32_t type, uint64_t in_dim, uint64_t out_dim,
         const ds4_gpu_tensor *x, uint32_t rows, bool scalar_exact) {
 #ifdef __APPLE__
+    if (type == DS4_TENSOR_BF16 && qwen_bf16_shared_rows(rows) &&
+        in_dim<=UINT32_MAX && out_dim<=UINT32_MAX)
+        return ds4_gpu_qwen_bf16_rows_tensor(out,model->map,model->size,offset,
+                                       (uint32_t)in_dim,(uint32_t)out_dim,x,rows);
     if (scalar_exact && type == DS4_TENSOR_Q8_0 && rows <= 16u)
         return ds4_gpu_qwen4_q8_0_verify_rows_tensor(
             out, model->map, model->size, offset, in_dim, out_dim, x, rows);
@@ -20093,6 +20112,8 @@ static int qwen_hybrid_metal_forward_tokens(
     const int skip_gdn = getenv("DS4_QWEN_SKIP_GDN") != NULL;
     const int skip_ffn = getenv("DS4_QWEN_SKIP_FFN") != NULL;
     const int skip_head = getenv("DS4_QWEN_SKIP_HEAD") != NULL;
+    const bool stages = ds4_gpu_stage_counters_enabled();
+    if (stages) ds4_gpu_stage_counter_reset();
 
     pthread_mutex_lock(&g_qwen_pool.mu);
     int32_t ids[512];
@@ -20282,6 +20303,11 @@ static int qwen_hybrid_metal_forward_tokens(
             ok = 0; fail = "layer_type"; fail_il = il;
         }
 
+        if (stages) {
+            char label[40];snprintf(label,sizeof(label),"qwen-n%u-%s-L%u",n_tok,
+                lw->qwen_linear_attn?"gdn":"attn",il);
+            ds4_gpu_stage_counter_sample(label);
+        }
         if (!ok) break;
         if (skip_ffn) {
             if (!ds4_gpu_tensor_copy(next, 0, cur, 0, (uint64_t)n_embd * n_tok * sizeof(float))) {
@@ -20357,6 +20383,10 @@ static int qwen_hybrid_metal_forward_tokens(
         }
 
 
+        if (stages) {
+            char label[40];snprintf(label,sizeof(label),"qwen-n%u-ffn-L%u",n_tok,il);
+            ds4_gpu_stage_counter_sample(label);
+        }
         ds4_gpu_tensor *tmp = cur; cur = next; next = tmp;
     }
 
@@ -20401,6 +20431,7 @@ static int qwen_hybrid_metal_forward_tokens(
     if (ok && argmax_out && g_qwen_pool.batch_argmax &&
         !ds4_gpu_indexer_topk_tensor(g_qwen_pool.batch_argmax, g_qwen_pool.batch_logits,
                                      n_vocab, n_tok, 1)) ok = 0;
+    if (stages) ds4_gpu_stage_counter_sample("qwen-head");
     const double t_enc = now_sec();
     if (ok) {
         if (!ds4_gpu_end_commands()) { ok = 0; fail = "end_cb"; }
@@ -20408,6 +20439,7 @@ static int qwen_hybrid_metal_forward_tokens(
         (void)ds4_gpu_end_commands();
     }
 
+    if (stages) ds4_gpu_stage_counter_report(pos0);
     const double t_wait = now_sec();
     static int nfwd;
     if (++nfwd <= 6) {

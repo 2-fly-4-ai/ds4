@@ -1,0 +1,29 @@
+GUARD command=['tests/test_qwen_small_runtime', '/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf'] initial_swap_mb=4.25
+ds4: warming mapped tensor pages: 25.49 GiB
+ds4: warmed tensor pages in 1.469s (checksum=204400380)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.697 ms, residency requested in 137.330 ms, warmup 3.585 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.0 wait=336.0 ms ok=1 fail=- il=0
+ds4: n-row n=11 encode=0.7 wait=210.8 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.6 wait=73.7 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.4 wait=71.6 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.4 wait=71.7 ms ok=1 fail=- il=0
+ds4: n-row n=5 encode=0.4 wait=71.7 ms ok=1 fail=- il=0
+REUSE_LOGITS pass=0 arm=0 seconds=2.950601 tps=43.381 exact=1
+REUSE_LOGITS pass=0 arm=1 seconds=3.781194 tps=33.852 exact=1
+REUSE_LOGITS pass=1 arm=1 seconds=3.686709 tps=34.719 exact=1
+REUSE_LOGITS pass=1 arm=0 seconds=3.676522 tps=34.816 exact=1
+REUSE_LOGITS pass=2 arm=0 seconds=3.633746 tps=35.225 exact=1
+REUSE_LOGITS pass=2 arm=1 seconds=3.607205 tps=35.485 exact=1
+REUSE_LOGITS pass=3 arm=1 seconds=3.586201 tps=35.692 exact=1
+REUSE_LOGITS pass=3 arm=0 seconds=3.579611 tps=35.758 exact=1
+GUARD exit=0 reason=None seconds=32.145 final_swap_mb=4.25

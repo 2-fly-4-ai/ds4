@@ -48965,6 +48965,44 @@ int ds4_gpu_glm53_embedding_bf16(
     }
 }
 
+int ds4_gpu_qwen_bf16_rows_tensor(
+        ds4_gpu_tensor *out, const void *model_map, uint64_t model_size,
+        uint64_t weight_offset, uint32_t in_dim, uint32_t out_dim,
+        const ds4_gpu_tensor *x, uint32_t n_rows) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    uint64_t weights = 0, input = 0, output = 0;
+    if (!in_dim || !out_dim || !n_rows ||
+        !glm53_gpu_mul_u64(in_dim, out_dim, &weights) ||
+        !glm53_gpu_mul_u64(in_dim, n_rows, &input) ||
+        !glm53_gpu_mul_u64(out_dim, n_rows, &output) ||
+        weights > UINT64_MAX / sizeof(uint16_t) ||
+        !glm53_gpu_tensor_has(x, input, sizeof(float)) ||
+        !glm53_gpu_tensor_has(out, output, sizeof(float))) return 0;
+    @autoreleasepool {
+        uint64_t inner = 0;
+        id<MTLBuffer> w = glm53_gpu_weight_buffer(model_map, model_size,
+            weight_offset, weights * sizeof(uint16_t), &inner, "Qwen BF16 rows");
+        id<MTLComputePipelineState> pipe =
+            ds4_gpu_get_pipeline("kernel_qwen_mul_mv_bf16_f32_rows4");
+        if (!w || !pipe) return 0;
+        int owned = 0;
+        id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+        if (!cb) return 0;
+        glm53_gpu_bf16_matmul_args args = {in_dim, out_dim, n_rows};
+        id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+        [enc setComputePipelineState:pipe];
+        [enc setBytes:&args length:sizeof(args) atIndex:0];
+        [enc setBuffer:w offset:(NSUInteger)inner atIndex:1];
+        [enc setBuffer:ds4_gpu_tensor_buffer(x) offset:ds4_gpu_tensor_offset(x) atIndex:2];
+        [enc setBuffer:ds4_gpu_tensor_buffer(out) offset:ds4_gpu_tensor_offset(out) atIndex:3];
+        [enc dispatchThreadgroups:MTLSizeMake(((NSUInteger)out_dim + 7u) / 8u,
+                                             ((NSUInteger)n_rows + 3u) / 4u, 1)
+            threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        ds4_gpu_end_compute_encoder(cb, enc);
+        return ds4_gpu_finish_command_buffer(cb, owned, "Qwen BF16 exact rows");
+    }
+}
+
 int ds4_gpu_glm53_matmul_bf16(
         ds4_gpu_tensor       *out,
         const void           *model_map,
