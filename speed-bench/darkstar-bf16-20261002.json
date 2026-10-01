@@ -2,6 +2,14 @@
   "title": "Darkstar exact BF16 row reuse validation",
   "date": "2026-10-02",
   "baseline_commit": "8f3c40b0",
+  "production_validation": {
+    "implementation_commit": "032d8215",
+    "branch": "main",
+    "rebuilt": ["ds4", "ds4-server", "ds4-agent"],
+    "smoke": "Four API requests on the rebuilt main binary, no BF16 diagnostic override: sampled code, story, JSON and tool call. All matched the corresponding old-baseline content/tool hashes, finish reason and token counts.",
+    "evidence": "darkstar-bf16-main-smoke-20261002/parity.json",
+    "service": "Stopped after validation, matching the initial service state."
+  },
   "hardware": "Apple M5 Max 128 GB",
   "model": "gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
   "mtp_head": "gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
@@ -176,7 +184,7 @@
   "correctness": {
     "matrix_oracle": "60 size/width combinations, non-dyadic inputs, exact scalar bits, view offsets, red zones, partial rows, truncated model bounds",
     "prefill": "65/129/257-token prompts: full hot state, logits, and greedy/sampled continuation comparisons. 2048-token timing runs also had exact logits.",
-    "api": "12/12 paired responses matched content/tool hashes, finish reason and token usage; tool schemas and JSON validated",
+    "api": "12/12 paired responses matched content/tool hashes, finish reason and token usage; tool schemas and JSON contents validated. JSON parsing permits Markdown fences and records raw_json separately; this is not a strict raw-JSON conformance claim.",
     "whole_model": [
       "Darkstar short-context sampled MTP, rewind/ownership and tool boundaries passed",
       "Final default Darkstar 2048-token context: depths 1/4/7/auto, full logits at every committed boundary, RNG, rejection rollback and tool boundaries passed",

@@ -1,0 +1,18 @@
+[
+  {
+    "case": "sampled-json",
+    "differences": []
+  },
+  {
+    "case": "sampled-code",
+    "differences": []
+  },
+  {
+    "case": "tool-code-sampled",
+    "differences": []
+  },
+  {
+    "case": "sampled-story",
+    "differences": []
+  }
+]
