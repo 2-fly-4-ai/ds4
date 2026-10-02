@@ -143,7 +143,7 @@
     "swap_mb_final": 4.25,
     "os_crashes": 0,
     "model_files_changed": false,
-    "production_main_changed": "pending focused port; experiment branch never merged wholesale"
+    "production_main_changed": "Focused ac5f4740 only; no rejected experimental runtime changes merged"
   },
   "raw_artifacts": "speed-bench/exact-wins-*",
   "release": {
@@ -208,7 +208,10 @@
       "CLI/server/Metal build passes"
     ],
     "raw_artifacts": "speed-bench/exact-release-*",
-    "production_status": "ready_for_local_fast_forward_after_final_checks"
+    "production_status": "merged locally to main at ac5f4740; CLI and server rebuilt; rebuilt-main kernel, server, snapshot and 3-pair API smoke checks passed",
+    "rebuilt_main_matching_api_pairs": 3,
+    "rebuilt_main_api_artifacts": "speed-bench/exact-main-api",
+    "pushed": false
   },
   "next_priorities": [
     "Production-safe aligned-prefix policy: multiple workload lengths, cancellation, session ownership, snapshot memory cap; prototype alone is not an API feature",

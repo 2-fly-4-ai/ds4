@@ -1,0 +1,19 @@
+{
+  "model": "deepseek-v4-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code."
+    }
+  ],
+  "temperature": 0.7,
+  "seed": 42,
+  "max_tokens": 64,
+  "thinking": {
+    "type": "disabled"
+  },
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}

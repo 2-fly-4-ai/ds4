@@ -1,0 +1,36 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 1.797 ms, residency requested in 576.137 ms, warmup 3.983 ms (mapped 82185.67 MiB from offset 5.09 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.37 GiB (raw 0.34 + compressed 0.03) + buffers 0.03 GiB + resident model 80.26 GiB = 80.66 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=1026 backend=metal
+1002 20:08:58 ds4-server: context buffers 410.29 MiB (ctx=4096, backend=metal, prefill_chunk=4096, raw_kv_rows=4096, compressed_kv_rows=1026)
+1002 20:08:58 ds4-server: listening on http://127.0.0.1:65252
+1002 20:08:58 ds4-server: chat ctx=0..7:7 prompt start
+1002 20:08:59 ds4-server: chat ctx=0..7:7 prompt done 0.216s
+1002 20:08:59 ds4-server: chat ctx=0..7:7 greedy Metal chain start max=8
+1002 20:08:59 ds4-server: chat ctx=7..15:8 gen=8 decoding chunk=48.35 t/s avg=48.35 t/s 0.165s
+1002 20:08:59 ds4-server: chat ctx=0..7:7 gen=8 finish=length 0.382s
+1002 20:08:59 ds4-server: live kv cache miss live=15 prompt=28 common=2 vision=match reason=token-mismatch
+1002 20:08:59 ds4-server: chat ctx=0..28:28 prompt start
+1002 20:08:59 ds4-server: chat ctx=0..28:28 prompt done 0.271s
+1002 20:09:00 ds4-server: chat ctx=28..78:50 gen=50 decoding chunk=47.02 t/s avg=47.02 t/s 1.063s
+1002 20:09:00 ds4-server: chat ctx=78..92:14 gen=64 decoding chunk=44.44 t/s avg=46.43 t/s 1.378s
+1002 20:09:00 ds4-server: chat ctx=0..28:28 gen=64 finish=length 1.650s
+1002 20:09:00 ds4-server: live kv cache miss live=92 prompt=20 common=4 vision=match reason=token-mismatch
+1002 20:09:00 ds4-server: chat ctx=0..20:20 prompt start
+1002 20:09:01 ds4-server: chat ctx=0..20:20 prompt done 0.260s
+1002 20:09:02 ds4-server: chat ctx=20..70:50 gen=50 decoding chunk=47.09 t/s avg=47.09 t/s 1.062s
+1002 20:09:02 ds4-server: chat ctx=70..84:14 gen=64 decoding chunk=46.84 t/s avg=47.04 t/s 1.361s
+1002 20:09:02 ds4-server: chat ctx=0..20:20 gen=64 finish=length 1.621s
+1002 20:09:02 ds4-server: live kv cache miss live=84 prompt=380 common=1 vision=match reason=token-mismatch
+1002 20:09:02 ds4-server: chat ctx=0..380:380 TOOLS prompt start
+1002 20:09:03 ds4-server: chat ctx=0..380:380 TOOLS prompt done 0.765s
+1002 20:09:04 ds4-server: chat ctx=380..430:50 gen=50 TOOLS DSML_START decoding chunk=47.43 t/s avg=47.43 t/s 1.054s
+1002 20:09:04 ds4-server: chat ctx=0..380:380 TOOLS repaired unterminated tool call (1 calls recovered)
+1002 20:09:04 ds4-server: chat ctx=430..444:14 gen=64 TOOLS DSML_START DSML_END decoding chunk=47.22 t/s avg=47.38 t/s 1.351s
+1002 20:09:04 ds4-server: tool calls ctx=0..380:380 n=1 raw_tool_text=1 ids=[call_ee37e334f95312a95fb25fa55635cafd] names=[write_file]
+1002 20:09:04 ds4-server: chat ctx=0..380:380 gen=64 TOOLS DSML_START DSML_END finish=tool_calls 2.116s
+1002 20:09:04 ds4-server: shutdown requested, draining requests
