@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "65085"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth",
+  "binary_sha256": "6295bdb404c1b28e403806fa721621d46b78b9de6399c11bcc7a7067623ea99f",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "Here's the revised function using Decimal and rejecting negative amounts, along with three pytest tests:\n\n```python\nfrom decimal import Decimal, InvalidOperation\n\ndef total_price(items, tax_rate):\n    \"\"\"\n    Calculate total price using Decimal for precise monetary calculations.\n    \n    Args:\n        items: List of dictionaries with 'price' and 'quantity' keys\n        tax_rate: Decimal or numeric tax rate (e.g., 0.07 for 7% tax)\n    \n    Returns:\n        Decimal total price\n        \n    Raises:\n        ValueError: If any price or quantity is negative\n        TypeError: If tax_rate is not numeric\n    \"\"\"\n    # Convert tax_rate to Decimal if it's not already\n    if not isinstance(tax_rate, Decimal):\n        try:\n            tax_rate = Decimal(str(tax_rate))\n        except (InvalidOperation, ValueError):\n            raise TypeError(\"tax_rate must be a valid number\")\n    \n    # Validate tax_rate is",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 64,
+    "completion_tokens": 192,
+    "total_tokens": 256,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 64
+    }
+  }
+}

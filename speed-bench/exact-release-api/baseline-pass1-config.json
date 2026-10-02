@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "65124"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "binary_sha256": "3b74973d27860e996a245ca4a0cd21c9fb4ec28ef5ca896f5d32ea3c21e290c1",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

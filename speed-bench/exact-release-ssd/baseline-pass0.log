@@ -1,0 +1,28 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal SSD streaming mode enabled; full model residency and warmup are skipped
+ds4: metal SSD streaming cache target 8.00 GiB; effective 8.00 GiB = 3.38 GiB prefill headroom + 4.62 GiB dynamic cache (701 experts, 6.75 MiB each)
+ds4: SSD streaming initial metal model map restricted to token embedding (1 spans, 0.99 GiB tensor span)
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.37 GiB (raw 0.34 + compressed 0.03) + buffers 0.03 GiB + resident model 2.81 GiB + expert cache 4.62 GiB + prefill expert reserve 3.38 GiB = 11.21 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=1026 backend=metal
+1002 20:04:14 ds4-server: context buffers 410.29 MiB (ctx=4096, backend=metal, prefill_chunk=4096, raw_kv_rows=4096, compressed_kv_rows=1026)
+1002 20:04:14 ds4-server: listening on http://127.0.0.1:65159
+1002 20:04:14 ds4-server: chat ctx=0..7:7 prompt start
+1002 20:04:15 ds4-server: chat ctx=0..7:7 prompt done 0.816s
+1002 20:04:16 ds4-server: chat ctx=7..15:8 gen=8 decoding chunk=21.07 t/s avg=21.07 t/s 0.380s
+1002 20:04:16 ds4-server: chat ctx=0..7:7 gen=8 finish=length 1.195s
+1002 20:04:16 ds4-server: live kv cache miss live=15 prompt=28 common=2 vision=match reason=token-mismatch
+1002 20:04:16 ds4-server: chat ctx=0..28:28 prompt start
+1002 20:04:16 ds4-server: chat ctx=0..28:28 prompt done 0.760s
+1002 20:04:19 ds4-server: chat ctx=28..78:50 gen=50 decoding chunk=19.13 t/s avg=19.13 t/s 2.614s
+1002 20:04:20 ds4-server: chat ctx=78..92:14 gen=64 decoding chunk=17.60 t/s avg=18.77 t/s 3.409s
+1002 20:04:20 ds4-server: chat ctx=0..28:28 gen=64 finish=length 4.170s
+1002 20:04:20 ds4-server: live kv cache miss live=92 prompt=20 common=4 vision=match reason=token-mismatch
+1002 20:04:20 ds4-server: chat ctx=0..20:20 prompt start
+1002 20:04:20 ds4-server: chat ctx=0..20:20 prompt done 0.683s
+1002 20:04:23 ds4-server: chat ctx=20..70:50 gen=50 decoding chunk=16.65 t/s avg=16.65 t/s 3.004s
+1002 20:04:24 ds4-server: chat ctx=70..84:14 gen=64 decoding chunk=17.99 t/s avg=16.92 t/s 3.782s
+1002 20:04:24 ds4-server: chat ctx=0..20:20 gen=64 finish=length 4.465s
+1002 20:04:24 ds4-server: shutdown requested, draining requests

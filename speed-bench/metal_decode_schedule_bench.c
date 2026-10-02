@@ -235,8 +235,9 @@ static int select_variant(const bench_config *cfg, int variant) {
     char second[16];
     snprintf(first, sizeof(first), "%d", schedule->first);
     snprintf(second, sizeof(second), "%d", schedule->second);
-    if (setenv(FIRST_SPLIT_ENV, first, 1) != 0 ||
-        setenv(SECOND_SPLIT_ENV, second, 1) != 0) {
+    if (!getenv("EXPERIMENT_NATIVE_SCHEDULE") &&
+        (setenv(FIRST_SPLIT_ENV, first, 1) != 0 ||
+         setenv(SECOND_SPLIT_ENV, second, 1) != 0)) {
         fprintf(stderr,
                 "metal-decode-schedule-bench: failed to select "
                 "%s schedule %d/%d: %s\n",
@@ -246,17 +247,17 @@ static int select_variant(const bench_config *cfg, int variant) {
                 strerror(errno));
         return 1;
     }
-    if (cfg->candidate_env &&
-        (variant == 0
-             ? unsetenv(cfg->candidate_env)
-             : setenv(cfg->candidate_env, "1", 1)) != 0) {
-        fprintf(stderr,
-                "metal-decode-schedule-bench: failed to select candidate "
-                "environment %s for %s: %s\n",
-                cfg->candidate_env,
-                variant == 0 ? "control" : "candidate",
-                strerror(errno));
-        return 1;
+    if (cfg->candidate_env) {
+        char *names = strdup(cfg->candidate_env);
+        if (!names) return 1;
+        char *save = NULL;
+        for (char *name = strtok_r(names, ",", &save); name; name = strtok_r(NULL, ",", &save)) {
+            if (variant == 0 ? unsetenv(name) : setenv(name, "1", 1)) {
+                fprintf(stderr, "candidate environment failed: %s\n", name);
+                free(names); return 1;
+            }
+        }
+        free(names);
     }
     return 0;
 }
@@ -445,7 +446,7 @@ int main(int argc, char **argv) {
     fprintf(stderr,
             "metal-decode-schedule-bench: model=%s prompt=%s prefix=%d "
             "ctx=%d warmup=%d measured=%d control=%d/%d candidate=%d/%d "
-            "candidate_env=%s include_selection=%s\n",
+            "candidate_env=%s include_selection=%s native_schedule=%s\n",
             cfg.model_path,
             cfg.prompt_path,
             cfg.prefix_tokens,
@@ -457,7 +458,8 @@ int main(int argc, char **argv) {
             cfg.candidate.first,
             cfg.candidate.second,
             cfg.candidate_env ? cfg.candidate_env : "(none)",
-            cfg.include_selection ? "yes" : "no");
+            cfg.include_selection ? "yes" : "no",
+            getenv("EXPERIMENT_NATIVE_SCHEDULE") ? "yes" : "no");
 
     const int eos = ds4_token_eos(engine);
     const int total_steps = cfg.warmup + cfg.measured;

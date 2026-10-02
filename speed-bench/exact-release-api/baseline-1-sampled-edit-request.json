@@ -1,0 +1,19 @@
+{
+  "model": "deepseek-v4-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Revise this Python function to reject negative amounts and use Decimal. Return the revised function and three pytest tests.\n\ndef total_price(items, tax_rate):\n    subtotal = sum(item['price'] * item['quantity'] for item in items)\n    return subtotal * (1 + tax_rate)\n"
+    }
+  ],
+  "temperature": 0.7,
+  "seed": 43,
+  "max_tokens": 192,
+  "thinking": {
+    "type": "disabled"
+  },
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}

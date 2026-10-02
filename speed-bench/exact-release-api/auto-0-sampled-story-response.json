@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The winter air was a blunt instrument, a cold so absolute it seemed to erase the world beyond a few feet of frosted glass. Dr. Elias Vance, a botanist whose hands were more accustomed to the humid warmth of a greenhouse, felt the chill seep into his bones as he trudged through the snow-covered arboretum. He was there for a routine, grim task: cataloging the dead. The Japanese maple, its skeleton of branches stark against the grey sky, was a monument to the season's finality. The herbaceous borders were a flat, white expanse of nothingness.\n\nHe was checking the seed vault, a small, insulated room buried beneath the caretaker's shed. It was a final act of hope, a place where the genetic memory of the garden slept, waiting for a spring that might never come. The door groaned on its hinges, and the air inside was still and cold, smelling of dry paper and dust. R",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 192,
+    "total_tokens": 212,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 20
+    }
+  }
+}

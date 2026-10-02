@@ -22,7 +22,9 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--model", type=Path, required=True)
-parser.add_argument("--mtp", type=Path, required=True)
+parser.add_argument("--mtp", type=Path, help="Optional external dense-Qwen MTP head")
+parser.add_argument("--model-id", default="qwen")
+parser.add_argument("--server-arg", action="append", default=[])
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--context", type=int, default=4096)
 parser.add_argument("--tokens", type=int, default=192)
@@ -37,6 +39,8 @@ parser.add_argument("--stream", action="store_true", help="Measure SSE time to f
 parser.add_argument("--vary-seed", action="store_true", help="Use seed 42 + repeat, matched across arms")
 parser.add_argument("--temperature", type=float, help="Override the temperature of sampled cases")
 parser.add_argument("--background-lines", type=int, default=0)
+parser.add_argument("--warmup-background-lines", type=int, default=0,
+                    help="Untimed representative prefill before each arm")
 parser.add_argument("--validate-state", action="store_true")
 parser.add_argument("--state-only", action="store_true", help="Run correctness before timing experiments")
 parser.add_argument("--state-prompt-tokens", type=int, default=0)
@@ -50,7 +54,7 @@ if args.state_only and not args.validate_state:
 if "baseline" in args.arms and (not args.baseline_binary or not args.baseline_binary.is_file()):
     parser.error("baseline arm requires --baseline-binary")
 for p in (args.model, args.mtp, args.binary):
-    if not p.is_file():
+    if p is not None and not p.is_file():
         raise SystemExit(f"Missing {p}")
 args.output.mkdir(parents=True, exist_ok=False)
 token = os.environ.get("DS4_PROFILE_CONTROL_TOKEN")
@@ -158,7 +162,8 @@ def start(arm, tag):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}
-    env.update(DS4_QWEN_MTP_HEAD=str(args.mtp), DS4_QWEN_MTP_PROFILE="1")
+    env["DS4_QWEN_MTP_PROFILE"] = "1"
+    if args.mtp: env["DS4_QWEN_MTP_HEAD"] = str(args.mtp)
     if arm in ("auto", "baseline"):
         for assignment in (args.candidate_env if arm == "auto" else args.baseline_env):
             key, value = assignment.split("=", 1)
@@ -169,11 +174,13 @@ def start(arm, tag):
     binary = args.baseline_binary if arm == "baseline" else args.binary
     command = [str(binary.resolve()), "--metal", "-m", str(args.model),
                "--ctx", str(args.context), "--host", "127.0.0.1", "--port", str(port)]
+    command += args.server_arg
     save(tag + "-config.json", {"command": command,
+         "cwd": str(binary.resolve().parent),
          "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
          "env": {k: v for k, v in env.items() if k.startswith("DS4_")}})
     log = (args.output / (tag + ".log")).open("x")
-    child = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+    child = subprocess.Popen(command, cwd=binary.resolve().parent, env=env, stdout=log, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + 180
     while child.poll() is None:
@@ -245,7 +252,8 @@ try:
     for arm, repeats, tag in ([] if args.state_only else runs):
         base = start(arm, tag)
         # Untimed warm-up, excluded from reported generation comparisons.
-        http(base + "/v1/chat/completions", {"model": "qwen", "messages": [{"role": "user", "content": "Say hello."}],
+        warmup_prompt = ("Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n" * args.warmup_background_lines) + "Say hello."
+        http(base + "/v1/chat/completions", {"model": args.model_id, "messages": [{"role": "user", "content": warmup_prompt}],
              "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": 8})
         for repeat in repeats:
             ordered = list(cases)
@@ -256,7 +264,7 @@ try:
                 background = "Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n" * args.background_lines
                 if temperature > 0 and args.temperature is not None:
                     temperature = args.temperature
-                body = {"model": "qwen", "messages": [{"role": "user", "content": background + prompt}],
+                body = {"model": args.model_id, "messages": [{"role": "user", "content": background + prompt}],
                         "temperature": temperature, "seed": 42 + (repeat if args.vary_seed else 0), "max_tokens": args.tokens,
                         "thinking": {"type": "disabled"}, "stream": args.stream}
                 if args.stream: body["stream_options"] = {"include_usage": True}
@@ -342,7 +350,7 @@ try:
                         print("BASELINE_PARITY_FAILURE:", message, flush=True)
     if args.validate_state:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}
-        env["DS4_QWEN_MTP_HEAD"] = str(args.mtp)
+        if args.mtp: env["DS4_QWEN_MTP_HEAD"] = str(args.mtp)
         if os.getenv("QWEN_LAYER_DIAG"):
             env["QWEN_LAYER_DIAG"] = "1"
         if os.getenv("QWEN_LAYER_DIAG_ROWS"):

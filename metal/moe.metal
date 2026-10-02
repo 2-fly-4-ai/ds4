@@ -4547,6 +4547,11 @@ kernel void kernel_mul_mv_id_iq2_xxs_pair_swiglu_f32(
     (void)tiitg;
 }
 
+// Fixed bounds remove decode address work without changing accumulation order.
+// The host restricts this specialization to resident, single-device V4 Flash.
+enum ds4_moe_decode_shape { DS4_MOE_SHAPE_GENERIC, DS4_MOE_SHAPE_V4_FLASH };
+
+template<ds4_moe_decode_shape SHAPE>
 kernel void kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32(
         constant ds4_metal_args_mul_mv_id & args,
         constant ds4_metal_dsv4_moe_swiglu_weight_args & act,
@@ -4564,25 +4569,29 @@ kernel void kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32(
         ushort tiisg[[thread_index_in_simdgroup]],
         ushort sgitg[[simdgroup_index_in_threadgroup]]) {
     constexpr short NSG = 4;
-    const int iid1 = tgpig.z / args.nei0;
-    const int idx  = tgpig.z % args.nei0;
+    const int iid1 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 0 : tgpig.z / args.nei0;
+    const int idx  = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? tgpig.z : tgpig.z % args.nei0;
 
     tgpig.z = 0;
 
     const int32_t i02 = ((device const int32_t *) (ids + iid1 * args.nbi1))[idx];
-    if (!ds4_tp_owns_expert(i02, args.ne02, args.tp_rank, args.tp_world)) return;
-    const int i02b = i02 - args.tp_expert_base;
-    const int64_t i11 = idx % args.ne11;
+    if (SHAPE == DS4_MOE_SHAPE_GENERIC &&
+        !ds4_tp_owns_expert(i02, args.ne02, args.tp_rank, args.tp_world)) return;
+    const int i02b = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? i02 : i02 - args.tp_expert_base;
+    const int64_t i11 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 0 : idx % args.ne11;
     const int64_t i12 = iid1;
 
-    const int nb = args.ne00 / QK_K;
+    const int nb = (SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 4096 : args.ne00) / QK_K;
     const int first_row = (tgpig.x * NSG + sgitg) * N_R0_IQ2_XXS;
     const int nb32 = nb * (QK_K / 32);
+    const uint64_t nb01 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 1056 : args.nb01;
+    const uint64_t nb02 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 2162688 : args.nb02;
+    const int ne0 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 2048 : args.ne0;
 
     device const block_iq2_xxs *xg =
-        (device const block_iq2_xxs *)(src0_gate + (int64_t)i02b * args.nb02 + (uint64_t)first_row * args.nb01);
+        (device const block_iq2_xxs *)(src0_gate + (int64_t)i02b * nb02 + (uint64_t)first_row * nb01);
     device const block_iq2_xxs *xu =
-        (device const block_iq2_xxs *)(src0_up + (int64_t)i02b * args.nb02 + (uint64_t)first_row * args.nb01);
+        (device const block_iq2_xxs *)(src0_up + (int64_t)i02b * nb02 + (uint64_t)first_row * nb01);
     device const float *y =
         (device const float *)(src1 + i11 * args.nb11 + i12 * args.nb12);
 
@@ -4653,10 +4662,10 @@ kernel void kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32(
             sumg[row] += dg * sg;
             sumu[row] += du * su;
 
-            dhg += args.nb01 / 2;
-            dhu += args.nb01 / 2;
-            qg  += args.nb01 / 2;
-            qu  += args.nb01 / 2;
+            dhg += nb01 / 2;
+            dhu += nb01 / 2;
+            qg  += nb01 / 2;
+            qu  += nb01 / 2;
         }
 
         y4 += 32 * 32;
@@ -4680,7 +4689,7 @@ kernel void kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32(
         reduced_gate[row] = simd_sum(sumg[row]);
         reduced_up[row] = simd_sum(sumu[row]);
     }
-    if (tiisg < N_R0_IQ2_XXS && first_row + tiisg < args.ne0) {
+    if (tiisg < N_R0_IQ2_XXS && first_row + tiisg < ne0) {
         const uint out_row = first_row + tiisg;
         const float gate = reduced_gate[tiisg] * 0.25f;
         const float up = reduced_up[tiisg] * 0.25f;
@@ -4698,6 +4707,10 @@ kernel void kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32(
 
     (void)tiitg;
 }
+
+typedef decltype(kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32<DS4_MOE_SHAPE_GENERIC>) iq2_pack2_shape_t;
+template [[host_name("kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32")]] kernel iq2_pack2_shape_t kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32<DS4_MOE_SHAPE_GENERIC>;
+template [[host_name("kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_v4_flash_f32")]] kernel iq2_pack2_shape_t kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_f32<DS4_MOE_SHAPE_V4_FLASH>;
 
 
 kernel void kernel_mul_mv_slots6_iq2_xxs_pair_swiglu_f32(
@@ -6717,6 +6730,7 @@ kernel void kernel_mul_mv_id_iq2_xxs_sum6_f32(
     (void)tgpig;
 }
 
+template<ds4_moe_decode_shape SHAPE>
 kernel void kernel_mul_mv_id_q2_K_sum6_f32(
         constant ds4_metal_args_mul_mv_id & args,
         device const char * src0s,
@@ -6731,9 +6745,21 @@ kernel void kernel_mul_mv_id_q2_K_sum6_f32(
         ushort sgitg[[simdgroup_index_in_threadgroup]]) {
     const short NSG = FC_mul_mv_nsg;
     const short nr0 = N_R0_Q2_K;
-    const int nb = args.ne00/QK_K;
+    // The host proves these bounds/strides; preserve the accumulation walk.
+    const int nb = (SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 2048 :
+                    args.ne00)/QK_K;
+    const int n_expert = SHAPE == DS4_MOE_SHAPE_GENERIC ? args.nei0 : 6;
+    const int ne0 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 4096 :
+                    args.ne0;
+    const uint64_t nb01 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 672 :
+                          args.nb01;
+    const uint64_t nb02 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 2752512 :
+                          args.nb02;
+    const uint64_t nb11 = SHAPE == DS4_MOE_SHAPE_V4_FLASH ? 8192 :
+                          args.nb11;
+    const int tp_expert_base = SHAPE == DS4_MOE_SHAPE_GENERIC ? args.tp_expert_base : 0;
     const int first_row = (tgpig.x * NSG + sgitg) * nr0;
-    const uint token = tgpig.y;
+    const uint token = SHAPE == DS4_MOE_SHAPE_GENERIC ? tgpig.y : 0;
     device const int32_t *token_ids = (device const int32_t *)(ids + (uint64_t)token * args.nbi1);
     device const char *token_src1 = src1 + (uint64_t)token * args.nb12;
 
@@ -6745,11 +6771,12 @@ kernel void kernel_mul_mv_id_q2_K_sum6_f32(
     const short ir = it%4;
     const short is = (8*ir)/16;
 
-    for (int expert_slot = 0; expert_slot < args.nei0; expert_slot++) {
+    for (int expert_slot = 0; expert_slot < n_expert; expert_slot++) {
         const int32_t expert = token_ids[expert_slot];
-        if (!ds4_tp_owns_expert(expert, args.ne02, args.tp_rank, args.tp_world)) continue;
-        device const block_q2_K * x = (device const block_q2_K *)(src0s + (int64_t)(expert - args.tp_expert_base)*args.nb02 + first_row*args.nb01);
-        device const float * y = (device const float *)(token_src1 + expert_slot*args.nb11);
+        if (SHAPE == DS4_MOE_SHAPE_GENERIC &&
+            !ds4_tp_owns_expert(expert, args.ne02, args.tp_rank, args.tp_world)) continue;
+        device const block_q2_K * x = (device const block_q2_K *)(src0s + (int64_t)(expert - tp_expert_base)*nb02 + first_row*nb01);
+        device const float * y = (device const float *)(token_src1 + expert_slot*nb11);
         device const float * y4 = y + ix * QK_K + 128 * iq + 8 * ir;
 
         for (int ib = ix; ib < nb; ib += 4) {
@@ -6767,7 +6794,7 @@ kernel void kernel_mul_mv_id_q2_K_sum6_f32(
             device const half     * dh = &x[ib].d;
 
             for (short row = 0; row < nr0; row++) {
-                if (first_row + row < args.ne0) {
+                if (first_row + row < ne0) {
                     float4 acc1 = {0.f, 0.f, 0.f, 0.f};
                     float4 acc2 = {0.f, 0.f, 0.f, 0.f};
                     for (int i = 0; i < 8; i += 2) {
@@ -6790,9 +6817,9 @@ kernel void kernel_mul_mv_id_q2_K_sum6_f32(
                                          sumy[2] * (sc[4] & 0xF0) + sumy[3] * (sc[6] & 0xF0));
                 }
 
-                qs += args.nb01/2;
-                sc += args.nb01;
-                dh += args.nb01/2;
+                qs += nb01/2;
+                sc += nb01;
+                dh += nb01/2;
             }
 
             y4 += 4 * QK_K;
@@ -6800,11 +6827,11 @@ kernel void kernel_mul_mv_id_q2_K_sum6_f32(
     }
 
     device float * dst_f32 = (device float *)(dst + (uint64_t)token * args.nb1);
-    for (int row = 0; row < nr0 && first_row + row < args.ne0; row++) {
+    for (int row = 0; row < nr0 && first_row + row < ne0; row++) {
         const float sum_all = simd_sum(sumf[row]);
         if (tiisg == 0) {
             float outv = sum_all;
-            if (args.tp_addend) {
+            if (SHAPE == DS4_MOE_SHAPE_GENERIC && args.tp_addend) {
                 outv += ((device const float *) add_in)[first_row + row];
             }
             dst_f32[first_row + row] = outv;
@@ -6815,6 +6842,10 @@ kernel void kernel_mul_mv_id_q2_K_sum6_f32(
     (void)tiitg;
     (void)tgpig;
 }
+
+typedef decltype(kernel_mul_mv_id_q2_K_sum6_f32<DS4_MOE_SHAPE_GENERIC>) mul_mv_id_q2_K_sum6_t;
+template [[host_name("kernel_mul_mv_id_q2_K_sum6_f32")]] kernel mul_mv_id_q2_K_sum6_t kernel_mul_mv_id_q2_K_sum6_f32<DS4_MOE_SHAPE_GENERIC>;
+template [[host_name("kernel_mul_mv_id_q2_K_sum6_static_f32")]] kernel mul_mv_id_q2_K_sum6_t kernel_mul_mv_id_q2_K_sum6_f32<DS4_MOE_SHAPE_V4_FLASH>;
 
 kernel void kernel_mul_mv_slots6_q2_K_sum6_f32(
         constant ds4_metal_args_mul_mv_id & args,

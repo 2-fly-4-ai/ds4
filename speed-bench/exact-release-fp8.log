@@ -1,0 +1,41 @@
+GUARD command=['env', 'MTL_DEBUG_LAYER=1', './tests/test_fp8_kv_max'] initial_swap_mb=4.25
+2026-10-02 20:00:50.326 test_fp8_kv_max[88737:14638480] Metal API Validation Enabled
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.038 ms, residency requested in 0.076 ms, warmup 3.022 ms (mapped 0.03 MiB from offset 0.00 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+nonfinite head=64 rot=64 NaN: bitwise match (KV=0x0p+0 raw=0x0p+0)
+nonfinite head=64 rot=64 Inf: bitwise match (KV=0x0p+0 raw=0x0p+0)
+nonfinite head=64 rot=64 NaN: bitwise match (KV=0x0p+0 raw=0x0p+0)
+nonfinite head=64 rot=64 Inf: bitwise match (KV=0x0p+0 raw=0x0p+0)
+nonfinite head=68 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=68 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=68 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=68 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=128 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=128 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=128 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=128 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=128 rot=66 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=128 rot=66 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=128 rot=66 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=128 rot=66 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=132 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=132 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=132 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=132 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=256 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=256 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=256 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=256 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=512 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=512 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=512 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=512 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=576 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=576 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+nonfinite head=576 rot=64 NaN: bitwise match (KV=-0x1.cp+0 raw=-0x1.cp+0)
+nonfinite head=576 rot=64 Inf: bitwise match (KV=-inf raw=-inf)
+FP8 fused max: 32 finite byte-exact cases; 32/32 nonfinite bitwise matches
+GUARD exit=0 reason=None seconds=4.019 final_swap_mb=4.25

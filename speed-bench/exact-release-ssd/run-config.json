@@ -1,0 +1,39 @@
+{
+  "model": "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf",
+  "mtp": null,
+  "model_id": "deepseek-v4-flash",
+  "server_arg": [
+    "--ssd-streaming",
+    "--ssd-streaming-cold",
+    "--ssd-streaming-cache-experts",
+    "8GB"
+  ],
+  "output": "speed-bench/exact-release-ssd",
+  "context": 4096,
+  "tokens": 64,
+  "repeats": 1,
+  "binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/ds4-server",
+  "baseline_binary": "/Users/brianfarley/Desktop/ds4/ds4-server",
+  "standalone": true,
+  "candidate_env": [],
+  "baseline_env": [],
+  "interleave": true,
+  "stream": true,
+  "vary_seed": true,
+  "temperature": null,
+  "background_lines": 0,
+  "warmup_background_lines": 0,
+  "validate_state": false,
+  "state_only": false,
+  "state_prompt_tokens": 0,
+  "state_binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/tests/test_qwen_small_runtime",
+  "boundary_only": false,
+  "cases": [
+    "sampled-code",
+    "sampled-story"
+  ],
+  "arms": [
+    "baseline",
+    "auto"
+  ]
+}

@@ -28,8 +28,8 @@ for (arm, repeat), rows in groups.items():
         if "ds4-server: chat " in line and "finish=" in line and pending:
             finished.append(pending)
             pending = None
-    # The first request is the benchmark's untimed 8-token warmup.
-    if not finished or finished[0]["decode_tokens"] != 8 or len(finished) != len(rows) + 1:
+    # The first request has an eight-token cap but may terminate at EOS earlier.
+    if not finished or not 0 < finished[0]["decode_tokens"] <= 8 or len(finished) != len(rows) + 1:
         raise SystemExit(f"Incomplete or unexpected request sequence in {path}")
     for row, timing in zip(rows, finished[1:]):
         if timing["decode_tokens"] != row["usage"]["completion_tokens"]:

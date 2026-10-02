@@ -1,0 +1,218 @@
+{
+  "baseline": "bd8e523a6ec80471f4c10f013519fbde1f7aa627",
+  "date": "2026-10-02",
+  "standards": [
+    "same weights",
+    "full logits/state and RNG where relevant",
+    "paired API output hashes",
+    "one large model process",
+    "guarded runtime and swap"
+  ],
+  "decisions": [
+    {
+      "model": "DeepSeek V4 Vision-Exp late-Q4",
+      "change": "FP8 KV parallel max plus resident M5 IQ2/Q2 specialization",
+      "decision": "retain_focused_release_validation_passed",
+      "controlled_8k_tps": [
+        41.2783,
+        41.9283
+      ],
+      "api_tps": [
+        36.446726,
+        37.431916
+      ],
+      "api_total_wall_seconds": [
+        39.719654583,
+        38.691042124
+      ],
+      "api_pairs": 8,
+      "exact": true,
+      "neural_mtp": false
+    },
+    {
+      "model": "GLM 5.3 Flash hybrid",
+      "change": "resident M5 IQ2/Q2 specialization",
+      "decision": "reject_api_regression",
+      "controlled_8k_tps": [
+        36.8913,
+        37.3615
+      ],
+      "api_tps": [
+        33.108758,
+        32.678319
+      ],
+      "api_wall_seconds": [
+        40.414771209,
+        40.934795333
+      ],
+      "api_pairs": 8,
+      "exact": true,
+      "neural_mtp": true
+    },
+    {
+      "model": "Darkstar 27B",
+      "change": "64-row prefill cap",
+      "decision": "reject_api_regression",
+      "controlled_2k_prefill_seconds": [
+        34.1433465,
+        32.53423525
+      ],
+      "api_wall_seconds": [
+        271.097694918,
+        283.581876916
+      ],
+      "warmed_api_wall_seconds": [
+        119.954333085,
+        121.637132791
+      ],
+      "api_pairs": 12,
+      "exact": true
+    },
+    {
+      "model": "Darkstar 27B",
+      "change": "fused NVFP4 gate/up",
+      "decision": "reject_1_7_to_2_percent_slower",
+      "exact": true
+    },
+    {
+      "model": "Darkstar 27B",
+      "change": "BF16 scalar SIMD-group geometry 2/4/8/16",
+      "decision": "reject_no_consistent_gain",
+      "exact_steps": 1024
+    },
+    {
+      "model": "Qwen Next",
+      "change": "asynchronous PLE staging PR1154",
+      "decision": "not_retained_complexity_exceeds_0_26_percent_gain",
+      "exact": true
+    },
+    {
+      "model": "Qwen Next",
+      "change": "HC residual-write deferral PR1150",
+      "decision": "not_retained_complexity_exceeds_0_6_to_1_percent_gain",
+      "kernel_cases": 15,
+      "full_state_runs": 8,
+      "exact": true
+    },
+    {
+      "model": "Qwen Next",
+      "change": "ChatML role-boundary prefill split PR1157",
+      "decision": "reject_full_logit_mismatch_code_and_story"
+    },
+    {
+      "model": "GLM",
+      "change": "valid-prefix prefill PR1147",
+      "decision": "already_present_local_specialized_path"
+    },
+    {
+      "model": "GLM",
+      "change": "Q8 KDA output specialization PR1120",
+      "decision": "not_applicable_local_output_is_Q4_K"
+    },
+    {
+      "model": "Qwen Next",
+      "change": "NAX PR1149",
+      "decision": "excluded_known_logit_drift"
+    },
+    {
+      "model": "Darkstar 27B",
+      "change": "aligned shared-prefix frontier prototype",
+      "decision": "promising_not_production_policy",
+      "common_tokens": 1614,
+      "anchor": 1536,
+      "prompt_tokens": 1632,
+      "snapshot_bytes": 426776576,
+      "save_seconds": 0.031924,
+      "cold_seconds": 23.126041,
+      "reuse_seconds": 1.489393,
+      "exact_full_state_logits_rng": true,
+      "continuation_rows": 33,
+      "limitations": "Single prototype case, not automatic API integration, requires further ownership/cancellation/memory and workload testing"
+    }
+  ],
+  "limitations": [
+    "No CUDA/distributed runtime hardware tests",
+    "Not a full golden-model regression suite",
+    "No universal quality claim beyond tested exact comparisons",
+    "Existing large-memory crash-prone residency experiments not retried",
+    "Two diagnostic shader compilation setup failures preserved in profile/profile-r2 logs; successful r3 used",
+    "API timings are workload-specific, not universal model speeds"
+  ],
+  "safety": {
+    "swap_mb_initial": 4.25,
+    "swap_mb_final": 4.25,
+    "os_crashes": 0,
+    "model_files_changed": false,
+    "production_main_changed": "pending focused port; experiment branch never merged wholesale"
+  },
+  "raw_artifacts": "speed-bench/exact-wins-*",
+  "release": {
+    "reference_commit": "bd8e523a6ec80471f4c10f013519fbde1f7aa627",
+    "raw_experiment_commit": "2c209cec",
+    "upstream": [
+      "https://github.com/antirez/ds4/pull/1120",
+      "https://github.com/antirez/ds4/pull/1124"
+    ],
+    "scope": "M5 resident DeepSeek V4 Flash IQ2/Q2 shape dispatch and q_n=1024 FP8 max; V4.1, Pro MoE, GLM/Qwen runtime and quant files untouched. SSD/TP/quality dispatch excluded.",
+    "api": {
+      "baseline": {
+        "requests": 8,
+        "tokens": 1292,
+        "decode_seconds": 28.477,
+        "wall_seconds": 31.783356540999993,
+        "decode_tps": 45.36994767707272
+      },
+      "auto": {
+        "requests": 8,
+        "tokens": 1292,
+        "decode_seconds": 27.711000000000006,
+        "wall_seconds": 30.980063205999986,
+        "decode_tps": 46.624084298653955
+      }
+    },
+    "api_matching_pairs": 8,
+    "controlled_8k": {
+      "optimized_tps": 28.7862,
+      "rollback_tps": 28.0844,
+      "exact_rows": 529,
+      "exact_floats": 68389120,
+      "exact_selected_ids": 528,
+      "notes": "In raw log control=optimized, candidate=rollback; native scheduler active despite split labels. Absolute rates vary between rounds; compare within matched pairs."
+    },
+    "ssd": {
+      "baseline": {
+        "requests": 4,
+        "tokens": 384,
+        "decode_seconds": 20.091,
+        "wall_seconds": 22.910717292,
+        "decode_tps": 19.113035687621323
+      },
+      "auto": {
+        "requests": 4,
+        "tokens": 384,
+        "decode_seconds": 20.168000000000003,
+        "wall_seconds": 22.993684584000007,
+        "decode_tps": 19.04006346687822
+      }
+    },
+    "ssd_matching_pairs": 6,
+    "ssd_notes": "First 2-pair screening -2.07% decode; reversed-order 4-pair confirmation -0.38%. No SSD performance gain claimed.",
+    "baseline_kernel_checksum": "adcc2b56ae3f371d",
+    "validation": [
+      "FP8 32 finite and 32 nonfinite cases bitwise exact under Metal validation",
+      "MoE 256-expert routes, fallback widths, addend, sentinels pass",
+      "Saved main object's generic MoE checksum matches release",
+      "Server unit tests pass",
+      "Snapshot-byte tests pass",
+      "SSD cache sizing unit passes",
+      "CLI/server/Metal build passes"
+    ],
+    "raw_artifacts": "speed-bench/exact-release-*",
+    "production_status": "ready_for_local_fast_forward_after_final_checks"
+  },
+  "next_priorities": [
+    "Production-safe aligned-prefix policy: multiple workload lengths, cancellation, session ownership, snapshot memory cap; prototype alone is not an API feature",
+    "Darkstar steady-state GDN (43%) and FFN (41%) profiling, preserving arithmetic and weights",
+    "No more BF16 output-head tile tuning without a new dataflow hypothesis"
+  ]
+}

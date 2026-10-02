@@ -1,0 +1,19 @@
+{
+  "model": "deepseek-v4-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Write a vivid short story about a botanist finding an impossible seed in winter."
+    }
+  ],
+  "temperature": 0.7,
+  "seed": 42,
+  "max_tokens": 96,
+  "thinking": {
+    "type": "disabled"
+  },
+  "stream": true,
+  "stream_options": {
+    "include_usage": true
+  }
+}

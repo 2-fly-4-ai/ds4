@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The winter air was a blunt instrument, a cold so absolute it seemed to erase the world beyond a few feet of frosted glass. Dr. Elias Vance, a botanist whose fingers were more accustomed to the humid warmth of a greenhouse than the brittle sting of a January wind, stood in the center of his private conserv",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 64,
+    "total_tokens": 84,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 20
+    }
+  }
+}

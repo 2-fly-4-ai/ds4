@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind on the mountain didn\u2019t howl; it *sang*, a thin, keening note that scraped across the granite like a bow on a rusty cello. It was a sound Dr. Elias Vance knew intimately. He\u2019d spent thirty years studying the alpine flora of the Karst, and he knew every shriek and whisper of that wind. But this morning, in the heart of a brutal winter, the song had a new, impossible harmony.\n\nElias was out for a reason. A specific, obsessive reason. He was cataloging the dormant buds of the ancient, gnarled *Pinus relicta*, a species thought to be a living fossil. His breath plumed in the frigid air, crystallizing on the wool of his scarf. The snow was deep, a pristine, silent world of white and grey, and his boots made a satisfying *crunch-crunch* as he navigated the familiar",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 20,
+    "completion_tokens": 192,
+    "total_tokens": 212,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 20
+    }
+  }
+}

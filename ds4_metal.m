@@ -24344,8 +24344,16 @@ int ds4_gpu_dsv4_qkv_rms_norm_kv_rope_fp8_store_tensor(
                                                            &kv_inner_offset);
         if (!kv_wbuf) return 0;
 
+        /* Preserve the FP8 values and arithmetic; parallelize only the max.
+         * Streaming, quality and multi-device dispatch retain the old path. */
+        const bool simd_max = q_n == 1024 && ds4_gpu_device_is_m5_apple_silicon() &&
+            !g_ssd_streaming_mode && !g_quality_mode &&
+            !g_tp_thread_running && g_tp_split_world == 1 &&
+            getenv("DS4_METAL_DISABLE_FP8_KV_SIMD_MAX") == NULL;
         id<MTLComputePipelineState> pipeline =
-            ds4_gpu_get_pipeline("kernel_dsv4_qkv_rms_norm_kv_rope_fp8_store_f32");
+            ds4_gpu_get_pipeline(simd_max ?
+                "kernel_dsv4_qkv_rms_norm_kv_rope_fp8_store_f32_simd_max" :
+                "kernel_dsv4_qkv_rms_norm_kv_rope_fp8_store_f32");
         if (!pipeline) return 0;
 
         ds4_gpu_qkv_rms_norm_args args = {
@@ -42978,6 +42986,21 @@ static bool ds4_gpu_mxfp4_moe_decode_nsg1_enabled(uint32_t n_tokens) {
            getenv("DS4_METAL_DISABLE_PRE_M5_MXFP4_MOE_DECODE_NSG1") == NULL;
 }
 
+static inline bool ds4_gpu_m5_iq2_pair_shape_args_match(
+        const ds4_gpu_mul_mv_id_args *args,
+        uint32_t n_expert,
+        uint32_t n_total_expert) {
+    return args->ne00 == 4096 && args->ne10 == 4096 &&
+           args->ne01 == 2048 && args->ne0 == 2048 &&
+           args->ne02 == (int32_t)n_total_expert && args->nr0 == 4 &&
+           args->nei0 == (int32_t)n_expert && args->nei1 == 1 &&
+           args->ne11 == 1 && args->nbi1 == (uint64_t)n_expert * sizeof(int32_t) &&
+           args->nb00 == 66 && args->nb01 == 1056 &&
+           args->nb02 == 2162688 && args->nb11 == 16384 &&
+           args->tp_world == 1 && args->tp_rank == 0 &&
+           args->tp_expert_base == 0;
+}
+
 int ds4_gpu_routed_moe_one_tensor(
         ds4_gpu_tensor       *out,
         ds4_gpu_tensor       *gate,
@@ -43305,11 +43328,27 @@ int ds4_gpu_routed_moe_one_tensor(
             expert_in_dim == 4096 && expert_mid_dim == 2048 &&
             getenv("DS4_METAL_DISABLE_M5_IQ2_PAIR_PACK2") == NULL &&
             ds4_gpu_device_is_m5_apple_silicon();
+        const bool m5_resident_decode_shape =
+            gate_type == DS4_METAL_TENSOR_IQ2_XXS &&
+            ds4_gpu_device_is_m5_apple_silicon() &&
+            !g_ssd_streaming_mode && !g_tp_thread_running &&
+            !g_quality_mode && !write_clamped_moe &&
+            g_tp_split_world == 1 && g_tp_split_rank == 0 &&
+            first_expert == 0 && n_bind_expert == n_total_expert &&
+            n_tokens == 1;
         if (use_iq2_pair_pack2 &&
             g_moe_mul_mv_id_iq2_xxs_pair_swiglu_pack2_pipeline) {
             pair_swiglu_pipeline =
                 g_moe_mul_mv_id_iq2_xxs_pair_swiglu_pack2_pipeline;
             pair_swiglu_nsg = 4;
+            if (getenv("DS4_METAL_DISABLE_M5_IQ2_PACK2_SHAPE") == NULL &&
+                m5_resident_decode_shape &&
+                gate_row_bytes == 1056 && gate_expert_bytes == 2162688 &&
+                ds4_gpu_m5_iq2_pair_shape_args_match(&gate_args, 6, 256)) {
+                id<MTLComputePipelineState> tuned = ds4_gpu_get_mul_mv_pipeline(
+                    "kernel_mul_mv_id_iq2_xxs_pair_swiglu_pack2_overlap_v4_flash_f32", 2);
+                if (tuned) pair_swiglu_pipeline = tuned;
+            }
         }
         const bool fuse_pair_swiglu =
             !g_quality_mode &&
@@ -43319,6 +43358,39 @@ int ds4_gpu_routed_moe_one_tensor(
         id<MTLComputePipelineState> down_sum6_pipeline = nil;
         if (down_type == DS4_METAL_TENSOR_Q2_K) {
             down_sum6_pipeline = g_moe_mul_mv_id_q2_k_sum6_pipeline;
+            if (ds4_gpu_device_is_m5_apple_silicon() &&
+                !g_ssd_streaming_mode && g_tp_split_world == 1 && !g_tp_thread_running &&
+                !g_quality_mode &&
+                n_tokens == 1 && n_expert == 6 && n_total_expert == 256) {
+                const char *shape_kernel = NULL;
+                uint64_t shape_row_bytes = 0, shape_expert_bytes = 0;
+                if (expert_mid_dim == 2048 && out_dim == 4096) {
+                    shape_kernel = "kernel_mul_mv_id_q2_K_sum6_static_f32";
+                    shape_row_bytes = 672;
+                    shape_expert_bytes = 2752512;
+                }
+                /* The shape key fixes projection bounds and strides, not the
+                 * quantization of adjacent tensors or the expert ID values. */
+                const bool use_static =
+                    shape_kernel != NULL &&
+                    getenv("DS4_METAL_DISABLE_M5_Q2_SUM6_TUNING") == NULL &&
+                    down_row_bytes == shape_row_bytes && down_expert_bytes == shape_expert_bytes &&
+                    down_args.ne00 == (int32_t)expert_mid_dim && down_args.ne10 == (int32_t)expert_mid_dim &&
+                    down_args.ne01 == (int32_t)out_dim && down_args.ne0 == (int32_t)out_dim &&
+                    down_args.nb01 == shape_row_bytes && down_args.nb02 == shape_expert_bytes &&
+                    down_args.nb11 == (uint64_t)expert_mid_dim * sizeof(float) && down_args.ne11 == 6 &&
+                    down_args.nei0 == 6 && down_args.nei1 == 1 &&
+                    down_args.ne12 == 1 && down_args.nr0 == 4 &&
+                    down_args.tp_world == 1 && down_args.tp_expert_base == 0 &&
+                    down_args.tp_rank == 0 && !down_args.tp_addend &&
+                    add_in == NULL && first_expert == 0 &&
+                    n_bind_expert == n_total_expert;
+                if (use_static) {
+                    id<MTLComputePipelineState> tuned = ds4_gpu_get_mul_mv_pipeline(
+                        shape_kernel, 2);
+                    if (tuned) down_sum6_pipeline = tuned;
+                }
+            }
         } else if (down_type == DS4_METAL_TENSOR_Q4_K) {
             down_sum6_pipeline = g_moe_mul_mv_id_q4_k_sum6_pipeline;
         } else if (down_type == DS4_METAL_TENSOR_MXFP4) {

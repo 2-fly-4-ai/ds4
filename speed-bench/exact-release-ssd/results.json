@@ -1,0 +1,90 @@
+[
+  {
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "sampled-code",
+    "wall_s": 4.170039249999999,
+    "ttft_s": 0.813958583,
+    "usage": {
+      "prompt_tokens": 28,
+      "completion_tokens": 64,
+      "total_tokens": 92,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 28
+      }
+    },
+    "timings": null,
+    "content_sha256": "2934a9cbcca9d761a88108c8a2c69c99bcde4ec7e74d8da3a7986bf1a1171609",
+    "tool_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "tool_count": 0,
+    "finish": "length",
+    "text_chars": 261
+  },
+  {
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "sampled-story",
+    "wall_s": 4.467090416,
+    "ttft_s": 0.7502384579999992,
+    "usage": {
+      "prompt_tokens": 20,
+      "completion_tokens": 64,
+      "total_tokens": 84,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 20
+      }
+    },
+    "timings": null,
+    "content_sha256": "af502ad4749e62413943d653ea9c61f74b981f112156e8572c5aebf49fccb79a",
+    "tool_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "tool_count": 0,
+    "finish": "length",
+    "text_chars": 306
+  },
+  {
+    "arm": "auto",
+    "repeat": 0,
+    "case": "sampled-code",
+    "wall_s": 4.3933747499999996,
+    "ttft_s": 0.860827875,
+    "usage": {
+      "prompt_tokens": 28,
+      "completion_tokens": 64,
+      "total_tokens": 92,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 28
+      }
+    },
+    "timings": null,
+    "content_sha256": "2934a9cbcca9d761a88108c8a2c69c99bcde4ec7e74d8da3a7986bf1a1171609",
+    "tool_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "tool_count": 0,
+    "finish": "length",
+    "text_chars": 261
+  },
+  {
+    "arm": "auto",
+    "repeat": 0,
+    "case": "sampled-story",
+    "wall_s": 4.447689332999998,
+    "ttft_s": 0.7599061250000005,
+    "usage": {
+      "prompt_tokens": 20,
+      "completion_tokens": 64,
+      "total_tokens": 84,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 20
+      }
+    },
+    "timings": null,
+    "content_sha256": "af502ad4749e62413943d653ea9c61f74b981f112156e8572c5aebf49fccb79a",
+    "tool_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "tool_count": 0,
+    "finish": "length",
+    "text_chars": 306
+  }
+]
