@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The silence in the Alpine Conservatory was not empty; it was heavy, pressurized by the weight of the snow outside and the sterile hum of the climate",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 549,
+    "completion_tokens": 32,
+    "total_tokens": 581,
+    "prompt_tokens_details": {
+      "cached_tokens": 512,
+      "cache_write_tokens": 37
+    }
+  }
+}

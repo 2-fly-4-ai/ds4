@@ -1,0 +1,20 @@
+{
+  "command": [
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "60246"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "binary_sha256": "db1cc4ce1e265c27df4420a0eeb5ab3a307f3714e50bc0f52d2442f4312ebb02",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf"
+  }
+}

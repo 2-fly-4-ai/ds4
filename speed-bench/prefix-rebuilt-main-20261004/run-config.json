@@ -1,0 +1,33 @@
+{
+  "model": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+  "mtp": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+  "model_id": "qwen",
+  "server_arg": [],
+  "output": "speed-bench/prefix-rebuilt-main-20261004",
+  "context": 4096,
+  "tokens": 32,
+  "repeats": 1,
+  "binary": "/Users/brianfarley/Desktop/ds4/ds4-server",
+  "baseline_binary": null,
+  "standalone": true,
+  "candidate_env": [],
+  "baseline_env": [],
+  "interleave": true,
+  "stream": true,
+  "vary_seed": false,
+  "temperature": null,
+  "background_lines": 26,
+  "warmup_background_lines": 26,
+  "validate_state": false,
+  "state_only": false,
+  "state_prompt_tokens": 0,
+  "state_binary": "/Users/brianfarley/Developer/github-projects/projects/ds4/tests/test_qwen_small_runtime",
+  "boundary_only": false,
+  "cases": [
+    "code",
+    "sampled-story"
+  ],
+  "arms": [
+    "auto"
+  ]
+}

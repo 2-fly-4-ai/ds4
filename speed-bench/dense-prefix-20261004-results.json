@@ -401,5 +401,29 @@
     "An earlier API run was deliberately stopped to investigate MTP tail state; excluded from results.",
     "Initial manual/automatic six-length grid logs are historical prototype evidence; final source revalidated at 552 and 3050 tokens plus API pairs."
   ],
-  "rebuilt_main_smoke": "pending"
+  "rebuilt_main_smoke": {
+    "implementation_commit": "ef5638fb",
+    "build": "make ds4 ds4-server ds4_test: PASS",
+    "server_unit_tests": "PASS",
+    "log": "prefix-rebuilt-main-20261004.log",
+    "guard_exit": 0,
+    "mtp_drafted": 73,
+    "mtp_accepted": 42,
+    "checks": [
+      {
+        "case": "code",
+        "cached": 512,
+        "completion_tokens": 32,
+        "content_matches_128_token_run_prefix": true
+      },
+      {
+        "case": "sampled-story",
+        "cached": 512,
+        "completion_tokens": 32,
+        "content_matches_128_token_run_prefix": true
+      }
+    ],
+    "server_left_running": false,
+    "previous_deepseek_win_ac5f4740_is_ancestor": true
+  }
 }
