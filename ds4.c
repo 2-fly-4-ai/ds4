@@ -80694,16 +80694,23 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
             /* Capture only on an existing batch boundary: splitting a matrix
              * batch at an arbitrary role marker can change floating-point
              * order. Limit the extra snapshot to 512 MiB per session and 2048
-             * tokens. Only the validated resident NVFP4 path is enabled;
-             * DS4_QWEN_PREFIX_DISABLE is its diagnostic cold-path rollback. */
+             * tokens. Quantization changes the batch kernel, not the saved
+             * recurrent state layout; retain each format's existing batch
+             * size. DS4_QWEN_PREFIX_DISABLE is the cold-path diagnostic. */
+            const ds4_layer_weights *prefix_layer = &e->weights.layer[0];
+            const bool prefix_layout = prefix_layer->ffn_gate ?
+                (prefix_layer->ffn_gate->type == DS4_TENSOR_NVFP4 ||
+                 prefix_layer->ffn_gate->type == DS4_TENSOR_Q8_0 ||
+                 prefix_layer->ffn_gate->type == DS4_TENSOR_Q4_64A) :
+                (g_ds4_shape.variant == DS4_VARIANT_QWEN35_MOE &&
+                 prefix_layer->ffn_gate_exps &&
+                 prefix_layer->ffn_gate_exps->type == DS4_TENSOR_Q8_0);
             int prefix_anchor = 0;
             if (!getenv("DS4_QWEN_PREFIX_DISABLE") && start == 0 &&
                 e->backend == DS4_BACKEND_METAL && !e->tp.active &&
                 !e->ssd_streaming && !e->dflash_ready && !mtp_prefill &&
                 s->sync_image_count == 0 && prefill_batch_cap &&
-                256u % prefill_batch_cap == 0 &&
-                e->weights.layer[0].ffn_gate &&
-                e->weights.layer[0].ffn_gate->type == DS4_TENSOR_NVFP4) {
+                256u % prefill_batch_cap == 0 && prefix_layout) {
                 prefix_anchor = ((prompt->len - 1) / 256) * 256;
                 if (prefix_anchor > 2048) prefix_anchor = 2048;
                 if (prefix_anchor < 512) prefix_anchor = 0;
