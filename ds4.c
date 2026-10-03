@@ -65628,6 +65628,14 @@ typedef struct {
 #include "ds4_qwen_policy.h"
 #endif
 
+typedef struct {
+    uint8_t *data;
+    size_t cap;
+    size_t bytes;
+    int pos;
+    bool valid;
+} ds4_qwen_hot_frontier;
+
 struct ds4_session {
     ds4_engine *engine;
     ds4_dist_session *distributed;
@@ -65709,10 +65717,9 @@ struct ds4_session {
     float *qwen_layers;
     float *qwen_hidden;
     /* Process-local hot frontier; never serialize pooled Qwen state as DS4 KV. */
-    uint8_t *qwen_hot;
-    size_t qwen_hot_cap;
-    int qwen_hot_pos;
-    bool qwen_hot_valid;
+    ds4_qwen_hot_frontier qwen_hot;
+    /* One extra bounded, aligned prefix; the full-prompt frontier stays intact. */
+    ds4_qwen_hot_frontier qwen_prefix;
 #ifndef DS4_NO_GPU
     float *spec_row_logits;
     float *dspark_markov_bias;
@@ -78311,7 +78318,8 @@ int ds4_session_create(ds4_session **out, ds4_engine *e, int ctx_size) {
         if (!ds4_session_tp_register(s)) {
             free(s->qwen_layers);
             free(s->qwen_hidden);
-            free(s->qwen_hot);
+            free(s->qwen_hot.data);
+            free(s->qwen_prefix.data);
             free(s->logits);
             free(s->sample_probs);
             free(s);
@@ -78558,7 +78566,8 @@ void ds4_session_free(ds4_session *s) {
             }
             free(s->qwen_layers);
             free(s->qwen_hidden);
-            free(s->qwen_hot);
+            free(s->qwen_hot.data);
+            free(s->qwen_prefix.data);
             if (g_qwen_pool.inited) {
                 pthread_mutex_lock(&g_qwen_pool.mu);
                 if (g_qwen_pool.owner == s) g_qwen_pool.owner = NULL;
@@ -80309,6 +80318,10 @@ static void ds4_session_note_prefill_progress(void *ud, const char *event, int c
  *
  * A non-matching prompt discards the checkpoint and prefills from token zero.
  */
+#ifndef DS4_NO_GPU
+static bool session_qwen_hot_copy(ds4_session *s, bool save,
+                                  ds4_qwen_hot_frontier *frontier, size_t limit);
+#endif
 static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, char *err, size_t errlen);
 
 static bool ds4_session_vision_prefix_matches(
@@ -80414,6 +80427,7 @@ int ds4_session_sync(ds4_session *s, const ds4_tokens *prompt, char *err, size_t
         }
     }
     int rc = ds4_session_sync_internal(s, prompt, err, errlen);
+    if (rc != 0 && s) s->qwen_prefix.valid = false;
 #ifndef DS4_NO_GPU
     if (rc == 0) glm_debug_dump_prefill_logits(s->logits);
     if (rc == 0) {
@@ -80616,12 +80630,21 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
         ds4_engine *e = s->engine;
         const bool is_cpu = e->backend == DS4_BACKEND_CPU;
         int start = 0;
+        /* Keep reuse in the session API as well as server slot selection, so
+         * callers never need to trim recurrent state themselves. */
+        if (s->checkpoint_valid && !ds4_tokens_starts_with(prompt, &s->checkpoint)) {
+            const int common = ds4_session_common_prefix(s, prompt);
+            const int frontier = ds4_session_cached_prefix_pos(s, common);
+            if (frontier > 0 && frontier < s->checkpoint.len)
+                ds4_session_rewind(s, frontier);
+        }
         if (s->checkpoint_valid && (is_cpu || g_qwen_pool.owner == s) &&
             prompt->len >= s->checkpoint.len &&
             ds4_tokens_starts_with(prompt, &s->checkpoint)) {
             start = s->checkpoint.len;
         } else {
-            s->qwen_hot_valid = false;
+            s->qwen_hot.valid = false;
+            s->qwen_prefix.valid = false;
             s->checkpoint.len = 0;
             s->checkpoint_valid = false;
             if (!is_cpu && qwen_engine_is_hybrid(e) &&
@@ -80667,6 +80690,21 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                 prefill_batch_cap > 16u) {
                 prefill_batch_cap = 16u;
             }
+            /* Capture only on an existing batch boundary: splitting a matrix
+             * batch at an arbitrary role marker can change floating-point
+             * order. Limit the extra snapshot to 512 MiB and 2048 tokens. */
+            int prefix_anchor = 0;
+            if (getenv("DS4_EXPERIMENT_QWEN_PREFIX") && start == 0 &&
+                e->backend == DS4_BACKEND_METAL && !e->tp.active &&
+                !e->ssd_streaming && !e->dflash_ready && !mtp_prefill &&
+                s->sync_image_count == 0 && prefill_batch_cap &&
+                256u % prefill_batch_cap == 0 &&
+                e->weights.layer[0].ffn_gate &&
+                e->weights.layer[0].ffn_gate->type == DS4_TENSOR_NVFP4) {
+                prefix_anchor = ((prompt->len - 1) / 256) * 256;
+                if (prefix_anchor > 2048) prefix_anchor = 2048;
+                if (prefix_anchor < 512) prefix_anchor = 0;
+            }
             for (int i = start; i < prompt->len;) {
                 if (ds4_session_cancelled(s)) {
                     snprintf(err, errlen, "interrupted");
@@ -80687,14 +80725,16 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                     }
                 }
                 const bool final = i + (int)rows == prompt->len;
-                float *row_logits = final ?
+                const bool capture_prefix = prefix_anchor && i + (int)rows == prefix_anchor;
+                const bool output_frontier = final || capture_prefix;
+                float *row_logits = output_frontier ?
                     xmalloc((size_t)DS4_N_VOCAB * sizeof(float)) : NULL;
-                float *row_hidden = (final || mtp_prefill) && s->qwen_hidden ?
+                float *row_hidden = (output_frontier || mtp_prefill) && s->qwen_hidden ?
                     xmalloc((size_t)rows * DS4_N_EMBD * sizeof(float)) : NULL;
                 const int ok = qwen_hybrid_metal_forward_tokens(
                     row_logits, NULL, row_hidden, NULL, NULL, 0,
                     &e->model, &e->weights, prompt->v + i, rows, (uint32_t)i,
-                    false, final);
+                    false, output_frontier);
                 if (!ok) {
                     free(row_hidden);
                     free(row_logits);
@@ -80702,7 +80742,7 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                     snprintf(err, errlen, "Qwen batched prefill failed at token %d", i);
                     return 1;
                 }
-                if (final) {
+                if (output_frontier) {
                     memcpy(s->logits, row_logits,
                            (size_t)DS4_N_VOCAB * sizeof(float));
                     if (row_hidden) {
@@ -80730,6 +80770,13 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                 for (uint32_t r = 0; r < rows; r++)
                     token_vec_push(&s->checkpoint, prompt->v[i + (int)r]);
                 i += (int)rows;
+                if (capture_prefix) {
+                    const bool was_valid = s->checkpoint_valid;
+                    s->checkpoint_valid = true;
+                    (void)session_qwen_hot_copy(s, true, &s->qwen_prefix,
+                                               (size_t)512 * 1024 * 1024);
+                    s->checkpoint_valid = was_valid;
+                }
                 if (s->progress)
                     s->progress(s->progress_ud, "prefill_chunk", i, prompt->len);
             }
@@ -90993,6 +91040,8 @@ int ds4_session_eval_speculative(ds4_session *s, int first_token,
 
 void ds4_session_invalidate(ds4_session *s) {
     if (!s) return;
+    s->qwen_hot.valid = false;
+    s->qwen_prefix.valid = false;
 #ifndef DS4_NO_GPU
     s->ds4_rewind_valid = false;
 #endif
@@ -91114,11 +91163,12 @@ static bool session_ds4_copy_hot_rewind(ds4_session *s, bool save) {
 /* Exact hot-prefix state, including the private MTP cache. The one Qwen GPU
  * pool is serialized by the server's prefill/decode lock. A snapshot belongs
  * to its session and can recover it even after another session used the pool. */
-static bool session_qwen_hot_copy(ds4_session *s,bool save) {
+static bool session_qwen_hot_copy(ds4_session *s, bool save,
+                                  ds4_qwen_hot_frontier *f, size_t limit) {
     if (!s || !ds4_session_is_qwen(s) || ds4_session_is_cpu(s) ||
         !g_qwen_pool.inited || (save && (!s->checkpoint_valid || g_qwen_pool.owner!=s))) return false;
-    const uint32_t pos=save?(uint32_t)s->checkpoint.len:(uint32_t)s->qwen_hot_pos;
-    if (!pos || pos>g_qwen_pool.max_ctx || (!save && !s->qwen_hot_valid)) return false;
+    const uint32_t pos=save?(uint32_t)s->checkpoint.len:(uint32_t)f->pos;
+    if (!pos || pos>g_qwen_pool.max_ctx || (!save && !f->valid)) return false;
     struct piece { ds4_gpu_tensor *tensor;uint64_t off,bytes; } pieces[2*DS4_MAX_LAYER+4];
     uint32_t count=0;
     pieces[count++]=(struct piece){g_qwen_pool.gdn_conv,0,(uint64_t)DS4_N_LAYER*QWEN_GDN_QKV*4*4};
@@ -91140,16 +91190,17 @@ static bool session_qwen_hot_copy(ds4_session *s,bool save) {
         if(pieces[i].bytes>SIZE_MAX-bytes) return false;
         bytes+=(size_t)pieces[i].bytes;
     }
+    if (bytes > limit) return false;
     if(save) {
-        s->qwen_hot_valid=false;
-        if(bytes>s->qwen_hot_cap) {
-            void *mem=realloc(s->qwen_hot,bytes);
+        f->valid=false;
+        if(bytes>f->cap) {
+            void *mem=realloc(f->data,bytes);
             if(!mem)return false;
-            s->qwen_hot=mem;s->qwen_hot_cap=bytes;
+            f->data=mem;f->cap=bytes;
         }
-    } else if(bytes>s->qwen_hot_cap) return false;
+    } else if(bytes!=f->bytes || bytes>f->cap) return false;
     if(!ds4_gpu_synchronize())return false;
-    uint8_t *p=s->qwen_hot;
+    uint8_t *p=f->data;
     for(uint32_t i=0;i<count;i++) {
         const struct piece *v=&pieces[i];
         if(!(save?ds4_gpu_tensor_read(v->tensor,v->off,p,v->bytes):
@@ -91163,7 +91214,7 @@ static bool session_qwen_hot_copy(ds4_session *s,bool save) {
     QWEN_HOT_COPY(g_mtp_prev_fused,sizeof(g_mtp_prev_fused));
     QWEN_HOT_COPY(g_mtp_verified_fused,sizeof(g_mtp_verified_fused));
 #undef QWEN_HOT_COPY
-    if(save){s->qwen_hot_pos=pos;s->qwen_hot_valid=true;}
+    if(save){f->pos=pos;f->bytes=bytes;f->valid=true;}
     else g_qwen_pool.owner=s;
     return true;
 }
@@ -91175,7 +91226,7 @@ bool ds4_session_mark_rewind_point(ds4_session *s) {
     (void)s;
     return false;
 #else
-    if (s && ds4_session_is_qwen(s)) return session_qwen_hot_copy(s,true);
+    if (s && ds4_session_is_qwen(s)) return session_qwen_hot_copy(s,true,&s->qwen_hot,SIZE_MAX);
     if (session_ds4_hot_rewind_supported(s)) {
         s->ds4_rewind_valid = false;
         if (!s->checkpoint_valid || s->checkpoint.len <= 0) return false;
@@ -91217,14 +91268,35 @@ bool ds4_session_mark_rewind_point(ds4_session *s) {
 #endif
 }
 
+int ds4_session_cached_prefix_pos(const ds4_session *s, int common) {
+#ifndef DS4_NO_GPU
+    const char *reuse = getenv("DS4_KV_REWIND_REUSE");
+    if (reuse && !strcmp(reuse, "0")) return 0;
+    if (s && ds4_session_is_qwen(s) && s->checkpoint_valid && s->qwen_prefix.valid &&
+        getenv("DS4_EXPERIMENT_QWEN_PREFIX")) {
+        int best = 0;
+        if (s->qwen_prefix.valid && s->qwen_prefix.pos <= common &&
+            s->qwen_prefix.pos <= s->checkpoint.len) best = s->qwen_prefix.pos;
+        if (s->qwen_hot.valid && s->qwen_hot.pos <= common &&
+            s->qwen_hot.pos <= s->checkpoint.len && s->qwen_hot.pos > best)
+            best = s->qwen_hot.pos;
+        return best;
+    }
+#else
+    (void)s; (void)common;
+#endif
+    return 0;
+}
+
 bool ds4_session_can_rewind_to(const ds4_session *s, int pos) {
 #ifdef DS4_NO_GPU
     (void)s;
     (void)pos;
     return false;
 #else
-    if (s && ds4_session_is_qwen(s)) return s->checkpoint_valid && s->qwen_hot_valid &&
-        pos==s->qwen_hot_pos && pos<=s->checkpoint.len;
+    if (s && ds4_session_is_qwen(s)) return s->checkpoint_valid && pos<=s->checkpoint.len &&
+        ((s->qwen_hot.valid && pos==s->qwen_hot.pos) ||
+         (s->qwen_prefix.valid && pos==s->qwen_prefix.pos));
     if (session_ds4_hot_rewind_supported(s))
         return s->checkpoint_valid && s->ds4_rewind_valid &&
             pos == s->ds4_rewind_pos && pos <= s->checkpoint.len;
@@ -91274,7 +91346,11 @@ void ds4_session_rewind(ds4_session *s, int pos) {
         }
     }
     if (ds4_session_is_qwen(s) && pos < s->checkpoint.len) {
-        restored_hot=ds4_session_can_rewind_to(s,pos) && session_qwen_hot_copy(s,false);
+        ds4_qwen_hot_frontier *f = s->qwen_hot.valid && s->qwen_hot.pos == pos ?
+            &s->qwen_hot : &s->qwen_prefix;
+        restored_hot=ds4_session_can_rewind_to(s,pos) && session_qwen_hot_copy(s,false,f,SIZE_MAX);
+        if (s->qwen_prefix.pos > pos) s->qwen_prefix.valid = false;
+        if (s->qwen_hot.pos > pos) s->qwen_hot.valid = false;
         if(!restored_hot) s->checkpoint_valid=false;
     }
     if (s->engine && ds4_engine_is_deepseek41(s->engine) &&

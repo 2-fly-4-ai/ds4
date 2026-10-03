@@ -40,8 +40,8 @@ int main(int argc,char **argv) {
             int cap=caps[arm];double sec=0;ds4_session *s=prefill(e,&p,cap,&sec);
             require(ds4_session_mark_rewind_point(s),"snapshot");
             int exact=1,state_exact=1,token_exact=1;float maxerr=0;
-            if(!arm){statebytes=s->qwen_hot_cap;state=malloc(statebytes);require(state!=NULL,"state allocation");memcpy(state,s->qwen_hot,statebytes);}
-            else state_exact=s->qwen_hot_cap==statebytes&&!memcmp(state,s->qwen_hot,statebytes);
+            if(!arm){statebytes=s->qwen_hot.cap;state=malloc(statebytes);require(state!=NULL,"state allocation");memcpy(state,s->qwen_hot.data,statebytes);}
+            else state_exact=s->qwen_hot.cap==statebytes&&!memcmp(state,s->qwen_hot.data,statebytes);
             uint64_t rng=42;char err[512]={0};
             for(int j=0;j<=16;j++) {
                 if(!arm)memcpy((char*)expected+j*rowbytes,s->logits,rowbytes);

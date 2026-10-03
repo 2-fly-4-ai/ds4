@@ -11411,7 +11411,15 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
         return pr;
     }
 
-    int rewind_to = -1;
+    const char *prefix_reuse = getenv("DS4_KV_REWIND_REUSE");
+    int rewind_to = prefix_reuse && strcmp(prefix_reuse, "0") == 0 ? 0 :
+        ds4_session_cached_prefix_pos(slot->session, common);
+    if (rewind_to > 0 && rewind_to <= req->prompt.len && rewind_to < live_pos) {
+        pr.kind = REUSE_MEMORY_REWIND;
+        pr.reuse_tokens = rewind_to;
+        return pr;
+    }
+    rewind_to = -1;
     if (s->engine && ds4_engine_is_glm_dsa(s->engine)) {
         if (common == req->prompt.len && live_pos > common &&
             slot->hot_rewind_pos == common) {

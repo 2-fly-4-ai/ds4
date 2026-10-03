@@ -691,6 +691,9 @@ tests/test_fp8_kv_max: tests/test_fp8_kv_max.c ds4_metal.o ds4_image.o
 tests/test_metal_q2_decode_exact: tests/test_metal_q2_decode_exact.c ds4_metal.o ds4_image.o
 	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_metal.o ds4_image.o $(METAL_LDLIBS)
 
+tests/test_dense_prefix_frontier: tests/test_dense_prefix_frontier.c ds4.c ds4.h $(CORE_OBJS)
+	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o $(METAL_LDLIBS)
+
 tests/test_snapshot_bytes: tests/test_snapshot_bytes.c ds4.c ds4.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_layer_pack.o rax.o
 	$(CC) $(CFLAGS) -DDS4_NO_GPU -I. -o $@ tests/test_snapshot_bytes.c ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_layer_pack.o rax.o $(LDLIBS)
 

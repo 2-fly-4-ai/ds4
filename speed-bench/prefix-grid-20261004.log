@@ -1,0 +1,26 @@
+GUARD command=['env', 'DS4_QWEN_MTP_HEAD=/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf', './tests/test_dense_prefix_frontier', '/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf'] initial_swap_mb=4.25
+ds4: warming mapped tensor pages: 25.49 GiB
+ds4: warmed tensor pages in 3.824s (checksum=204400380)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.668 ms, residency requested in 110.891 ms, warmup 3.328 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.0 wait=258.1 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=192.1 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=192.3 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=192.5 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=192.6 ms ok=1 fail=- il=0
+ds4: n-row n=16 encode=0.5 wait=193.1 ms ok=1 fail=- il=0
+FRONTIER common=534 anchor=512 prompt=552 snapshot_bytes=284170240 save_seconds=0.015978 cold_seconds=7.184441 reuse_seconds=0.513917 full_state_logits_rng_exact=1 continuation_rows=33
+FRONTIER common=814 anchor=768 prompt=832 snapshot_bytes=319821824 save_seconds=0.016794 cold_seconds=11.487314 reuse_seconds=0.939405 full_state_logits_rng_exact=1 continuation_rows=33
+FRONTIER common=1054 anchor=1024 prompt=1069 snapshot_bytes=355473408 save_seconds=0.020525 cold_seconds=15.078011 reuse_seconds=0.740531 full_state_logits_rng_exact=1 continuation_rows=33
+FRONTIER common=1614 anchor=1536 prompt=1631 snapshot_bytes=426776576 save_seconds=0.023713 cold_seconds=23.404332 reuse_seconds=1.469690 full_state_logits_rng_exact=1 continuation_rows=33
+FRONTIER common=2595 anchor=2560 prompt=2611 snapshot_bytes=569382912 save_seconds=0.032010 cold_seconds=41.515012 reuse_seconds=0.982240 full_state_logits_rng_exact=1 continuation_rows=33
+FRONTIER common=3036 anchor=2816 prompt=3050 snapshot_bytes=605034496 save_seconds=0.031186 cold_seconds=51.493947 reuse_seconds=4.479434 full_state_logits_rng_exact=1 continuation_rows=33
+GUARD exit=0 reason=None seconds=339.144 final_swap_mb=4.25

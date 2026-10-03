@@ -264,7 +264,7 @@ static void run_model(const char *path) {
  check(!ds4_session_can_rewind_to(s,prompt.len),"new prompt invalidates old mark");
  check(s->mtp_probe_total>0&&s->mtp_probe_hit>0,"MTP actually drafted and accepted tokens");
  printf("SMALL_RUNTIME_PASS model=%s tokens=96 hot_bytes=%zu MTP_drafted=%llu accepted=%llu\n",
-    path,s->qwen_hot_cap,(unsigned long long)s->mtp_probe_total,(unsigned long long)s->mtp_probe_hit);
+    path,s->qwen_hot.cap,(unsigned long long)s->mtp_probe_total,(unsigned long long)s->mtp_probe_hit);
  free(initial);ds4_session_free(b);ds4_session_free(s);ds4_tokens_free(&prompt);ds4_tokens_free(&other);ds4_engine_close(e);
  check(!g_qwen_pool.inited&&!g_mtp_pool.inited&&!g_qwen_mtp_sidecar_ready,"engine close clears global pools");
 }
