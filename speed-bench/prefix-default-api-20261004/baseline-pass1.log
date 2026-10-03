@@ -1,0 +1,354 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 0.627 ms, residency requested in 115.919 ms, warmup 3.246 ms (mapped 26102.14 MiB from offset 10.50 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.25 GiB (raw 0.25 + compressed 0.00) + buffers 0.00 GiB + resident model 25.49 GiB + dense Qwen KV pool 2.03 GiB = 27.77 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=4096 raw_kv_rows=4096 compressed_kv_rows=3 backend=metal
+1004 02:33:41 ds4-server: context buffers 256.10 MiB (ctx=4096, backend=metal, prefill_chunk=4096, raw_kv_rows=4096, compressed_kv_rows=3)
+1004 02:33:41 ds4-server: listening on http://127.0.0.1:60200
+1004 02:33:41 ds4-server: chat ctx=0..535:535 prompt start
+ds4: dense Qwen Metal KV pool ctx=4096 K+V=2.00 GiB
+ds4: dense Qwen MTP KV pool ctx=4096 K+V=0.03 GiB
+ds4: n-row n=16 encode=1.1 wait=287.4 ms ok=1 fail=- il=0
+1004 02:33:41 ds4-server: chat ctx=0..535:535 prefill chunk 16/535 (3.0%) chunk=52.57 t/s avg=52.57 t/s 0.304s
+ds4: n-row n=16 encode=0.5 wait=256.4 ms ok=1 fail=- il=0
+1004 02:33:41 ds4-server: chat ctx=0..535:535 prefill chunk 32/535 (6.0%) chunk=62.28 t/s avg=57.02 t/s 0.561s
+ds4: n-row n=16 encode=0.5 wait=277.0 ms ok=1 fail=- il=0
+1004 02:33:41 ds4-server: chat ctx=0..535:535 prefill chunk 48/535 (9.0%) chunk=57.66 t/s avg=57.23 t/s 0.839s
+ds4: n-row n=16 encode=0.5 wait=283.1 ms ok=1 fail=- il=0
+1004 02:33:42 ds4-server: chat ctx=0..535:535 prefill chunk 64/535 (12.0%) chunk=56.42 t/s avg=57.03 t/s 1.122s
+ds4: n-row n=16 encode=0.5 wait=283.0 ms ok=1 fail=- il=0
+1004 02:33:42 ds4-server: chat ctx=0..535:535 prefill chunk 80/535 (15.0%) chunk=56.43 t/s avg=56.91 t/s 1.406s
+ds4: n-row n=16 encode=0.5 wait=280.2 ms ok=1 fail=- il=0
+1004 02:33:42 ds4-server: chat ctx=0..535:535 prefill chunk 96/535 (17.9%) chunk=56.99 t/s avg=56.92 t/s 1.687s
+1004 02:33:43 ds4-server: chat ctx=0..535:535 prefill chunk 112/535 (20.9%) chunk=57.76 t/s avg=57.04 t/s 1.964s
+1004 02:33:43 ds4-server: chat ctx=0..535:535 prefill chunk 128/535 (23.9%) chunk=58.44 t/s avg=57.21 t/s 2.237s
+1004 02:33:43 ds4-server: chat ctx=0..535:535 prefill chunk 144/535 (26.9%) chunk=57.88 t/s avg=57.29 t/s 2.514s
+1004 02:33:43 ds4-server: chat ctx=0..535:535 prefill chunk 160/535 (29.9%) chunk=59.02 t/s avg=57.45 t/s 2.785s
+1004 02:33:44 ds4-server: chat ctx=0..535:535 prefill chunk 176/535 (32.9%) chunk=57.38 t/s avg=57.45 t/s 3.064s
+1004 02:33:44 ds4-server: chat ctx=0..535:535 prefill chunk 192/535 (35.9%) chunk=58.81 t/s avg=57.56 t/s 3.336s
+1004 02:33:44 ds4-server: chat ctx=0..535:535 prefill chunk 208/535 (38.9%) chunk=59.39 t/s avg=57.70 t/s 3.605s
+1004 02:33:44 ds4-server: chat ctx=0..535:535 prefill chunk 224/535 (41.9%) chunk=59.48 t/s avg=57.82 t/s 3.874s
+1004 02:33:45 ds4-server: chat ctx=0..535:535 prefill chunk 240/535 (44.9%) chunk=59.14 t/s avg=57.91 t/s 4.145s
+1004 02:33:45 ds4-server: chat ctx=0..535:535 prefill chunk 256/535 (47.9%) chunk=59.10 t/s avg=57.98 t/s 4.415s
+1004 02:33:45 ds4-server: chat ctx=0..535:535 prefill chunk 272/535 (50.8%) chunk=58.79 t/s avg=58.03 t/s 4.688s
+1004 02:33:46 ds4-server: chat ctx=0..535:535 prefill chunk 288/535 (53.8%) chunk=57.74 t/s avg=58.01 t/s 4.965s
+1004 02:33:46 ds4-server: chat ctx=0..535:535 prefill chunk 304/535 (56.8%) chunk=58.54 t/s avg=58.04 t/s 5.238s
+1004 02:33:46 ds4-server: chat ctx=0..535:535 prefill chunk 320/535 (59.8%) chunk=57.77 t/s avg=58.02 t/s 5.515s
+1004 02:33:46 ds4-server: chat ctx=0..535:535 prefill chunk 336/535 (62.8%) chunk=58.70 t/s avg=58.06 t/s 5.788s
+1004 02:33:47 ds4-server: chat ctx=0..535:535 prefill chunk 352/535 (65.8%) chunk=58.63 t/s avg=58.08 t/s 6.060s
+1004 02:33:47 ds4-server: chat ctx=0..535:535 prefill chunk 368/535 (68.8%) chunk=58.16 t/s avg=58.09 t/s 6.336s
+1004 02:33:47 ds4-server: chat ctx=0..535:535 prefill chunk 384/535 (71.8%) chunk=57.42 t/s avg=58.06 t/s 6.614s
+1004 02:33:47 ds4-server: chat ctx=0..535:535 prefill chunk 400/535 (74.8%) chunk=57.91 t/s avg=58.05 t/s 6.890s
+1004 02:33:48 ds4-server: chat ctx=0..535:535 prefill chunk 416/535 (77.8%) chunk=58.31 t/s avg=58.06 t/s 7.165s
+1004 02:33:48 ds4-server: chat ctx=0..535:535 prefill chunk 432/535 (80.7%) chunk=57.88 t/s avg=58.05 t/s 7.441s
+1004 02:33:48 ds4-server: chat ctx=0..535:535 prefill chunk 448/535 (83.7%) chunk=58.50 t/s avg=58.07 t/s 7.715s
+1004 02:33:49 ds4-server: chat ctx=0..535:535 prefill chunk 464/535 (86.7%) chunk=57.84 t/s avg=58.06 t/s 7.991s
+1004 02:33:49 ds4-server: chat ctx=0..535:535 prefill chunk 480/535 (89.7%) chunk=58.19 t/s avg=58.07 t/s 8.266s
+1004 02:33:49 ds4-server: chat ctx=0..535:535 prefill chunk 496/535 (92.7%) chunk=57.64 t/s avg=58.05 t/s 8.544s
+1004 02:33:49 ds4-server: chat ctx=0..535:535 prefill chunk 512/535 (95.7%) chunk=57.99 t/s avg=58.05 t/s 8.820s
+1004 02:33:50 ds4-server: chat ctx=0..535:535 prefill chunk 528/535 (98.7%) chunk=57.95 t/s avg=58.05 t/s 9.096s
+1004 02:33:50 ds4-server: chat ctx=0..535:535 prefill chunk 535/535 (100.0%) chunk=52.43 t/s avg=57.97 t/s 9.229s
+1004 02:33:50 ds4-server: chat ctx=0..535:535 prompt done 9.247s
+ds4: using MTP head sidecar /Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf
+1004 02:33:50 ds4-server: chat ctx=535..537:2 gen=2 decoding chunk=22.64 t/s avg=22.64 t/s 0.088s
+1004 02:33:50 ds4-server: chat ctx=0..535:535 gen=2 finish=stop 9.335s
+1004 02:33:50 ds4-server: live prefix rewind from 538 to 523 requires rebuild
+1004 02:33:50 ds4-server: live kv cache miss live=538 prompt=593 common=523 vision=match reason=token-mismatch
+1004 02:33:50 ds4-server: chat ctx=0..593:593 prompt start
+1004 02:33:50 ds4-server: chat ctx=0..593:593 prefill chunk 16/593 (2.7%) chunk=61.24 t/s avg=61.24 t/s 0.261s
+1004 02:33:50 ds4-server: chat ctx=0..593:593 prefill chunk 32/593 (5.4%) chunk=59.23 t/s avg=60.22 t/s 0.531s
+1004 02:33:51 ds4-server: chat ctx=0..593:593 prefill chunk 48/593 (8.1%) chunk=57.47 t/s avg=59.27 t/s 0.810s
+1004 02:33:51 ds4-server: chat ctx=0..593:593 prefill chunk 64/593 (10.8%) chunk=56.96 t/s avg=58.68 t/s 1.091s
+1004 02:33:51 ds4-server: chat ctx=0..593:593 prefill chunk 80/593 (13.5%) chunk=55.99 t/s avg=58.12 t/s 1.377s
+1004 02:33:52 ds4-server: chat ctx=0..593:593 prefill chunk 96/593 (16.2%) chunk=57.73 t/s avg=58.05 t/s 1.654s
+1004 02:33:52 ds4-server: chat ctx=0..593:593 prefill chunk 112/593 (18.9%) chunk=57.11 t/s avg=57.92 t/s 1.934s
+1004 02:33:52 ds4-server: chat ctx=0..593:593 prefill chunk 128/593 (21.6%) chunk=58.43 t/s avg=57.98 t/s 2.208s
+1004 02:33:52 ds4-server: chat ctx=0..593:593 prefill chunk 144/593 (24.3%) chunk=59.67 t/s avg=58.16 t/s 2.476s
+1004 02:33:53 ds4-server: chat ctx=0..593:593 prefill chunk 160/593 (27.0%) chunk=54.33 t/s avg=57.76 t/s 2.770s
+1004 02:33:53 ds4-server: chat ctx=0..593:593 prefill chunk 176/593 (29.7%) chunk=51.32 t/s avg=57.11 t/s 3.082s
+1004 02:33:53 ds4-server: chat ctx=0..593:593 prefill chunk 192/593 (32.4%) chunk=60.22 t/s avg=57.35 t/s 3.348s
+1004 02:33:54 ds4-server: chat ctx=0..593:593 prefill chunk 208/593 (35.1%) chunk=60.21 t/s avg=57.56 t/s 3.613s
+1004 02:33:54 ds4-server: chat ctx=0..593:593 prefill chunk 224/593 (37.8%) chunk=60.55 t/s avg=57.77 t/s 3.878s
+1004 02:33:54 ds4-server: chat ctx=0..593:593 prefill chunk 240/593 (40.5%) chunk=59.82 t/s avg=57.90 t/s 4.145s
+1004 02:33:54 ds4-server: chat ctx=0..593:593 prefill chunk 256/593 (43.2%) chunk=59.88 t/s avg=58.02 t/s 4.412s
+1004 02:33:55 ds4-server: chat ctx=0..593:593 prefill chunk 272/593 (45.9%) chunk=59.69 t/s avg=58.11 t/s 4.680s
+1004 02:33:55 ds4-server: chat ctx=0..593:593 prefill chunk 288/593 (48.6%) chunk=58.69 t/s avg=58.15 t/s 4.953s
+1004 02:33:55 ds4-server: chat ctx=0..593:593 prefill chunk 304/593 (51.3%) chunk=57.72 t/s avg=58.12 t/s 5.230s
+1004 02:33:55 ds4-server: chat ctx=0..593:593 prefill chunk 320/593 (54.0%) chunk=58.55 t/s avg=58.14 t/s 5.504s
+1004 02:33:56 ds4-server: chat ctx=0..593:593 prefill chunk 336/593 (56.7%) chunk=58.63 t/s avg=58.17 t/s 5.776s
+1004 02:33:56 ds4-server: chat ctx=0..593:593 prefill chunk 352/593 (59.4%) chunk=58.94 t/s avg=58.20 t/s 6.048s
+1004 02:33:56 ds4-server: chat ctx=0..593:593 prefill chunk 368/593 (62.1%) chunk=58.21 t/s avg=58.20 t/s 6.323s
+1004 02:33:56 ds4-server: chat ctx=0..593:593 prefill chunk 384/593 (64.8%) chunk=58.96 t/s avg=58.23 t/s 6.594s
+1004 02:33:57 ds4-server: chat ctx=0..593:593 prefill chunk 400/593 (67.5%) chunk=57.84 t/s avg=58.22 t/s 6.871s
+1004 02:33:57 ds4-server: chat ctx=0..593:593 prefill chunk 416/593 (70.2%) chunk=58.17 t/s avg=58.22 t/s 7.146s
+1004 02:33:57 ds4-server: chat ctx=0..593:593 prefill chunk 432/593 (72.8%) chunk=58.24 t/s avg=58.22 t/s 7.421s
+1004 02:33:58 ds4-server: chat ctx=0..593:593 prefill chunk 448/593 (75.5%) chunk=57.85 t/s avg=58.20 t/s 7.697s
+1004 02:33:58 ds4-server: chat ctx=0..593:593 prefill chunk 464/593 (78.2%) chunk=57.44 t/s avg=58.18 t/s 7.976s
+1004 02:33:58 ds4-server: chat ctx=0..593:593 prefill chunk 480/593 (80.9%) chunk=57.14 t/s avg=58.14 t/s 8.256s
+1004 02:33:58 ds4-server: chat ctx=0..593:593 prefill chunk 496/593 (83.6%) chunk=57.55 t/s avg=58.12 t/s 8.534s
+1004 02:33:59 ds4-server: chat ctx=0..593:593 prefill chunk 512/593 (86.3%) chunk=57.43 t/s avg=58.10 t/s 8.812s
+1004 02:33:59 ds4-server: chat ctx=0..593:593 prefill chunk 528/593 (89.0%) chunk=57.53 t/s avg=58.08 t/s 9.090s
+1004 02:33:59 ds4-server: chat ctx=0..593:593 prefill chunk 544/593 (91.7%) chunk=57.06 t/s avg=58.05 t/s 9.371s
+1004 02:34:00 ds4-server: chat ctx=0..593:593 prefill chunk 560/593 (94.4%) chunk=56.95 t/s avg=58.02 t/s 9.652s
+1004 02:34:00 ds4-server: chat ctx=0..593:593 prefill chunk 576/593 (97.1%) chunk=58.11 t/s avg=58.02 t/s 9.927s
+1004 02:34:00 ds4-server: chat ctx=0..593:593 prefill chunk 592/593 (99.8%) chunk=57.47 t/s avg=58.01 t/s 10.206s
+1004 02:34:00 ds4-server: chat ctx=0..593:593 prefill chunk 593/593 (100.0%) chunk=14.68 t/s avg=57.72 t/s 10.274s
+1004 02:34:00 ds4-server: chat ctx=0..593:593 prompt done 10.279s
+ds4: sampled Qwen route depth=4 drafted=4 accepted=4 draft_ms=20.246 verify_ms=99.347 sample_ms=3.599 recover_ms=0.022 ms/token=24.644 plain_ms=68.041 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=2 draft_ms=17.304 verify_ms=99.829 sample_ms=2.644 recover_ms=2.385 ms/token=40.722 plain_ms=68.041 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=0 draft_ms=16.177 verify_ms=99.866 sample_ms=0.866 recover_ms=1.135 ms/token=118.048 plain_ms=68.041 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=0 draft_ms=16.511 verify_ms=102.803 sample_ms=0.895 recover_ms=1.044 ms/token=121.256 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.250 verify_ms=76.410 sample_ms=1.728 recover_ms=0.015 ms/token=28.802 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=9.741 verify_ms=76.397 sample_ms=1.775 recover_ms=2.207 ms/token=45.062 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=8.448 verify_ms=76.762 sample_ms=1.755 recover_ms=2.301 ms/token=44.634 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=8.378 verify_ms=76.907 sample_ms=0.889 recover_ms=1.107 ms/token=87.282 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.367 verify_ms=77.313 sample_ms=1.735 recover_ms=0.020 ms/token=29.146 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=9.475 verify_ms=77.347 sample_ms=1.796 recover_ms=2.331 ms/token=45.475 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.527 verify_ms=77.127 sample_ms=1.739 recover_ms=0.018 ms/token=29.137 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=9.948 verify_ms=77.997 sample_ms=0.866 recover_ms=1.109 ms/token=89.922 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=8.743 verify_ms=79.148 sample_ms=1.777 recover_ms=2.485 ms/token=46.078 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=9.002 verify_ms=81.465 sample_ms=1.747 recover_ms=0.022 ms/token=30.746 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=9.011 verify_ms=80.203 sample_ms=1.759 recover_ms=0.018 ms/token=30.331 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=9.399 verify_ms=83.528 sample_ms=1.776 recover_ms=1.687 ms/token=48.197 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=9.078 verify_ms=85.201 sample_ms=1.742 recover_ms=2.268 ms/token=49.145 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=9.523 verify_ms=83.792 sample_ms=1.865 recover_ms=0.017 ms/token=31.733 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=10.678 verify_ms=84.477 sample_ms=1.740 recover_ms=2.263 ms/token=49.581 plain_ms=68.041 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=10.065 verify_ms=83.879 sample_ms=1.727 recover_ms=2.356 ms/token=49.015 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=4.534 verify_ms=74.102 sample_ms=0.864 recover_ms=0.014 ms/token=39.759 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+1004 02:34:02 ds4-server: chat ctx=593..643:50 gen=50 decoding chunk=22.83 t/s avg=22.83 t/s 2.190s
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.080 verify_ms=75.216 sample_ms=0.866 recover_ms=0.019 ms/token=41.092 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=5.883 verify_ms=75.166 sample_ms=0.924 recover_ms=0.015 ms/token=40.995 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=4.978 verify_ms=76.448 sample_ms=0.872 recover_ms=1.244 ms/token=83.545 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=4.704 verify_ms=76.360 sample_ms=0.867 recover_ms=0.014 ms/token=40.974 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=5.945 verify_ms=77.526 sample_ms=0.865 recover_ms=0.014 ms/token=42.176 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.188 verify_ms=75.323 sample_ms=0.872 recover_ms=0.013 ms/token=41.199 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.171 verify_ms=77.636 sample_ms=0.868 recover_ms=0.013 ms/token=42.345 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.181 verify_ms=75.206 sample_ms=0.895 recover_ms=0.014 ms/token=41.149 plain_ms=68.041 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=6.265 verify_ms=78.425 sample_ms=0.902 recover_ms=1.204 ms/token=86.799 plain_ms=68.041 next_depth=0 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=4.811 verify_ms=78.206 sample_ms=0.867 recover_ms=0.014 ms/token=41.951 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=6.273 verify_ms=77.316 sample_ms=0.866 recover_ms=1.138 ms/token=85.596 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=4.698 verify_ms=77.326 sample_ms=0.899 recover_ms=0.014 ms/token=41.469 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.247 verify_ms=77.904 sample_ms=0.864 recover_ms=0.014 ms/token=42.516 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=5.888 verify_ms=75.205 sample_ms=0.864 recover_ms=0.014 ms/token=40.986 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=5.834 verify_ms=75.364 sample_ms=0.877 recover_ms=0.015 ms/token=41.047 plain_ms=69.671 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=11.160 verify_ms=87.681 sample_ms=0.928 recover_ms=1.206 ms/token=100.977 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=4.600 verify_ms=78.721 sample_ms=0.817 recover_ms=0.013 ms/token=42.077 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.002 verify_ms=78.349 sample_ms=0.886 recover_ms=0.014 ms/token=42.627 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.348 verify_ms=77.325 sample_ms=0.876 recover_ms=0.018 ms/token=42.284 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=5.807 verify_ms=78.483 sample_ms=0.867 recover_ms=0.019 ms/token=42.589 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.246 verify_ms=76.469 sample_ms=0.929 recover_ms=0.014 ms/token=41.830 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=5.961 verify_ms=74.957 sample_ms=0.869 recover_ms=0.013 ms/token=40.902 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.346 verify_ms=79.399 sample_ms=0.880 recover_ms=0.014 ms/token=43.321 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.128 verify_ms=78.304 sample_ms=0.873 recover_ms=0.021 ms/token=42.664 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.224 verify_ms=77.251 sample_ms=0.867 recover_ms=0.014 ms/token=42.180 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.104 verify_ms=79.467 sample_ms=0.897 recover_ms=0.022 ms/token=43.246 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.358 verify_ms=79.113 sample_ms=0.875 recover_ms=0.014 ms/token=43.181 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+1004 02:34:05 ds4-server: chat ctx=643..693:50 gen=100 decoding chunk=20.95 t/s avg=21.85 t/s 4.576s
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.366 verify_ms=77.915 sample_ms=0.865 recover_ms=0.016 ms/token=42.582 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.200 verify_ms=78.931 sample_ms=0.869 recover_ms=0.013 ms/token=43.008 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.191 verify_ms=78.877 sample_ms=0.868 recover_ms=0.013 ms/token=42.975 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.365 verify_ms=78.655 sample_ms=0.883 recover_ms=0.013 ms/token=42.959 plain_ms=69.671 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.030 verify_ms=79.340 sample_ms=0.867 recover_ms=0.014 ms/token=43.126 plain_ms=69.671 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=11.300 verify_ms=87.690 sample_ms=1.742 recover_ms=0.020 ms/token=33.585 plain_ms=69.671 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=11.199 verify_ms=88.082 sample_ms=1.867 recover_ms=0.017 ms/token=33.722 plain_ms=69.671 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=4 draft_ms=19.443 verify_ms=125.247 sample_ms=3.573 recover_ms=0.021 ms/token=29.657 plain_ms=69.671 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=2 draft_ms=21.194 verify_ms=126.288 sample_ms=2.631 recover_ms=2.760 ms/token=50.958 plain_ms=69.671 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=10.101 verify_ms=90.637 sample_ms=1.813 recover_ms=0.017 ms/token=34.190 plain_ms=69.671 next_depth=2 skip=0 boundary=0
+1004 02:34:06 ds4-server: chat ctx=693..721:28 gen=128 decoding chunk=26.81 t/s avg=22.77 t/s 5.621s
+1004 02:34:06 ds4-server: chat ctx=0..593:593 gen=128 finish=length 15.900s
+1004 02:34:06 ds4-server: live kv cache miss live=721 prompt=827 common=1 vision=match reason=token-mismatch
+1004 02:34:06 ds4-server: chat ctx=0..827:827 TOOLS prompt start
+1004 02:34:06 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 16/827 (1.9%) chunk=49.39 t/s avg=49.39 t/s 0.324s
+1004 02:34:06 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 32/827 (3.9%) chunk=49.40 t/s avg=49.39 t/s 0.648s
+1004 02:34:07 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 48/827 (5.8%) chunk=51.49 t/s avg=50.08 t/s 0.959s
+1004 02:34:07 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 64/827 (7.7%) chunk=53.74 t/s avg=50.94 t/s 1.256s
+1004 02:34:07 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 80/827 (9.7%) chunk=53.15 t/s avg=51.37 t/s 1.557s
+1004 02:34:08 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 96/827 (11.6%) chunk=52.89 t/s avg=51.62 t/s 1.860s
+1004 02:34:08 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 112/827 (13.5%) chunk=58.15 t/s avg=52.46 t/s 2.135s
+1004 02:34:08 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 128/827 (15.5%) chunk=59.06 t/s avg=53.20 t/s 2.406s
+1004 02:34:08 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 144/827 (17.4%) chunk=56.90 t/s avg=53.59 t/s 2.687s
+1004 02:34:09 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 160/827 (19.3%) chunk=59.23 t/s avg=54.11 t/s 2.957s
+1004 02:34:09 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 176/827 (21.3%) chunk=59.38 t/s avg=54.55 t/s 3.227s
+1004 02:34:09 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 192/827 (23.2%) chunk=55.24 t/s avg=54.60 t/s 3.516s
+1004 02:34:10 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 208/827 (25.2%) chunk=53.71 t/s avg=54.53 t/s 3.814s
+1004 02:34:10 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 224/827 (27.1%) chunk=60.27 t/s avg=54.91 t/s 4.080s
+1004 02:34:10 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 240/827 (29.0%) chunk=58.76 t/s avg=55.15 t/s 4.352s
+1004 02:34:10 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 256/827 (31.0%) chunk=60.56 t/s avg=55.46 t/s 4.616s
+1004 02:34:11 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 272/827 (32.9%) chunk=60.56 t/s avg=55.73 t/s 4.880s
+1004 02:34:11 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 288/827 (34.8%) chunk=59.89 t/s avg=55.95 t/s 5.148s
+1004 02:34:11 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 304/827 (36.8%) chunk=59.33 t/s avg=56.12 t/s 5.417s
+1004 02:34:11 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 320/827 (38.7%) chunk=58.25 t/s avg=56.22 t/s 5.692s
+1004 02:34:12 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 336/827 (40.6%) chunk=58.98 t/s avg=56.35 t/s 5.963s
+1004 02:34:12 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 352/827 (42.6%) chunk=58.46 t/s avg=56.44 t/s 6.237s
+1004 02:34:12 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 368/827 (44.5%) chunk=58.70 t/s avg=56.53 t/s 6.509s
+1004 02:34:13 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 384/827 (46.4%) chunk=58.57 t/s avg=56.62 t/s 6.783s
+1004 02:34:13 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 400/827 (48.4%) chunk=56.52 t/s avg=56.61 t/s 7.066s
+1004 02:34:13 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 416/827 (50.3%) chunk=57.72 t/s avg=56.65 t/s 7.343s
+1004 02:34:13 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 432/827 (52.2%) chunk=58.02 t/s avg=56.70 t/s 7.619s
+1004 02:34:14 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 448/827 (54.2%) chunk=57.90 t/s avg=56.74 t/s 7.895s
+1004 02:34:14 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 464/827 (56.1%) chunk=57.63 t/s avg=56.78 t/s 8.173s
+1004 02:34:14 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 480/827 (58.0%) chunk=56.98 t/s avg=56.78 t/s 8.453s
+1004 02:34:15 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 496/827 (60.0%) chunk=57.57 t/s avg=56.81 t/s 8.731s
+1004 02:34:15 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 512/827 (61.9%) chunk=57.20 t/s avg=56.82 t/s 9.011s
+1004 02:34:15 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 528/827 (63.8%) chunk=57.31 t/s avg=56.83 t/s 9.290s
+1004 02:34:15 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 544/827 (65.8%) chunk=57.11 t/s avg=56.84 t/s 9.570s
+1004 02:34:16 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 560/827 (67.7%) chunk=57.52 t/s avg=56.86 t/s 9.849s
+1004 02:34:16 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 576/827 (69.6%) chunk=56.68 t/s avg=56.86 t/s 10.131s
+1004 02:34:16 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 592/827 (71.6%) chunk=56.93 t/s avg=56.86 t/s 10.412s
+1004 02:34:16 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 608/827 (73.5%) chunk=56.75 t/s avg=56.85 t/s 10.694s
+1004 02:34:17 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 624/827 (75.5%) chunk=56.30 t/s avg=56.84 t/s 10.978s
+1004 02:34:17 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 640/827 (77.4%) chunk=56.90 t/s avg=56.84 t/s 11.259s
+1004 02:34:17 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 656/827 (79.3%) chunk=56.94 t/s avg=56.84 t/s 11.540s
+1004 02:34:18 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 672/827 (81.3%) chunk=56.88 t/s avg=56.85 t/s 11.822s
+1004 02:34:18 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 688/827 (83.2%) chunk=57.16 t/s avg=56.85 t/s 12.101s
+1004 02:34:18 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 704/827 (85.1%) chunk=55.21 t/s avg=56.81 t/s 12.391s
+1004 02:34:18 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 720/827 (87.1%) chunk=57.58 t/s avg=56.83 t/s 12.669s
+1004 02:34:19 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 736/827 (89.0%) chunk=57.48 t/s avg=56.84 t/s 12.948s
+1004 02:34:19 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 752/827 (90.9%) chunk=56.76 t/s avg=56.84 t/s 13.229s
+1004 02:34:19 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 768/827 (92.9%) chunk=56.73 t/s avg=56.84 t/s 13.512s
+1004 02:34:20 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 784/827 (94.8%) chunk=56.49 t/s avg=56.83 t/s 13.795s
+1004 02:34:20 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 800/827 (96.7%) chunk=56.71 t/s avg=56.83 t/s 14.077s
+1004 02:34:20 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 816/827 (98.7%) chunk=56.73 t/s avg=56.83 t/s 14.359s
+1004 02:34:20 ds4-server: chat ctx=0..827:827 TOOLS prefill chunk 827/827 (100.0%) chunk=44.03 t/s avg=56.61 t/s 14.609s
+1004 02:34:20 ds4-server: chat ctx=0..827:827 TOOLS prompt done 14.635s
+ds4: sampled Qwen route depth=4 drafted=4 accepted=0 draft_ms=21.194 verify_ms=102.658 sample_ms=0.866 recover_ms=1.079 ms/token=125.801 plain_ms=70.858 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=0 draft_ms=17.144 verify_ms=103.307 sample_ms=0.872 recover_ms=1.118 ms/token=122.445 plain_ms=70.858 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=1 draft_ms=17.097 verify_ms=104.943 sample_ms=1.736 recover_ms=2.394 ms/token=63.088 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.573 verify_ms=76.228 sample_ms=1.727 recover_ms=0.014 ms/token=28.848 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=9.761 verify_ms=77.920 sample_ms=0.880 recover_ms=1.070 ms/token=89.634 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=8.593 verify_ms=79.320 sample_ms=0.968 recover_ms=1.097 ms/token=89.980 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.723 verify_ms=78.817 sample_ms=1.741 recover_ms=0.015 ms/token=29.766 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=9.910 verify_ms=79.797 sample_ms=1.759 recover_ms=2.381 ms/token=46.925 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.848 verify_ms=78.740 sample_ms=1.756 recover_ms=0.019 ms/token=29.788 plain_ms=70.858 next_depth=7 skip=0 boundary=0
+ds4: sampled Qwen route depth=7 drafted=7 accepted=3 draft_ms=31.753 verify_ms=158.033 sample_ms=3.521 recover_ms=2.584 ms/token=48.974 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.867 verify_ms=80.720 sample_ms=1.744 recover_ms=0.017 ms/token=30.450 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=10.231 verify_ms=81.712 sample_ms=1.728 recover_ms=0.014 ms/token=31.230 plain_ms=70.858 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=4 draft_ms=19.452 verify_ms=112.952 sample_ms=3.521 recover_ms=0.016 ms/token=27.189 plain_ms=70.858 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=3 draft_ms=19.991 verify_ms=118.521 sample_ms=3.526 recover_ms=2.188 ms/token=36.057 plain_ms=70.858 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=9.680 verify_ms=85.839 sample_ms=1.752 recover_ms=0.015 ms/token=32.430 plain_ms=70.858 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=4 draft_ms=19.246 verify_ms=117.721 sample_ms=3.500 recover_ms=0.015 ms/token=28.097 plain_ms=70.858 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=2 accepted=2 draft_ms=11.169 verify_ms=87.145 sample_ms=2.289 recover_ms=0.015 ms/token=33.540 plain_ms=70.858 next_depth=4 skip=0 boundary=1
+1004 02:34:22 ds4-server: chat ctx=827..875:48 gen=48 TOOLS DSML_START DSML_END decoding chunk=23.18 t/s avg=23.18 t/s 2.071s
+1004 02:34:22 ds4-server: tool calls ctx=0..827:827 n=1 raw_tool_text=1 ids=[call_3959a705492c2a88d08d1ca32acc6b75] names=[write_file]
+1004 02:34:22 ds4-server: qwen tool-turn visible checkpoint remembered ctx=0..827:827 live=876 visible=4688
+1004 02:34:22 ds4-server: chat ctx=0..827:827 gen=48 TOOLS DSML_START DSML_END finish=tool_calls 16.705s
+1004 02:34:23 ds4-server: live kv cache miss live=876 prompt=549 common=1 vision=match reason=token-mismatch
+1004 02:34:23 ds4-server: chat ctx=0..549:549 prompt start
+1004 02:34:23 ds4-server: chat ctx=0..549:549 prefill chunk 16/549 (2.9%) chunk=53.88 t/s avg=53.88 t/s 0.297s
+1004 02:34:23 ds4-server: chat ctx=0..549:549 prefill chunk 32/549 (5.8%) chunk=51.44 t/s avg=52.63 t/s 0.608s
+1004 02:34:23 ds4-server: chat ctx=0..549:549 prefill chunk 48/549 (8.7%) chunk=51.48 t/s avg=52.24 t/s 0.919s
+1004 02:34:24 ds4-server: chat ctx=0..549:549 prefill chunk 64/549 (11.7%) chunk=53.05 t/s avg=52.44 t/s 1.220s
+1004 02:34:24 ds4-server: chat ctx=0..549:549 prefill chunk 80/549 (14.6%) chunk=54.30 t/s avg=52.80 t/s 1.515s
+1004 02:34:24 ds4-server: chat ctx=0..549:549 prefill chunk 96/549 (17.5%) chunk=55.60 t/s avg=53.25 t/s 1.803s
+1004 02:34:25 ds4-server: chat ctx=0..549:549 prefill chunk 112/549 (20.4%) chunk=57.04 t/s avg=53.76 t/s 2.083s
+1004 02:34:25 ds4-server: chat ctx=0..549:549 prefill chunk 128/549 (23.3%) chunk=57.44 t/s avg=54.19 t/s 2.362s
+1004 02:34:25 ds4-server: chat ctx=0..549:549 prefill chunk 144/549 (26.2%) chunk=55.56 t/s avg=54.34 t/s 2.650s
+1004 02:34:25 ds4-server: chat ctx=0..549:549 prefill chunk 160/549 (29.1%) chunk=58.70 t/s avg=54.75 t/s 2.922s
+1004 02:34:26 ds4-server: chat ctx=0..549:549 prefill chunk 176/549 (32.1%) chunk=58.97 t/s avg=55.11 t/s 3.194s
+1004 02:34:26 ds4-server: chat ctx=0..549:549 prefill chunk 192/549 (35.0%) chunk=58.83 t/s avg=55.40 t/s 3.466s
+1004 02:34:26 ds4-server: chat ctx=0..549:549 prefill chunk 208/549 (37.9%) chunk=59.27 t/s avg=55.68 t/s 3.736s
+1004 02:34:27 ds4-server: chat ctx=0..549:549 prefill chunk 224/549 (40.8%) chunk=59.52 t/s avg=55.94 t/s 4.005s
+1004 02:34:27 ds4-server: chat ctx=0..549:549 prefill chunk 240/549 (43.7%) chunk=58.81 t/s avg=56.12 t/s 4.277s
+1004 02:34:27 ds4-server: chat ctx=0..549:549 prefill chunk 256/549 (46.6%) chunk=58.82 t/s avg=56.28 t/s 4.549s
+1004 02:34:27 ds4-server: chat ctx=0..549:549 prefill chunk 272/549 (49.5%) chunk=58.79 t/s avg=56.42 t/s 4.821s
+1004 02:34:28 ds4-server: chat ctx=0..549:549 prefill chunk 288/549 (52.5%) chunk=57.71 t/s avg=56.49 t/s 5.098s
+1004 02:34:28 ds4-server: chat ctx=0..549:549 prefill chunk 304/549 (55.4%) chunk=57.77 t/s avg=56.56 t/s 5.375s
+1004 02:34:28 ds4-server: chat ctx=0..549:549 prefill chunk 320/549 (58.3%) chunk=58.06 t/s avg=56.63 t/s 5.651s
+1004 02:34:28 ds4-server: chat ctx=0..549:549 prefill chunk 336/549 (61.2%) chunk=57.77 t/s avg=56.68 t/s 5.928s
+1004 02:34:29 ds4-server: chat ctx=0..549:549 prefill chunk 352/549 (64.1%) chunk=57.66 t/s avg=56.73 t/s 6.205s
+1004 02:34:29 ds4-server: chat ctx=0..549:549 prefill chunk 368/549 (67.0%) chunk=57.97 t/s avg=56.78 t/s 6.481s
+1004 02:34:29 ds4-server: chat ctx=0..549:549 prefill chunk 384/549 (69.9%) chunk=57.64 t/s avg=56.82 t/s 6.759s
+1004 02:34:30 ds4-server: chat ctx=0..549:549 prefill chunk 400/549 (72.9%) chunk=57.82 t/s avg=56.86 t/s 7.035s
+1004 02:34:30 ds4-server: chat ctx=0..549:549 prefill chunk 416/549 (75.8%) chunk=58.07 t/s avg=56.90 t/s 7.311s
+1004 02:34:30 ds4-server: chat ctx=0..549:549 prefill chunk 432/549 (78.7%) chunk=57.07 t/s avg=56.91 t/s 7.591s
+1004 02:34:30 ds4-server: chat ctx=0..549:549 prefill chunk 448/549 (81.6%) chunk=57.82 t/s avg=56.94 t/s 7.868s
+1004 02:34:31 ds4-server: chat ctx=0..549:549 prefill chunk 464/549 (84.5%) chunk=58.41 t/s avg=56.99 t/s 8.142s
+1004 02:34:31 ds4-server: chat ctx=0..549:549 prefill chunk 480/549 (87.4%) chunk=57.46 t/s avg=57.00 t/s 8.420s
+1004 02:34:31 ds4-server: chat ctx=0..549:549 prefill chunk 496/549 (90.3%) chunk=57.01 t/s avg=57.00 t/s 8.701s
+1004 02:34:32 ds4-server: chat ctx=0..549:549 prefill chunk 512/549 (93.3%) chunk=53.30 t/s avg=56.88 t/s 9.001s
+1004 02:34:32 ds4-server: chat ctx=0..549:549 prefill chunk 528/549 (96.2%) chunk=54.12 t/s avg=56.79 t/s 9.297s
+1004 02:34:32 ds4-server: chat ctx=0..549:549 prefill chunk 544/549 (99.1%) chunk=57.34 t/s avg=56.81 t/s 9.576s
+1004 02:34:32 ds4-server: chat ctx=0..549:549 prefill chunk 549/549 (100.0%) chunk=43.73 t/s avg=56.65 t/s 9.690s
+1004 02:34:32 ds4-server: chat ctx=0..549:549 prompt done 9.695s
+ds4: sampled Qwen route depth=4 drafted=4 accepted=1 draft_ms=19.906 verify_ms=97.507 sample_ms=1.728 recover_ms=1.915 ms/token=60.530 plain_ms=65.240 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=0 draft_ms=15.880 verify_ms=98.496 sample_ms=0.864 recover_ms=1.037 ms/token=116.280 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.001 verify_ms=71.564 sample_ms=1.732 recover_ms=0.015 ms/token=27.105 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=8.490 verify_ms=70.834 sample_ms=0.864 recover_ms=1.013 ms/token=81.203 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=7.997 verify_ms=72.035 sample_ms=0.865 recover_ms=1.029 ms/token=81.929 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.029 verify_ms=72.420 sample_ms=1.727 recover_ms=0.017 ms/token=27.398 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=8.936 verify_ms=73.026 sample_ms=1.754 recover_ms=0.020 ms/token=27.913 plain_ms=65.240 next_depth=7 skip=0 boundary=0
+ds4: sampled Qwen route depth=7 drafted=7 accepted=0 draft_ms=30.903 verify_ms=157.574 sample_ms=0.868 recover_ms=1.297 ms/token=190.644 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=8.653 verify_ms=77.127 sample_ms=0.925 recover_ms=1.031 ms/token=87.738 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=9.260 verify_ms=83.629 sample_ms=1.738 recover_ms=0.018 ms/token=31.549 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=10.941 verify_ms=86.957 sample_ms=0.912 recover_ms=1.160 ms/token=99.974 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=9.413 verify_ms=84.152 sample_ms=0.866 recover_ms=1.207 ms/token=95.641 plain_ms=65.240 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=9.331 verify_ms=81.215 sample_ms=0.871 recover_ms=1.297 ms/token=92.716 plain_ms=65.240 next_depth=0 skip=16 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=8.928 verify_ms=69.941 sample_ms=0.980 recover_ms=0.015 ms/token=39.934 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=9.727 verify_ms=78.425 sample_ms=1.880 recover_ms=2.334 ms/token=46.184 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=1 draft_ms=8.899 verify_ms=82.712 sample_ms=1.768 recover_ms=2.420 ms/token=47.901 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=9.785 verify_ms=85.741 sample_ms=1.899 recover_ms=0.019 ms/token=32.482 plain_ms=66.609 next_depth=4 skip=0 boundary=0
+ds4: sampled Qwen route depth=4 drafted=4 accepted=1 draft_ms=20.655 verify_ms=129.406 sample_ms=1.766 recover_ms=2.523 ms/token=77.177 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+1004 02:34:35 ds4-server: chat ctx=549..599:50 gen=50 decoding chunk=16.36 t/s avg=16.36 t/s 3.056s
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=9.447 verify_ms=92.763 sample_ms=0.864 recover_ms=1.353 ms/token=104.429 plain_ms=66.609 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=4.998 verify_ms=79.682 sample_ms=0.894 recover_ms=0.016 ms/token=42.797 plain_ms=66.609 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=6.576 verify_ms=81.973 sample_ms=0.878 recover_ms=0.014 ms/token=44.723 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=2 draft_ms=12.003 verify_ms=92.069 sample_ms=1.800 recover_ms=0.027 ms/token=35.301 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=12.080 verify_ms=93.965 sample_ms=0.867 recover_ms=1.375 ms/token=108.291 plain_ms=66.609 next_depth=2 skip=0 boundary=0
+ds4: sampled Qwen route depth=2 drafted=2 accepted=0 draft_ms=10.088 verify_ms=94.149 sample_ms=0.904 recover_ms=1.376 ms/token=106.519 plain_ms=66.609 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=5.066 verify_ms=83.407 sample_ms=0.888 recover_ms=1.131 ms/token=90.494 plain_ms=66.609 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=4.947 verify_ms=82.030 sample_ms=0.874 recover_ms=1.355 ms/token=89.208 plain_ms=66.609 next_depth=0 skip=16 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=9.625 verify_ms=71.936 sample_ms=0.879 recover_ms=1.099 ms/token=83.543 plain_ms=70.865 next_depth=0 skip=32 boundary=0
+1004 02:34:39 ds4-server: chat ctx=599..649:50 gen=100 decoding chunk=14.30 t/s avg=15.26 t/s 6.553s
+ds4: sampled Qwen route depth=1 drafted=1 accepted=1 draft_ms=9.459 verify_ms=75.751 sample_ms=0.892 recover_ms=0.014 ms/token=43.062 plain_ms=73.354 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=6.019 verify_ms=78.855 sample_ms=0.866 recover_ms=1.322 ms/token=87.065 plain_ms=73.354 next_depth=1 skip=0 boundary=0
+ds4: sampled Qwen route depth=1 drafted=1 accepted=0 draft_ms=4.836 verify_ms=80.092 sample_ms=0.910 recover_ms=1.217 ms/token=87.057 plain_ms=73.354 next_depth=0 skip=16 boundary=0
+1004 02:34:41 ds4-server: chat ctx=649..677:28 gen=128 decoding chunk=13.65 t/s avg=14.88 t/s 8.604s
+1004 02:34:41 ds4-server: chat ctx=0..549:549 gen=128 finish=length 18.299s
+1004 02:34:41 ds4-server: live prefix rewind from 677 to 525 requires rebuild
+1004 02:34:41 ds4-server: live kv cache miss live=677 prompt=555 common=525 vision=match reason=token-mismatch
+1004 02:34:41 ds4-server: chat ctx=0..555:555 prompt start
+1004 02:34:41 ds4-server: chat ctx=0..555:555 prefill chunk 16/555 (2.9%) chunk=47.49 t/s avg=47.49 t/s 0.337s
+1004 02:34:42 ds4-server: chat ctx=0..555:555 prefill chunk 32/555 (5.8%) chunk=44.17 t/s avg=45.77 t/s 0.699s
+1004 02:34:42 ds4-server: chat ctx=0..555:555 prefill chunk 48/555 (8.6%) chunk=47.56 t/s avg=46.35 t/s 1.036s
+1004 02:34:42 ds4-server: chat ctx=0..555:555 prefill chunk 64/555 (11.5%) chunk=51.43 t/s avg=47.52 t/s 1.347s
+1004 02:34:42 ds4-server: chat ctx=0..555:555 prefill chunk 80/555 (14.4%) chunk=53.44 t/s avg=48.60 t/s 1.646s
+1004 02:34:43 ds4-server: chat ctx=0..555:555 prefill chunk 96/555 (17.3%) chunk=55.42 t/s avg=49.62 t/s 1.935s
+1004 02:34:43 ds4-server: chat ctx=0..555:555 prefill chunk 112/555 (20.2%) chunk=55.11 t/s avg=50.33 t/s 2.225s
+1004 02:34:43 ds4-server: chat ctx=0..555:555 prefill chunk 128/555 (23.1%) chunk=56.97 t/s avg=51.08 t/s 2.506s
+1004 02:34:44 ds4-server: chat ctx=0..555:555 prefill chunk 144/555 (25.9%) chunk=58.05 t/s avg=51.77 t/s 2.782s
+1004 02:34:44 ds4-server: chat ctx=0..555:555 prefill chunk 160/555 (28.8%) chunk=55.91 t/s avg=52.16 t/s 3.068s
+1004 02:34:44 ds4-server: chat ctx=0..555:555 prefill chunk 176/555 (31.7%) chunk=58.66 t/s avg=52.69 t/s 3.340s
+1004 02:34:44 ds4-server: chat ctx=0..555:555 prefill chunk 192/555 (34.6%) chunk=58.65 t/s avg=53.14 t/s 3.613s
+1004 02:34:45 ds4-server: chat ctx=0..555:555 prefill chunk 208/555 (37.5%) chunk=58.15 t/s avg=53.49 t/s 3.888s
+1004 02:34:45 ds4-server: chat ctx=0..555:555 prefill chunk 224/555 (40.4%) chunk=57.91 t/s avg=53.78 t/s 4.165s
+1004 02:34:45 ds4-server: chat ctx=0..555:555 prefill chunk 240/555 (43.2%) chunk=58.60 t/s avg=54.08 t/s 4.438s
+1004 02:34:46 ds4-server: chat ctx=0..555:555 prefill chunk 256/555 (46.1%) chunk=57.62 t/s avg=54.29 t/s 4.715s
+1004 02:34:46 ds4-server: chat ctx=0..555:555 prefill chunk 272/555 (49.0%) chunk=59.40 t/s avg=54.57 t/s 4.985s
+1004 02:34:46 ds4-server: chat ctx=0..555:555 prefill chunk 288/555 (51.9%) chunk=58.57 t/s avg=54.77 t/s 5.258s
+1004 02:34:46 ds4-server: chat ctx=0..555:555 prefill chunk 304/555 (54.8%) chunk=58.45 t/s avg=54.96 t/s 5.532s
+1004 02:34:47 ds4-server: chat ctx=0..555:555 prefill chunk 320/555 (57.7%) chunk=59.00 t/s avg=55.14 t/s 5.803s
+1004 02:34:47 ds4-server: chat ctx=0..555:555 prefill chunk 336/555 (60.5%) chunk=58.27 t/s avg=55.29 t/s 6.078s
+1004 02:34:47 ds4-server: chat ctx=0..555:555 prefill chunk 352/555 (63.4%) chunk=57.78 t/s avg=55.39 t/s 6.354s
+1004 02:34:47 ds4-server: chat ctx=0..555:555 prefill chunk 368/555 (66.3%) chunk=57.60 t/s avg=55.49 t/s 6.632s
+1004 02:34:48 ds4-server: chat ctx=0..555:555 prefill chunk 384/555 (69.2%) chunk=57.67 t/s avg=55.57 t/s 6.910s
+1004 02:34:48 ds4-server: chat ctx=0..555:555 prefill chunk 400/555 (72.1%) chunk=57.13 t/s avg=55.64 t/s 7.190s
+1004 02:34:48 ds4-server: chat ctx=0..555:555 prefill chunk 416/555 (75.0%) chunk=57.38 t/s avg=55.70 t/s 7.468s
+1004 02:34:49 ds4-server: chat ctx=0..555:555 prefill chunk 432/555 (77.8%) chunk=57.77 t/s avg=55.77 t/s 7.745s
+1004 02:34:49 ds4-server: chat ctx=0..555:555 prefill chunk 448/555 (80.7%) chunk=57.69 t/s avg=55.84 t/s 8.023s
+1004 02:34:49 ds4-server: chat ctx=0..555:555 prefill chunk 464/555 (83.6%) chunk=56.73 t/s avg=55.87 t/s 8.305s
+1004 02:34:49 ds4-server: chat ctx=0..555:555 prefill chunk 480/555 (86.5%) chunk=57.42 t/s avg=55.92 t/s 8.583s
+1004 02:34:50 ds4-server: chat ctx=0..555:555 prefill chunk 496/555 (89.4%) chunk=56.93 t/s avg=55.95 t/s 8.865s
+1004 02:34:50 ds4-server: chat ctx=0..555:555 prefill chunk 512/555 (92.3%) chunk=56.11 t/s avg=55.96 t/s 9.150s
+1004 02:34:50 ds4-server: chat ctx=0..555:555 prefill chunk 528/555 (95.1%) chunk=57.26 t/s avg=56.00 t/s 9.429s
+1004 02:34:51 ds4-server: chat ctx=0..555:555 prefill chunk 544/555 (98.0%) chunk=57.98 t/s avg=56.05 t/s 9.705s
+1004 02:34:51 ds4-server: chat ctx=0..555:555 prefill chunk 555/555 (100.0%) chunk=44.34 t/s avg=55.76 t/s 9.953s
+1004 02:34:51 ds4-server: chat ctx=0..555:555 prompt done 9.958s
+1004 02:34:53 ds4-server: chat ctx=555..605:50 gen=50 decoding chunk=27.97 t/s avg=27.97 t/s 1.788s
+1004 02:34:54 ds4-server: chat ctx=605..655:50 gen=100 decoding chunk=33.00 t/s avg=30.28 t/s 3.303s
+1004 02:34:55 ds4-server: chat ctx=655..683:28 gen=128 decoding chunk=36.91 t/s avg=31.51 t/s 4.062s
+1004 02:34:55 ds4-server: chat ctx=0..555:555 gen=128 finish=length 14.020s
+1004 02:34:55 ds4-server: shutdown requested, draining requests
+ds4: Qwen NextN session drafted=332 accepted=216 (65.1%)

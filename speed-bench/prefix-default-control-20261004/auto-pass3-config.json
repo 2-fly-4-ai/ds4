@@ -1,0 +1,20 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "60110"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth",
+  "binary_sha256": "19f2983f54885a8974fcb67a237513615e33a2010f9e9343c4d3f033df0e2651",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Desktop/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf"
+  }
+}

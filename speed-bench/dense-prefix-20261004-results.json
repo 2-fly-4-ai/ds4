@@ -1,0 +1,405 @@
+{
+  "date": "2026-10-04",
+  "base_commit": "0442d2d8",
+  "scope": "Bounded exact shared-prefix reuse for resident Metal dense/hybrid Qwen NVFP4 (tested Darkstar 27B). Session API and server routing; no quant, kernel or sampler changes.",
+  "decision": "Retain as default on the supported path. Meaningful reused-prompt wall-time improvement, not a decode-TPS optimization. No-hit control measured 1.32% longer wall time and 1.52% lower decode throughput; do not claim zero overhead or a universal speedup.",
+  "limits": {
+    "extra_snapshot_bytes_per_session": 536870912,
+    "max_prefix_tokens": 2048,
+    "min_prefix_tokens": 512,
+    "alignment_tokens": 256,
+    "diagnostic_disable": "DS4_QWEN_PREFIX_DISABLE=1",
+    "honors": "DS4_KV_REWIND_REUSE=0",
+    "excluded": [
+      "CPU",
+      "CUDA execution",
+      "SSD streaming",
+      "tensor parallelism",
+      "DFlash",
+      "image prefill",
+      "explicit MTP prefill",
+      "unvalidated quant layouts"
+    ]
+  },
+  "correctness": {
+    "expected_pre_fix_failure": "prefix-mtp-tail-repro-20261004.log: deliberately poisoned private MTP tail caused complete-state mismatch (exit 2).",
+    "fix": "Restoring the aligned prefix discards abandoned private MTP tail rows. Whole-prompt frontiers only serve exact-length repeats through the new selector, avoiding partial-batch extensions.",
+    "final_edges": "prefix-default-edges-20261004.log: 35 actual MTP drafts after poisoned-tail restore; committed full-vocabulary logits, tokens and RNG exact. Warm extended-prompt state captured BEFORE cold reference and compared byte-for-byte.",
+    "other_edges": [
+      "cancellation",
+      "invalid token",
+      "invalidation and recovery",
+      "edited early prefix",
+      "snapshot budget refusal",
+      "rewind disable",
+      "full-prompt repeat",
+      "exact-anchor prompt",
+      "one-token suffix",
+      "GPU ownership transfer"
+    ],
+    "large_case": {
+      "log": "prefix-default-large-20261004.log",
+      "prompt_tokens": 3050,
+      "prefix_tokens": 2048,
+      "snapshot_bytes": 498079744,
+      "cold_seconds": 52.326128,
+      "reuse_seconds": 19.159956,
+      "full_state_exact": true,
+      "full_vocabulary_rows": 33,
+      "rng_and_tokens_exact": true
+    },
+    "small_case": {
+      "log": "prefix-default-edges-20261004.log",
+      "prompt_tokens": 552,
+      "prefix_tokens": 512,
+      "cold_seconds": 7.10238,
+      "reuse_seconds": 0.530707
+    },
+    "units": [
+      "make ds4 ds4-server ds4_test tests/test_dense_prefix_frontier tests/test_snapshot_bytes",
+      "ds4_test --server: PASS",
+      "test_snapshot_bytes (DS4_NO_GPU build): PASS",
+      "git diff --check: PASS"
+    ]
+  },
+  "benchmarks": [
+    {
+      "name": "initial_mixed_1_6k",
+      "directory": "prefix-api-fixed-20261004",
+      "matched_pairs": 8,
+      "all_output_tool_finish_and_token_counts_exact": true,
+      "totals": {
+        "baseline": {
+          "requests": 8,
+          "tokens": 864,
+          "decode_seconds": 35.111000000000004,
+          "wall_seconds": 260.2508012079999,
+          "decode_tps": 24.607672809091166
+        },
+        "auto": {
+          "requests": 8,
+          "tokens": 864,
+          "decode_seconds": 37.879,
+          "wall_seconds": 224.11924149900003,
+          "decode_tps": 22.809472266955307
+        }
+      },
+      "by_case": {
+        "sampled-edit": {
+          "baseline": {
+            "tokens": 256,
+            "decode_seconds": 9.282,
+            "wall_seconds": 61.35463904199996,
+            "decode_tps": 27.580262874380523
+          },
+          "auto": {
+            "tokens": 256,
+            "decode_seconds": 10.088000000000001,
+            "wall_seconds": 67.97771550000002,
+            "decode_tps": 25.376685170499602
+          }
+        },
+        "sampled-code": {
+          "baseline": {
+            "tokens": 256,
+            "decode_seconds": 8.208,
+            "wall_seconds": 60.68624979099998,
+            "decode_tps": 31.189083820662766
+          },
+          "auto": {
+            "tokens": 256,
+            "decode_seconds": 9.225,
+            "wall_seconds": 40.06435750000006,
+            "decode_tps": 27.75067750677507
+          }
+        },
+        "tool-code-sampled": {
+          "baseline": {
+            "tokens": 96,
+            "decode_seconds": 3.981,
+            "wall_seconds": 68.232994375,
+            "decode_tps": 24.114544084400904
+          },
+          "auto": {
+            "tokens": 96,
+            "decode_seconds": 4.158,
+            "wall_seconds": 71.30411804099998,
+            "decode_tps": 23.088023088023085
+          }
+        },
+        "sampled-story": {
+          "baseline": {
+            "tokens": 256,
+            "decode_seconds": 13.64,
+            "wall_seconds": 69.976918,
+            "decode_tps": 18.768328445747798
+          },
+          "auto": {
+            "tokens": 256,
+            "decode_seconds": 14.408000000000001,
+            "wall_seconds": 44.77305045799997,
+            "decode_tps": 17.767906718489726
+          }
+        }
+      },
+      "wall_reduction_percent": 13.883361565570173,
+      "decode_change_percent": -7.307479078117152,
+      "cache_hit_pairs": [
+        {
+          "case": "sampled-code",
+          "repeat": 0,
+          "prompt_tokens": 1635,
+          "cached_tokens": 1536,
+          "baseline_wall_s": 27.129991583000002,
+          "candidate_wall_s": 6.594137000000018,
+          "baseline_ttft_s": 23.518621665999998,
+          "candidate_ttft_s": 2.0165044160000036
+        },
+        {
+          "case": "sampled-story",
+          "repeat": 1,
+          "prompt_tokens": 1629,
+          "cached_tokens": 1536,
+          "baseline_wall_s": 36.80364641599999,
+          "candidate_wall_s": 9.827184499999987,
+          "baseline_ttft_s": 29.311325291999992,
+          "candidate_ttft_s": 2.003729958000008
+        }
+      ]
+    },
+    {
+      "name": "warmed_no_hit_control",
+      "directory": "prefix-default-control-20261004",
+      "matched_pairs": 16,
+      "all_output_tool_finish_and_token_counts_exact": true,
+      "totals": {
+        "baseline": {
+          "requests": 16,
+          "tokens": 1728,
+          "decode_seconds": 72,
+          "wall_seconds": 104.27552429299995,
+          "decode_tps": 24
+        },
+        "auto": {
+          "requests": 16,
+          "tokens": 1728,
+          "decode_seconds": 73.10799999999999,
+          "wall_seconds": 105.65241653900001,
+          "decode_tps": 23.63626415713739
+        }
+      },
+      "by_case": {
+        "sampled-edit": {
+          "baseline": {
+            "tokens": 512,
+            "decode_seconds": 19.949999999999996,
+            "wall_seconds": 25.413961250999993,
+            "decode_tps": 25.664160401002512
+          },
+          "auto": {
+            "tokens": 512,
+            "decode_seconds": 19.939,
+            "wall_seconds": 25.42766087400001,
+            "decode_tps": 25.678318872561313
+          }
+        },
+        "sampled-code": {
+          "baseline": {
+            "tokens": 512,
+            "decode_seconds": 15.822000000000003,
+            "wall_seconds": 18.510971248999972,
+            "decode_tps": 32.360005056250785
+          },
+          "auto": {
+            "tokens": 512,
+            "decode_seconds": 15.928,
+            "wall_seconds": 18.677357208000032,
+            "decode_tps": 32.14465092918132
+          }
+        },
+        "tool-code-sampled": {
+          "baseline": {
+            "tokens": 192,
+            "decode_seconds": 7.494,
+            "wall_seconds": 29.13124158400001,
+            "decode_tps": 25.620496397117694
+          },
+          "auto": {
+            "tokens": 192,
+            "decode_seconds": 7.8309999999999995,
+            "wall_seconds": 29.593530208000004,
+            "decode_tps": 24.517941514493682
+          }
+        },
+        "sampled-story": {
+          "baseline": {
+            "tokens": 512,
+            "decode_seconds": 28.734,
+            "wall_seconds": 31.219350208999977,
+            "decode_tps": 17.81861209716712
+          },
+          "auto": {
+            "tokens": 512,
+            "decode_seconds": 29.409999999999997,
+            "wall_seconds": 31.953868248999967,
+            "decode_tps": 17.40904454267256
+          }
+        }
+      },
+      "wall_reduction_percent": -1.3204366559991465,
+      "decode_change_percent": -1.5155660119275383,
+      "cache_hit_pairs": []
+    },
+    {
+      "name": "release_mixed_0_5k",
+      "directory": "prefix-default-api-20261004",
+      "matched_pairs": 8,
+      "all_output_tool_finish_and_token_counts_exact": true,
+      "totals": {
+        "baseline": {
+          "requests": 8,
+          "tokens": 864,
+          "decode_seconds": 36.718,
+          "wall_seconds": 123.26575120799995,
+          "decode_tps": 23.53069339288632
+        },
+        "auto": {
+          "requests": 8,
+          "tokens": 864,
+          "decode_seconds": 36.873999999999995,
+          "wall_seconds": 88.63143895999994,
+          "decode_tps": 23.431143895427677
+        }
+      },
+      "by_case": {
+        "sampled-edit": {
+          "baseline": {
+            "tokens": 256,
+            "decode_seconds": 10.738,
+            "wall_seconds": 30.88469824899998,
+            "decode_tps": 23.84056621344757
+          },
+          "auto": {
+            "tokens": 256,
+            "decode_seconds": 10.872,
+            "wall_seconds": 13.705079666999978,
+            "decode_tps": 23.5467255334805
+          }
+        },
+        "sampled-story": {
+          "baseline": {
+            "tokens": 256,
+            "decode_seconds": 14.36,
+            "wall_seconds": 33.212727750000006,
+            "decode_tps": 17.827298050139277
+          },
+          "auto": {
+            "tokens": 256,
+            "decode_seconds": 14.248000000000001,
+            "wall_seconds": 24.507203166999986,
+            "decode_tps": 17.967434025828187
+          }
+        },
+        "tool-code-sampled": {
+          "baseline": {
+            "tokens": 96,
+            "decode_seconds": 3.8070000000000004,
+            "wall_seconds": 32.20730129199998,
+            "decode_tps": 25.216706067769895
+          },
+          "auto": {
+            "tokens": 96,
+            "decode_seconds": 3.729,
+            "wall_seconds": 32.00691195899998,
+            "decode_tps": 25.744167337087692
+          }
+        },
+        "code": {
+          "baseline": {
+            "tokens": 256,
+            "decode_seconds": 7.813000000000001,
+            "wall_seconds": 26.96102391699999,
+            "decode_tps": 32.765902982209134
+          },
+          "auto": {
+            "tokens": 256,
+            "decode_seconds": 8.025,
+            "wall_seconds": 18.412244166999997,
+            "decode_tps": 31.90031152647975
+          }
+        }
+      },
+      "wall_reduction_percent": 28.09727106563258,
+      "decode_change_percent": -0.42306232033407776,
+      "cache_hit_pairs": [
+        {
+          "case": "sampled-edit",
+          "repeat": 0,
+          "prompt_tokens": 593,
+          "cached_tokens": 512,
+          "baseline_wall_s": 14.983953833000001,
+          "candidate_wall_s": 6.665769041999994,
+          "baseline_ttft_s": 9.934408791000001,
+          "candidate_ttft_s": 1.4659736250000037
+        },
+        {
+          "case": "sampled-story",
+          "repeat": 0,
+          "prompt_tokens": 549,
+          "cached_tokens": 512,
+          "baseline_wall_s": 14.912603959000002,
+          "candidate_wall_s": 6.681687999999994,
+          "baseline_ttft_s": 9.221415666999999,
+          "candidate_ttft_s": 0.8119971670000012
+        },
+        {
+          "case": "sampled-edit",
+          "repeat": 1,
+          "prompt_tokens": 593,
+          "cached_tokens": 512,
+          "baseline_wall_s": 15.90074441599998,
+          "candidate_wall_s": 7.039310624999985,
+          "baseline_ttft_s": 10.350387624999996,
+          "candidate_ttft_s": 1.5002192499999865
+        },
+        {
+          "case": "code",
+          "repeat": 1,
+          "prompt_tokens": 555,
+          "cached_tokens": 512,
+          "baseline_wall_s": 14.021104374999993,
+          "candidate_wall_s": 5.081596208999997,
+          "baseline_ttft_s": 10.084110250000009,
+          "candidate_ttft_s": 1.1290575419999982
+        }
+      ]
+    }
+  ],
+  "method": {
+    "context_capacity": 4096,
+    "max_output_tokens": 128,
+    "models": "Existing Darkstar NVFP4/BF16 weights and BF16 MTP sidecar; unchanged.",
+    "router": "Adaptive MTP available in both arms; actual drafting/acceptance recorded in server logs.",
+    "initial_comparison": "Old main versus prototype, two reversed-order passes, 80 background lines, no long untimed warm-up. Early baseline was appreciably faster on cold prefill too; not used to claim a decode regression or improvement.",
+    "control": "Same final binary with/without prefix cache; four reversed-order passes; 80-line untimed warm-up before every arm; 29-307-token timed prompts.",
+    "release_comparison": "Same final binary with/without prefix cache; two reversed-order passes; 26-line warm-up and shared background; greedy code plus sampled editing/story/tool requests. Four of eight candidate requests hit the prefix; changed tool schemas correctly missed.",
+    "ttft_caveat": "Streaming tool calls may be emitted only when complete; their TTFT is not comparable to first text-token latency."
+  },
+  "safety": {
+    "one_model_process_at_a_time": true,
+    "power_mode_changed": false,
+    "swap_initial_mb": 4.25,
+    "swap_final_mb": 4.25,
+    "guard_terminations": 0,
+    "os_crashes": 0,
+    "production_server_initially_running": false
+  },
+  "limitations": [
+    "No full model quality benchmark; exactness was tested against unchanged weights and sampler.",
+    "No CUDA/distributed hardware testing; new capture is excluded there.",
+    "No full golden-model suite or all-model performance rerun in this focused change.",
+    "An earlier API run was deliberately stopped to investigate MTP tail state; excluded from results.",
+    "Initial manual/automatic six-length grid logs are historical prototype evidence; final source revalidated at 552 and 3050 tokens plus API pairs."
+  ],
+  "rebuilt_main_smoke": "pending"
+}

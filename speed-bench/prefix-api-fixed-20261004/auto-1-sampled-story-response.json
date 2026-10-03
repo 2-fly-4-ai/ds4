@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind off the frozen lake didn\u2019t just blow; it bit. It gnawed at the exposed skin of Elias\u2019s cheeks, turning them raw and red, while the sleet stung his eyes like tiny needles. He was three hours into his survey of the northern ridge, a stretch of rock and scree that the university\u2019s maps labeled simply as *Barren Zone 4*.\n\nElias pulled his scarf tighter, his breath pluming in a white ghost before him. He was looking for *Saxifraga*, a hardy alpine flower that bloomed in spring. In January, it was nothing but a",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1629,
+    "completion_tokens": 128,
+    "total_tokens": 1757,
+    "prompt_tokens_details": {
+      "cached_tokens": 1536,
+      "cache_write_tokens": 93
+    }
+  }
+}

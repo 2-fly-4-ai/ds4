@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The air in the Greenhouse 4 sector didn\u2019t just feel cold; it felt *dead*. It was a sterile, vacuum-sealed silence that only existed in the high-altitude research stations of the Andes, where the world outside was a white, howling void.\n\nDr. Aris Thorne pulled his wool scarf tighter against his throat, his breath pluming in the blue-tinted light of the UV lamps. He was here for the *Solanum nigrum*, a common nightshade that had been behaving erratically under the new nutrient mix. It was tedious work. Aris preferred the wild,",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 128,
+    "total_tokens": 157,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

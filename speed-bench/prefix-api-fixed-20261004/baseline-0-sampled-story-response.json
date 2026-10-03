@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The silence in the Alpine Conservatory was not empty; it was heavy, pressurized by the weight of the snow outside and the sterile hum of the climate control units. Dr. Aris Thorne adjusted his spectacles, his breath fogging slightly against the glass of Sector 4. It was January, the heart of winter, a time when the botanical world was supposed to be holding its breath, waiting for the thaw.\n\nAris was a man who lived in the margins of data. His job was not to discover, but to verify. He managed the Archive, a subterranean vault where every specimen ever cataloged by",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1629,
+    "completion_tokens": 128,
+    "total_tokens": 1757,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 1629
+    }
+  }
+}

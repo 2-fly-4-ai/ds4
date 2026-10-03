@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The air in the Greenhouse 4 sector didn\u2019t smell like life; it smelled like stagnation. It was a thick, cloying mix of damp rot and chemical preservatives, the scent of a world held in a glass coffin. Dr. Aris Thorne adjusted his spectacles, the cold fog from his breath obscuring his vision for a split second before he wiped it away with a sleeve that was already stiff with frost.\n\nOutside, the winter in the highlands was a violent, white silence. The wind howled against the reinforced glass, a constant reminder that everything outside the thermal barrier was dead. Inside, the",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 128,
+    "total_tokens": 157,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

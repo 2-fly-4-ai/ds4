@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind did not howl; it whispered. It was a dry, papery sound, the kind that stripped the last clinging leaves from the skeletal oaks of the Blackwood Reserve. Dr. Aris Thorne pulled his wool scarf tighter, his breath pluming in the frigid air, and adjusted the magnifying lens on his field kit. It was January 14th, the deep freeze. The soil was a block of iron, the air a needle.\n\nHe was here for the *Sarcocarpus glacialis*, a rare moss that survived by freezing solid and resuming life in spring. It",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 549,
+    "completion_tokens": 128,
+    "total_tokens": 677,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 549
+    }
+  }
+}

@@ -657,9 +657,10 @@ void ds4_session_invalidate(ds4_session *s);
  * proposal capture/history and adaptive decode policy.
  * Completed compressed KV is shared, not copied. Unsupported backends return false. */
 bool ds4_session_mark_rewind_point(ds4_session *s);
-/* Largest retained exact dense-Qwen frontier at or below a token-prefix match;
- * zero means unavailable. Query only; does not alter the session or GPU pool. */
-int ds4_session_cached_prefix_pos(const ds4_session *s, int common);
+/* Largest retained exact dense-Qwen frontier at or below a token-prefix match.
+ * A whole-prompt snapshot is eligible only for an exact-length repeat; other
+ * reuse requires an aligned frontier. Zero means unavailable. Query only. */
+int ds4_session_cached_prefix_pos(const ds4_session *s, int common, int prompt_len);
 bool ds4_session_can_rewind_to(const ds4_session *s, int pos);
 void ds4_session_rewind(ds4_session *s, int pos);
 int ds4_session_pos(ds4_session *s);

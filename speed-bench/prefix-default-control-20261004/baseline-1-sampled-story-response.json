@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind in the Alpine foothills didn\u2019t just blow; it scoured. It stripped the last defiant leaves from the beeches and turned the world into a sketch of white and gray.\n\nElara pulled her wool scarf tighter against her chin, her breath pluming in the frigid air. As a botanist specializing in alpine flora, she knew this landscape was sleeping. The ground was a hardpan of ice, the roots were dormant, and life was a memory waiting for the spring thaw. She was here for a routine soil sample collection, a mundane task that usually ended with a shivering walk back to the",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 128,
+    "total_tokens": 157,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

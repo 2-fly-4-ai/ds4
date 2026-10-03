@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```python\nfrom decimal import Decimal, InvalidOperation\n\n\ndef total_price(items, tax_rate):\n    \"\"\"Calculate total price including tax.\n    \n    Args:\n        items: list of dicts with 'price' and 'quantity' keys\n        tax_rate: tax rate as a Decimal or convertible to Decimal\n        \n    Returns:\n        Decimal total price including tax\n        \n    Raises:\n        ValueError: if any price or quantity is negative\n    \"\"\"\n    subtotal = Decimal('0')\n    for item in items:\n        price = Decimal(str(item['price']))\n        quantity = Decimal(str(item['quantity']))\n",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 1673,
+    "completion_tokens": 128,
+    "total_tokens": 1801,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 1673
+    }
+  }
+}

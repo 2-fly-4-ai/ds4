@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The silence in the Alpine Conservatory was not empty; it was heavy, pressurized by the weight of the snow outside and the sterile hum of the climate control units. Dr. Aris Thorne adjusted his spectacles, his breath fogging slightly against the glass of the incubation chamber. It was mid-December. The world outside was a monochrome of white and gray, but inside, the air was thick with the scent of damp earth and dormant potential.\n\nAris was a man who dealt in certainties. He cataloged species, tracked germination rates, and understood the rigid laws of biology. Seasons were not suggestions",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 549,
+    "completion_tokens": 128,
+    "total_tokens": 677,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 549
+    }
+  }
+}

@@ -80316,7 +80316,8 @@ static void ds4_session_note_prefill_progress(void *ud, const char *event, int c
  *   - short suffix: ordinary one-token decode, which is faster below the
  *     measured crossover and preserves exact autoregressive semantics.
  *
- * A non-matching prompt discards the checkpoint and prefills from token zero.
+ * A non-matching prompt rebuilds from zero unless an exact retained frontier
+ * can restore the matching prefix (including recurrent and draft state).
  */
 #ifndef DS4_NO_GPU
 static bool session_qwen_hot_copy(ds4_session *s, bool save,
@@ -80634,7 +80635,7 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
          * callers never need to trim recurrent state themselves. */
         if (s->checkpoint_valid && !ds4_tokens_starts_with(prompt, &s->checkpoint)) {
             const int common = ds4_session_common_prefix(s, prompt);
-            const int frontier = ds4_session_cached_prefix_pos(s, common);
+            const int frontier = ds4_session_cached_prefix_pos(s, common, prompt->len);
             if (frontier > 0 && frontier < s->checkpoint.len)
                 ds4_session_rewind(s, frontier);
         }
@@ -80692,9 +80693,11 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
             }
             /* Capture only on an existing batch boundary: splitting a matrix
              * batch at an arbitrary role marker can change floating-point
-             * order. Limit the extra snapshot to 512 MiB and 2048 tokens. */
+             * order. Limit the extra snapshot to 512 MiB per session and 2048
+             * tokens. Only the validated resident NVFP4 path is enabled;
+             * DS4_QWEN_PREFIX_DISABLE is its diagnostic cold-path rollback. */
             int prefix_anchor = 0;
-            if (getenv("DS4_EXPERIMENT_QWEN_PREFIX") && start == 0 &&
+            if (!getenv("DS4_QWEN_PREFIX_DISABLE") && start == 0 &&
                 e->backend == DS4_BACKEND_METAL && !e->tp.active &&
                 !e->ssd_streaming && !e->dflash_ready && !mtp_prefill &&
                 s->sync_image_count == 0 && prefill_batch_cap &&
@@ -91214,6 +91217,20 @@ static bool session_qwen_hot_copy(ds4_session *s, bool save,
     QWEN_HOT_COPY(g_mtp_prev_fused,sizeof(g_mtp_prev_fused));
     QWEN_HOT_COPY(g_mtp_verified_fused,sizeof(g_mtp_verified_fused));
 #undef QWEN_HOT_COPY
+    if (!save && f == &s->qwen_prefix && g_mtp_pool.inited && pos < g_mtp_pool.kv_cap) {
+        /* Target prefill overwrites its suffix, but normally does not run the
+         * draft head. Discard draft rows from the abandoned answer so a longer
+         * replacement prompt has the same private MTP history as cold prefill. */
+        const uint64_t row = (uint64_t)DS4_N_HEAD_KV * DS4_N_HEAD_DIM * sizeof(float);
+        const uint64_t tail = (g_mtp_pool.kv_cap - pos) * row;
+        ds4_gpu_tensor *k = ds4_gpu_tensor_view(g_mtp_pool.k_cache, pos * row, tail);
+        ds4_gpu_tensor *v = ds4_gpu_tensor_view(g_mtp_pool.v_cache, pos * row, tail);
+        bool ok = k && v && ds4_gpu_tensor_fill_f32(k, 0, tail / sizeof(float)) &&
+                            ds4_gpu_tensor_fill_f32(v, 0, tail / sizeof(float));
+        ds4_gpu_tensor_free(k);
+        ds4_gpu_tensor_free(v);
+        if (!ok) return false;
+    }
     if(save){f->pos=pos;f->bytes=bytes;f->valid=true;}
     else g_qwen_pool.owner=s;
     return true;
@@ -91268,22 +91285,24 @@ bool ds4_session_mark_rewind_point(ds4_session *s) {
 #endif
 }
 
-int ds4_session_cached_prefix_pos(const ds4_session *s, int common) {
+int ds4_session_cached_prefix_pos(const ds4_session *s, int common, int prompt_len) {
 #ifndef DS4_NO_GPU
     const char *reuse = getenv("DS4_KV_REWIND_REUSE");
     if (reuse && !strcmp(reuse, "0")) return 0;
     if (s && ds4_session_is_qwen(s) && s->checkpoint_valid && s->qwen_prefix.valid &&
-        getenv("DS4_EXPERIMENT_QWEN_PREFIX")) {
+        !getenv("DS4_QWEN_PREFIX_DISABLE")) {
         int best = 0;
         if (s->qwen_prefix.valid && s->qwen_prefix.pos <= common &&
             s->qwen_prefix.pos <= s->checkpoint.len) best = s->qwen_prefix.pos;
-        if (s->qwen_hot.valid && s->qwen_hot.pos <= common &&
+        /* A full-prompt checkpoint is exact for a repeat, not an arbitrary
+         * extension: its final partial batch may differ from cold prefill. */
+        if (s->qwen_hot.valid && s->qwen_hot.pos == prompt_len && s->qwen_hot.pos <= common &&
             s->qwen_hot.pos <= s->checkpoint.len && s->qwen_hot.pos > best)
             best = s->qwen_hot.pos;
         return best;
     }
 #else
-    (void)s; (void)common;
+    (void)s; (void)common; (void)prompt_len;
 #endif
     return 0;
 }
@@ -91346,8 +91365,9 @@ void ds4_session_rewind(ds4_session *s, int pos) {
         }
     }
     if (ds4_session_is_qwen(s) && pos < s->checkpoint.len) {
-        ds4_qwen_hot_frontier *f = s->qwen_hot.valid && s->qwen_hot.pos == pos ?
-            &s->qwen_hot : &s->qwen_prefix;
+        /* When both frontiers coincide, retain the prefix's draft-tail reset. */
+        ds4_qwen_hot_frontier *f = s->qwen_prefix.valid && s->qwen_prefix.pos == pos ?
+            &s->qwen_prefix : &s->qwen_hot;
         restored_hot=ds4_session_can_rewind_to(s,pos) && session_qwen_hot_copy(s,false,f,SIZE_MAX);
         if (s->qwen_prefix.pos > pos) s->qwen_prefix.valid = false;
         if (s->qwen_hot.pos > pos) s->qwen_hot.valid = false;

@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```python\nfrom decimal import Decimal, InvalidOperation\nfrom typing import List, Dict, Any\n\n\ndef total_price(items: List[Dict[str, Any]], tax_rate: Decimal) -> Decimal:\n    \"\"\"Calculate the total price including tax.\n    \n    Args:\n        items: List of dictionaries with 'price' and 'quantity' keys.\n        tax_rate: Tax rate as a Decimal.\n        \n    Returns:\n        Total price including tax as a Decimal.\n        \n    Raises:\n        ValueError: If any price or quantity is negative, or if tax_rate is negative.\n    \"\"\"\n    if",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 73,
+    "completion_tokens": 128,
+    "total_tokens": 201,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 73
+    }
+  }
+}
