@@ -138,6 +138,19 @@ int main(int argc,char **argv) {
     ds4_encode_chat_prompt(e,system,"Tell a story about a robot gardener.",DS4_THINK_NONE,&b);free(system);
     REQUIRE(a.len<ctx-128 && b.len<ctx-128);
     int common=0;while(common<a.len&&common<b.len&&a.v[common]==b.v[common])common++;
+    if(getenv("OWNER_PADDING_ONLY")) {
+        ds4_session *padding=NULL;REQUIRE(!ds4_session_create(&padding,e,ctx));
+        REQUIRE(!padding->qwen_hidden);
+        REQUIRE(!ds4_session_sync(padding,&a,err,sizeof(err)));
+        REQUIRE(ds4_session_mark_rewind_point(padding));
+        const size_t n=DS4_N_EMBD*sizeof(float);
+        const size_t offset=padding->qwen_hot.bytes-sizeof(g_mtp_prev_fused)-sizeof(g_mtp_verified_fused)-n;
+        memset((char*)padding->qwen_hot.data+offset,0xa5,n);
+        REQUIRE(ds4_session_mark_rewind_point(padding));
+        for(size_t i=0;i<n;i++)REQUIRE(((unsigned char*)padding->qwen_hot.data)[offset+i]==0);
+        printf("OWNER_PADDING_PASS absent_hidden_bytes=%zu canonical_zero_after_poison=1\n",n);
+        ds4_session_free(padding);ds4_tokens_free(&a);ds4_tokens_free(&b);ds4_engine_close(e);return 0;
+    }
     if(getenv("OWNER_GREEDY_ONLY")) {
         greedy_owner_check(e,ctx,&a,&b,common);
         ds4_tokens_free(&a);ds4_tokens_free(&b);ds4_engine_close(e);return 0;

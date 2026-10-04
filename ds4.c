@@ -91283,7 +91283,12 @@ static bool session_qwen_hot_copy(ds4_session *s, bool save,
 #define QWEN_HOT_COPY(ptr,n) do { if(save)memcpy(p,ptr,n);else memcpy(ptr,p,n);p+=(n); }while(0)
     QWEN_HOT_COPY(s->logits,DS4_N_VOCAB*sizeof(float));
     if(s->qwen_hidden) {QWEN_HOT_COPY(s->qwen_hidden,DS4_N_EMBD*sizeof(float));}
-    else p+=DS4_N_EMBD*sizeof(float);
+    else {
+        /* The slot is reserved even without a draft head. Do not preserve
+         * uninitialized allocator bytes in an otherwise exact snapshot. */
+        if(save)memset(p,0,DS4_N_EMBD*sizeof(float));
+        p+=DS4_N_EMBD*sizeof(float);
+    }
     QWEN_HOT_COPY(g_mtp_prev_fused,sizeof(g_mtp_prev_fused));
     QWEN_HOT_COPY(g_mtp_verified_fused,sizeof(g_mtp_verified_fused));
 #undef QWEN_HOT_COPY
