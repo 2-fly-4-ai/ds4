@@ -433,7 +433,7 @@ tests/test_glm_router_parity: tests/test_glm_router_parity.c ds4.c ds4.h ds4_gpu
 tests/test_ds4_hot_rewind: tests/test_ds4_hot_rewind.c ds4.c ds4.h ds4_gpu.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o
 	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o $(METAL_LDLIBS)
 
-tests/test_glm_prefix_contract tests/test_ds4_prefix_frontier tests/test_qwen_next_prefix_payload tests/test_qwen_next_target_audit: %: %.c ds4.c ds4.h ds4_gpu.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o
+tests/test_glm_restore_contract tests/test_glm_prefix_contract tests/test_ds4_prefix_frontier tests/test_qwen_next_prefix_payload tests/test_qwen_next_target_audit: %: %.c ds4.c ds4.h ds4_gpu.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o
 	$(CC) $(CFLAGS) -fno-finite-math-only -I. -o $@ $< ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o $(METAL_LDLIBS)
 
 tests/test_qwen_owner_prefix: tests/test_qwen_owner_prefix.c ds4.c ds4.h ds4_gpu.h ds4_image.o ds4_distributed.o ds4_tp.o ds4_ssd.o ds4_metal.o ds4_layer_pack.o

@@ -15,7 +15,7 @@ import subprocess
 import time
 import urllib.request
 
-from campaign_run import active_workers, write_json
+from campaign_run import active_workers, memory, write_json
 
 
 def request(base, body):
@@ -57,12 +57,17 @@ def request(base, body):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('campaign', type=Path)
-    ap.add_argument('profile', choices=('qwen27-q8', 'qwen-next'))
+    ap.add_argument('profile', choices=('qwen27-q8', 'qwen-next', 'glm53'))
     ap.add_argument('output', type=Path)
     ap.add_argument('--repeats', type=int, default=2)
+    ap.add_argument('--context', type=int, default=8192)
     ap.add_argument('--edges', action='store_true', help='Candidate-only truncation/recovery and thinking checks')
     args = ap.parse_args()
     cfg = json.loads((args.campaign/'manifest.json').read_text())
+    if args.profile=='glm53':
+        if (args.context!=4096 or os.environ.get('DS4_GLM53_PREFILL_CHUNK')!='512' or
+            cfg.get('approved_glm_low_workspace')!={'chunk':512,'context':4096,'initial_nonfile_limit_gib':16}):
+            raise RuntimeError('GLM requires the reviewed low-workspace launcher')
     profile = json.loads((args.campaign/'inventory.json').read_text())['profiles'][args.profile]
     args.output.mkdir(parents=True, exist_ok=False)
     def interrupted(sig, frame): raise KeyboardInterrupt()
@@ -76,15 +81,18 @@ def main():
         arms = ('candidate',) if args.edges else (('baseline', 'candidate') if repeat % 2 == 0 else ('candidate', 'baseline'))
         for arm in arms:
             if active_workers(): raise RuntimeError('Model overlap')
+            if args.profile=='glm53' and memory()['nonfile_gib']>16:
+                raise RuntimeError('GLM reduced-workspace ambient RAM limit')
             tree = Path(cfg['main_root'] if arm == 'baseline' else cfg['experiment_root'])
             binary = tree/'ds4-server'
             env = {k:v for k,v in os.environ.items() if not k.startswith(('DS4_', 'HOT_', 'QWEN_'))}
             env['DS4_QWEN_MTP_PROFILE'] = '1'
+            if args.profile=='glm53': env['DS4_GLM53_PREFILL_CHUNK']='512'
             if profile['mtp_head']: env['DS4_QWEN_MTP_HEAD'] = profile['mtp_head']
             with socket.socket() as sock:
                 sock.bind(('127.0.0.1',0)); port = sock.getsockname()[1]
             base = f'http://127.0.0.1:{port}'
-            command = [str(binary),'--metal','-m',profile['model'],'--ctx','8192',
+            command = [str(binary),'--metal','-m',profile['model'],'--ctx',str(args.context),
                        '--host','127.0.0.1','--port',str(port),*profile['extra']]
             tag = f'{arm}-pass{repeat}'
             write_json(args.output/(tag+'-config.json'), {'command':command,

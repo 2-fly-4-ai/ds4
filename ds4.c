@@ -66693,6 +66693,9 @@ static bool ds4_session_is_qwen(const ds4_session *s) {
 #ifndef DS4_NO_GPU
 static void ds4_session_glm_reset_dense_cache(ds4_session *s) {
     if (!s) return;
+    /* A timeline reset/restore can overwrite the KV prefix shared by a hot
+     * mark. Its saved recurrent state must not outlive that prefix. */
+    s->glm_rewind_valid = false;
     s->glm_dense_cache_len = 0;
     s->glm_mtp_have = 0;
     s->glm_mtp_rollback_valid = false;
@@ -68679,6 +68682,12 @@ int ds4_session_load_payload(ds4_session *s, FILE *fp, uint64_t payload_bytes, c
             }
             token_vec_push(&new_checkpoint, (int)tok);
         }
+        /* Reading logits is the first mutation of the live checkpoint. A
+         * short read or invalid later row count must not leave those logits
+         * associated with the old token/KV timeline or its saved hot mark. */
+        s->checkpoint_valid = false;
+        s->mtp_draft_valid = false;
+        ds4_session_glm_reset_dense_cache(s);
         if (payload_read_bytes(fp, s->logits, (uint64_t)DS4_N_VOCAB * sizeof(float),
                                &remaining, err, errlen) != 0)
         {
@@ -68717,9 +68726,6 @@ int ds4_session_load_payload(ds4_session *s, FILE *fp, uint64_t payload_bytes, c
             payload_set_err(err, errlen, "failed to synchronize accelerator before GLM KV restore");
             return 1;
         }
-        s->checkpoint_valid = false;
-        s->mtp_draft_valid = false;
-        ds4_session_glm_reset_dense_cache(s);
 
         uint8_t *buf = xmalloc(DS4_SESSION_IO_CHUNK);
         int rc = 0;
@@ -91489,6 +91495,7 @@ bool ds4_session_mark_rewind_point(ds4_session *s) {
     if (s && ds4_session_is_qwen(s)) return session_qwen_hot_copy(s,true,&s->qwen_hot,SIZE_MAX);
     if (session_ds4_hot_rewind_supported(s))
         return session_ds4_mark_frontier(s, &s->ds4_rewind, UINT64_MAX);
+    if (s) s->glm_rewind_valid = false;
     if (!s || !s->checkpoint_valid || !s->glm_graph.glm53 ||
         s->checkpoint.len <= 0) {
         return false;
@@ -91577,7 +91584,8 @@ bool ds4_session_can_rewind_to(const ds4_session *s, int pos) {
             ((s->ds4_rewind.valid && pos == s->ds4_rewind.pos) ||
              (session_ds4_prefix_supported(s) && s->ds4_prefix.valid &&
               pos == s->ds4_prefix.pos));
-    return s && s->glm_rewind_valid && s->glm_graph.glm53 &&
+    return s && s->checkpoint_valid && s->glm_rewind_valid &&
+           s->glm_graph.glm53 && pos > 0 && pos <= s->checkpoint.len &&
            pos == s->glm_rewind_pos;
 #endif
 }
@@ -91659,6 +91667,11 @@ void ds4_session_rewind(ds4_session *s, int pos) {
     }
     bool glm53_state_ok = true;
     bool glm53_fast_rewind = false;
+    /* A later append may reuse the same position with different tokens.
+     * Permanently drop a mark crossed by a backward rewind, not merely hide
+     * it until the token count grows past the old position again. */
+    if (s->glm_graph.glm53 && pos < s->glm_rewind_pos)
+        s->glm_rewind_valid = false;
     if (ds4_session_is_glm(s) && s->glm_graph.glm53 &&
         pos < s->checkpoint.len) {
         if (ds4_session_can_rewind_to(s, pos)) {
