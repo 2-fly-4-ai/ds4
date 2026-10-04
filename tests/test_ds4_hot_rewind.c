@@ -32,6 +32,12 @@ static void route_run(ds4_session *s,int *tokens,int *counts,int *routes,float *
 }
 int main(int argc,char **argv){
  ck(argc==2,"model");ds4_engine_options opt={.model_path=argv[1],.backend=DS4_BACKEND_METAL,.context_size=8192,.power_percent=100,.warm_weights=true};
+ if(getenv("HOT_SSD")) {
+  /* Regression-only bounded cache; never reuse the blocked V4.1 profile. */
+  ck(strstr(argv[1],"DeepSeek-V4-Flash") && !strstr(argv[1],"V4.1"),"SSD fixture model");
+  opt.ssd_streaming=true;opt.ssd_streaming_cold=true;
+  opt.ssd_streaming_cache_bytes=8ull*1024*1024*1024;
+ }
  if(getenv("HOT_LONG"))opt.context_size=16384;
  if(getenv("HOT_DSPARK")){opt.dspark=true;opt.dspark_exact_sampling=true;opt.mtp_path=getenv("HOT_DSPARK");}
  ds4_engine *e=NULL;ck(ds4_engine_open(&e,&opt)==0,"engine");char err[512]={0};
@@ -66,7 +72,7 @@ int main(int argc,char **argv){
   ck(ds4_session_sync(s,&p,err,sizeof(err))==0,err);same_snapshot(s,&initial);
   ck(ds4_session_mark_rewind_point(s),"remark");ck(ds4_session_load_snapshot(s,&initial,err,sizeof(err))==0,err);
   ck(!ds4_session_can_rewind_to(s,p.len),"payload load invalidates stale mark");
-  printf("HOT_PASS length=%d raw_cap=%u mark_ms=%.3f restore_ms=%.3f extra_bytes=%llu\n",p.len,s->graph.raw_cap,mark*1000,restore*1000,(unsigned long long)ds4_gpu_tensor_bytes(s->ds4_rewind_state));fflush(stdout);
+  printf("HOT_PASS length=%d raw_cap=%u mark_ms=%.3f restore_ms=%.3f extra_bytes=%llu\n",p.len,s->graph.raw_cap,mark*1000,restore*1000,(unsigned long long)ds4_gpu_tensor_bytes(s->ds4_rewind.state));fflush(stdout);
   free(routed_logits);ds4_session_snapshot_free(&initial);ds4_tokens_free(&extended);ds4_tokens_free(&p);ds4_session_free(s);
  }
  ds4_tokens_free(&text);ds4_engine_close(e);printf("HOT_COMPLETE pass=%d\n",getenv("HOT_SINGLE")?1:6);return 0;

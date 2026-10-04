@@ -65666,6 +65666,16 @@ typedef struct {
 
 #ifndef DS4_NO_GPU
 #include "ds4_qwen_policy.h"
+typedef struct {
+    ds4_gpu_tensor *state;
+    float *logits;
+    uint32_t comp[DS4_MAX_LAYER], index[DS4_MAX_LAYER];
+    int pos;
+    bool valid;
+    uint32_t pl_skip, pl_streak;
+    ds4_dspark_schedule schedule;
+    ds4_dspark_capture_checkpoint capture;
+} ds4_attention_frontier;
 #endif
 
 typedef struct {
@@ -65736,12 +65746,7 @@ struct ds4_session {
     float *glm_rewind_logits;
     /* Hot DeepSeek rewind retains mutable SWA/compressors and exact logits;
      * completed compressed KV remains shared while extending this prefix. */
-    ds4_gpu_tensor *ds4_rewind_state;
-    float *ds4_rewind_logits;
-    uint32_t ds4_rewind_comp[DS4_MAX_LAYER], ds4_rewind_index[DS4_MAX_LAYER];
-    int ds4_rewind_pos;
-    bool ds4_rewind_valid;
-    uint32_t ds4_rewind_pl_skip, ds4_rewind_pl_streak;
+    ds4_attention_frontier ds4_rewind, ds4_prefix;
     int glm_rewind_pos;
     uint32_t glm_rewind_dense_len;
     bool glm_rewind_valid;
@@ -65782,8 +65787,7 @@ struct ds4_session {
      * target forward ran; the fold cycle verifies it as batch row zero. */
     int dspark_draft_prev_token;
     uint32_t dspark_draft_len;
-    ds4_dspark_schedule dspark_schedule, ds4_rewind_schedule;
-    ds4_dspark_capture_checkpoint ds4_rewind_capture;
+    ds4_dspark_schedule dspark_schedule;
     double dspark_last_target_eval_ms;
     double dspark_last_propose_ms;
     float dspark_last_confidence0;
@@ -68571,7 +68575,7 @@ int ds4_session_load_payload(ds4_session *s, FILE *fp, uint64_t payload_bytes, c
         return 1;
     }
 #ifndef DS4_NO_GPU
-    if (s) s->ds4_rewind_valid = false;
+    if (s) s->ds4_rewind.valid = s->ds4_prefix.valid = false;
 #endif
     if (!s || !fp) {
         payload_set_err(err, errlen, "invalid session payload load");
@@ -78680,8 +78684,10 @@ void ds4_session_free(ds4_session *s) {
     free(s->glm_mtp_hc);
     free(s->glm_mtp_logits0);
     free(s->glm_rewind_logits);
-    free(s->ds4_rewind_logits);
-    ds4_gpu_tensor_free(s->ds4_rewind_state);
+    free(s->ds4_rewind.logits);
+    ds4_gpu_tensor_free(s->ds4_rewind.state);
+    free(s->ds4_prefix.logits);
+    ds4_gpu_tensor_free(s->ds4_prefix.state);
 #endif
     free(s->mtp_logits);
 #ifndef DS4_NO_GPU
@@ -80375,11 +80381,14 @@ int ds4_session_eval_layer_slice(ds4_session *s,
 }
 
 #ifndef DS4_NO_GPU
+static bool session_ds4_prefix_supported(const ds4_session *s);
+static bool session_ds4_capture_prefix(ds4_session *s);
 typedef struct {
     ds4_session *session;
     const ds4_tokens *prompt;
     ds4_session_progress_fn user;
     void *user_ud;
+    bool capture_prefix;
 } ds4_sync_progress;
 
 static void ds4_session_note_prefill_progress(void *ud, const char *event, int current, int total) {
@@ -80391,6 +80400,9 @@ static void ds4_session_note_prefill_progress(void *ud, const char *event, int c
         p->session->checkpoint_valid = true;
         p->session->mtp_draft_valid = false;
         ds4_session_dspark_capture_note_checkpoint(p->session);
+        if (p->capture_prefix && current < total &&
+            current == (int)p->session->prefill_cap)
+            (void)session_ds4_capture_prefix(p->session);
     }
     if (p->user) p->user(p->user_ud, event, current, total);
 }
@@ -80496,7 +80508,7 @@ static bool ds4_session_store_vision_identities(ds4_session *s) {
 int ds4_session_sync(ds4_session *s, const ds4_tokens *prompt, char *err, size_t errlen) {
 #ifndef DS4_NO_GPU
     if (s && (!s->checkpoint_valid || !prompt ||
-              !ds4_tokens_starts_with(prompt, &s->checkpoint))) s->ds4_rewind_valid = false;
+              !ds4_tokens_starts_with(prompt, &s->checkpoint))) s->ds4_rewind.valid = false;
 #endif
     if (s && !ds4_session_vision_prefix_matches(
                      s, s->sync_images, s->sync_image_count)) {
@@ -80523,7 +80535,10 @@ int ds4_session_sync(ds4_session *s, const ds4_tokens *prompt, char *err, size_t
     int rc = ds4_session_sync_internal(s, prompt, err, errlen);
     if (rc != 0 && s) s->qwen_prefix.valid = s->qwen_owner_prefix.valid = false;
 #ifndef DS4_NO_GPU
-    if (rc != 0 && s) s->qwen4_prefix_pos = 0;
+    if (rc != 0 && s) {
+        s->qwen4_prefix_pos = 0;
+        s->ds4_prefix.valid = false;
+    }
     if (rc == 0) glm_debug_dump_prefill_logits(s->logits);
     if (rc == 0) {
         const char *kvp = getenv("DS4_GLM_KV_DUMP");
@@ -81771,6 +81786,13 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
         return 0;
     }
 
+    if (session_ds4_prefix_supported(s) && s->checkpoint_valid &&
+        !ds4_tokens_starts_with(prompt, &s->checkpoint)) {
+        const int common = ds4_session_common_prefix(s, prompt);
+        const int frontier = ds4_session_cached_prefix_pos(s, common, prompt->len);
+        if (frontier > 0 && frontier < s->checkpoint.len)
+            ds4_session_rewind(s, frontier);
+    }
     if (s->checkpoint_valid &&
         prompt->len >= s->checkpoint.len &&
         ds4_tokens_starts_with(prompt, &s->checkpoint))
@@ -81848,6 +81870,7 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
     s->checkpoint.len = 0;
     s->mtp_draft_valid = false;
     ds4_session_dspark_capture_invalidate(s);
+    s->ds4_prefix.valid = false;
     if (!metal_graph_reset_prefill_state(&s->graph)) {
         snprintf(err, errlen, "%s prefill state reset failed", backend_name);
         return 1;
@@ -81859,6 +81882,7 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
             .prompt = prompt,
             .user = s->progress,
             .user_ud = s->progress_ud,
+            .capture_prefix = true,
         };
         ok = metal_graph_prefill_chunked(&s->graph, &e->model, &e->weights,
                                          prompt, prompt->len, s->logits, false,
@@ -91191,7 +91215,7 @@ void ds4_session_invalidate(ds4_session *s) {
     s->qwen_prefix.valid = false;
     s->qwen_owner_prefix.valid = false;
 #ifndef DS4_NO_GPU
-    s->ds4_rewind_valid = false;
+    s->ds4_rewind.valid = s->ds4_prefix.valid = false;
     s->qwen4_prefix_pos = 0;
 #endif
     if (ds4_session_tp_leader(s) &&
@@ -91226,9 +91250,17 @@ static bool session_ds4_hot_rewind_supported(const ds4_session *s) {
 #endif
 }
 
-static bool session_ds4_copy_hot_rewind(ds4_session *s, bool save) {
+static bool session_ds4_prefix_supported(const ds4_session *s) {
+    return session_ds4_hot_rewind_supported(s) && !s->engine->ssd_streaming &&
+        !s->graph.ssd_streaming && s->sync_image_count == 0 &&
+        s->checkpoint_image_count == 0 && s->prefill_cap <= s->graph.raw_cap &&
+        getenv("DS4_DS4_PREFIX_DISABLE") == NULL;
+}
+
+static bool session_ds4_copy_hot_rewind(ds4_session *s, bool save,
+                                          ds4_attention_frontier *f, uint64_t limit) {
     ds4_gpu_graph *g = &s->graph;
-    const uint32_t pos = save ? (uint32_t)s->checkpoint.len : (uint32_t)s->ds4_rewind_pos;
+    const uint32_t pos = save ? (uint32_t)s->checkpoint.len : (uint32_t)f->pos;
     const uint32_t rows = session_raw_live_rows(g, pos);
     const uint64_t row_bytes = (uint64_t)DS4_N_HEAD_DIM * sizeof(float);
     uint64_t bytes = (uint64_t)DS4_N_LAYER * rows * row_bytes;
@@ -91246,11 +91278,12 @@ static bool session_ds4_copy_hot_rewind(ds4_session *s, bool save) {
                  ds4_gpu_tensor_bytes(g->layer_index_state_kv[il]) +
                  ds4_gpu_tensor_bytes(g->layer_index_state_score[il]);
     }
-    if (save && (!s->ds4_rewind_state || ds4_gpu_tensor_bytes(s->ds4_rewind_state) < bytes)) {
-        ds4_gpu_tensor_free(s->ds4_rewind_state);
-        s->ds4_rewind_state = ds4_gpu_tensor_alloc(bytes);
+    if (bytes > limit) return false;
+    if (save && (!f->state || ds4_gpu_tensor_bytes(f->state) < bytes)) {
+        ds4_gpu_tensor_free(f->state);
+        f->state = ds4_gpu_tensor_alloc(bytes);
     }
-    if (!s->ds4_rewind_state || ds4_gpu_tensor_bytes(s->ds4_rewind_state) < bytes) return false;
+    if (!f->state || ds4_gpu_tensor_bytes(f->state) < bytes) return false;
     bool ok = ds4_gpu_begin_commands() != 0;
     uint64_t offset = 0;
     for (uint32_t il = 0; ok && il < DS4_N_LAYER; il++) {
@@ -91263,27 +91296,27 @@ static bool session_ds4_copy_hot_rewind(ds4_session *s, bool save) {
             const uint64_t n = j == 0 ? first * row_bytes : j == 1 ? (rows-first) * row_bytes : ds4_gpu_tensor_bytes(tensors[j]);
             const uint64_t at = j == 0 ? start * row_bytes : 0;
             if (!n) continue;
-            ok = save ? ds4_gpu_tensor_copy(s->ds4_rewind_state,offset,tensors[j],at,n) != 0 :
-                        ds4_gpu_tensor_copy(tensors[j],at,s->ds4_rewind_state,offset,n) != 0;
+            ok = save ? ds4_gpu_tensor_copy(f->state,offset,tensors[j],at,n) != 0 :
+                        ds4_gpu_tensor_copy(tensors[j],at,f->state,offset,n) != 0;
             offset += n;
         }
     }
     for (uint32_t i = 0; ok && i < DS4_DSPARK_MAX_STAGES + 3; i++) {
         uint64_t n = ds4_gpu_tensor_bytes(draft_tensors[i]);
         if (!n) continue;
-        ok = save ? ds4_gpu_tensor_copy(s->ds4_rewind_state, offset, draft_tensors[i], 0, n) != 0 :
-                    ds4_gpu_tensor_copy(draft_tensors[i], 0, s->ds4_rewind_state, offset, n) != 0;
+        ok = save ? ds4_gpu_tensor_copy(f->state, offset, draft_tensors[i], 0, n) != 0 :
+                    ds4_gpu_tensor_copy(draft_tensors[i], 0, f->state, offset, n) != 0;
         offset += n;
     }
     if (ok) ok = ds4_gpu_end_commands() != 0;
     else (void)ds4_gpu_synchronize();
-    if (ok && save) s->ds4_rewind_capture = (ds4_dspark_capture_checkpoint){
+    if (ok && save) f->capture = (ds4_dspark_capture_checkpoint){
         g->dspark_cache_start, g->dspark_cache_token_start, g->dspark_cache_len,
         g->dspark_capture_mask, g->dspark_capture_checkpoint_len,
         g->dspark_capture_batch_mask, g->dspark_capture_batch_start,
         g->dspark_capture_batch_tokens, g->dspark_capture_valid, g->dspark_capture_batch_valid};
     if (ok && !save) {
-        const ds4_dspark_capture_checkpoint *c = &s->ds4_rewind_capture;
+        const ds4_dspark_capture_checkpoint *c = &f->capture;
         g->dspark_cache_start = c->cache_start;
         g->dspark_cache_token_start = c->cache_token_start;
         g->dspark_cache_len = c->cache_len;
@@ -91297,14 +91330,37 @@ static bool session_ds4_copy_hot_rewind(ds4_session *s, bool save) {
     }
     if (ok) for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
         if (save) {
-            s->ds4_rewind_comp[il] = g->layer_n_comp[il];
-            s->ds4_rewind_index[il] = g->layer_n_index_comp[il];
+            f->comp[il] = g->layer_n_comp[il];
+            f->index[il] = g->layer_n_index_comp[il];
         } else {
-            g->layer_n_comp[il] = s->ds4_rewind_comp[il];
-            g->layer_n_index_comp[il] = s->ds4_rewind_index[il];
+            g->layer_n_comp[il] = f->comp[il];
+            g->layer_n_index_comp[il] = f->index[il];
         }
     }
     return ok;
+}
+
+static bool session_ds4_mark_frontier(ds4_session *s, ds4_attention_frontier *f,
+                                      uint64_t limit) {
+    f->valid = false;
+    if (!s->checkpoint_valid || s->checkpoint.len <= 0) return false;
+    if (!f->logits) f->logits = malloc((size_t)DS4_N_VOCAB * sizeof(float));
+    if (!f->logits || !session_ds4_copy_hot_rewind(s, true, f, limit)) return false;
+    memcpy(f->logits, s->logits, (size_t)DS4_N_VOCAB * sizeof(float));
+    f->pos = s->checkpoint.len;
+    f->schedule = s->dspark_schedule;
+    f->pl_skip = s->pl_gate_skip_remaining;
+    f->pl_streak = s->pl_adaptive_full_streak;
+    f->valid = true;
+    return true;
+}
+
+static bool session_ds4_capture_prefix(ds4_session *s) {
+    /* Do not overwrite the full-prompt mark. The boundary is already a
+     * complete native chunk; no new matrix shape or reduction is introduced. */
+    return session_ds4_prefix_supported(s) && s->prefill_cap >= 512u &&
+        s->prefill_cap <= 8192u && s->checkpoint.len == (int)s->prefill_cap &&
+        session_ds4_mark_frontier(s, &s->ds4_prefix, 256ull * 1024 * 1024);
 }
 #endif
 
@@ -91431,19 +91487,8 @@ bool ds4_session_mark_rewind_point(ds4_session *s) {
     return false;
 #else
     if (s && ds4_session_is_qwen(s)) return session_qwen_hot_copy(s,true,&s->qwen_hot,SIZE_MAX);
-    if (session_ds4_hot_rewind_supported(s)) {
-        s->ds4_rewind_valid = false;
-        if (!s->checkpoint_valid || s->checkpoint.len <= 0) return false;
-        if (!s->ds4_rewind_logits) s->ds4_rewind_logits = malloc((size_t)DS4_N_VOCAB * sizeof(float));
-        if (!s->ds4_rewind_logits || !session_ds4_copy_hot_rewind(s, true)) return false;
-        memcpy(s->ds4_rewind_logits,s->logits,(size_t)DS4_N_VOCAB * sizeof(float));
-        s->ds4_rewind_pos = s->checkpoint.len;
-        s->ds4_rewind_schedule = s->dspark_schedule;
-        s->ds4_rewind_pl_skip = s->pl_gate_skip_remaining;
-        s->ds4_rewind_pl_streak = s->pl_adaptive_full_streak;
-        s->ds4_rewind_valid = true;
-        return true;
-    }
+    if (session_ds4_hot_rewind_supported(s))
+        return session_ds4_mark_frontier(s, &s->ds4_rewind, UINT64_MAX);
     if (!s || !s->checkpoint_valid || !s->glm_graph.glm53 ||
         s->checkpoint.len <= 0) {
         return false;
@@ -91476,6 +91521,17 @@ int ds4_session_cached_prefix_pos(const ds4_session *s, int common, int prompt_l
 #ifndef DS4_NO_GPU
     const char *reuse = getenv("DS4_KV_REWIND_REUSE");
     if (reuse && !strcmp(reuse, "0")) return 0;
+    if (session_ds4_prefix_supported(s) && s->checkpoint_valid &&
+        s->ds4_prefix.valid && s->ds4_prefix.pos > 0 &&
+        s->ds4_prefix.pos <= common && s->ds4_prefix.pos <= prompt_len &&
+        s->ds4_prefix.pos <= s->checkpoint.len) {
+        /* Prefer an existing full-prompt mark to replay from the earlier anchor. */
+        if (s->ds4_rewind.valid && s->ds4_rewind.pos > s->ds4_prefix.pos &&
+            s->ds4_rewind.pos <= common && s->ds4_rewind.pos <= prompt_len &&
+            s->ds4_rewind.pos <= s->checkpoint.len)
+            return s->ds4_rewind.pos;
+        return s->ds4_prefix.pos;
+    }
     if (session_qwen4_prefix_supported(s) && s->checkpoint_valid &&
         s->qwen4_prefix_pos > 0 && s->qwen4_prefix_pos <= common &&
         s->qwen4_prefix_pos <= prompt_len && s->qwen4_prefix_pos <= s->checkpoint.len)
@@ -91517,8 +91573,10 @@ bool ds4_session_can_rewind_to(const ds4_session *s, int pos) {
          (s->qwen_prefix.valid && pos==s->qwen_prefix.pos) ||
          (session_qwen_owner_prefix_available(s) && pos==s->qwen_owner_prefix.pos));
     if (session_ds4_hot_rewind_supported(s))
-        return s->checkpoint_valid && s->ds4_rewind_valid &&
-            pos == s->ds4_rewind_pos && pos <= s->checkpoint.len;
+        return s->checkpoint_valid && pos > 0 && pos <= s->checkpoint.len &&
+            ((s->ds4_rewind.valid && pos == s->ds4_rewind.pos) ||
+             (session_ds4_prefix_supported(s) && s->ds4_prefix.valid &&
+              pos == s->ds4_prefix.pos));
     return s && s->glm_rewind_valid && s->glm_graph.glm53 &&
            pos == s->glm_rewind_pos;
 #endif
@@ -91534,18 +91592,25 @@ void ds4_session_rewind(ds4_session *s, int pos) {
     if (pos > s->checkpoint.len) pos = s->checkpoint.len;
 #ifndef DS4_NO_GPU
     if (session_ds4_hot_rewind_supported(s) && pos < s->checkpoint.len) {
-        if (ds4_session_can_rewind_to(s,pos) && session_ds4_copy_hot_rewind(s,false)) {
-            memcpy(s->logits,s->ds4_rewind_logits,(size_t)DS4_N_VOCAB * sizeof(float));
-            s->dspark_schedule = s->ds4_rewind_schedule;
-            s->pl_gate_skip_remaining = s->ds4_rewind_pl_skip;
-            s->pl_adaptive_full_streak = s->ds4_rewind_pl_streak;
+        ds4_attention_frontier *f = session_ds4_prefix_supported(s) &&
+            s->ds4_prefix.valid && s->ds4_prefix.pos == pos ?
+            &s->ds4_prefix : &s->ds4_rewind;
+        if (ds4_session_can_rewind_to(s,pos) &&
+            session_ds4_copy_hot_rewind(s, false, f, UINT64_MAX)) {
+            memcpy(s->logits, f->logits, (size_t)DS4_N_VOCAB * sizeof(float));
+            s->dspark_schedule = f->schedule;
+            s->pl_gate_skip_remaining = f->pl_skip;
+            s->pl_adaptive_full_streak = f->pl_streak;
             restored_hot = true;
         } else {
             /* Trimming tokens cannot restore compressors or evicted SWA rows.
              * Without a matching frontier, rebuild instead of reusing stale KV. */
             s->checkpoint_valid = false;
-            s->ds4_rewind_valid = false;
+            s->ds4_rewind.valid = s->ds4_prefix.valid = false;
         }
+        /* A later append must not revive a mark crossed by this rewind. */
+        if (s->ds4_rewind.pos > pos) s->ds4_rewind.valid = false;
+        if (s->ds4_prefix.pos > pos) s->ds4_prefix.valid = false;
     }
     if (ds4_session_is_qwen4(s) && pos < s->checkpoint.len) {
         /* the verify snapshot rewinds exactly one token; anything else resets
