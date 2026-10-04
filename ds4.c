@@ -65742,6 +65742,9 @@ struct ds4_session {
     /* One extra bounded, aligned prefix; the full-prompt frontier stays intact. */
     ds4_qwen_hot_frontier qwen_prefix;
     ds4_qwen_hot_frontier qwen_owner_prefix;
+    /* One-use proof that sync resumes a cold-prefill portable checkpoint,
+     * not an arbitrary live append or full-prompt hot restore. */
+    uint64_t qwen_prefix_restore_epoch;
 #ifndef DS4_NO_GPU
     float *spec_row_logits;
     float *dspark_markov_bias;
@@ -80733,19 +80736,28 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                 (g_ds4_shape.variant == DS4_VARIANT_QWEN35_MOE &&
                  prefix_layer->ffn_gate_exps &&
                  prefix_layer->ffn_gate_exps->type == DS4_TENSOR_Q8_0);
+            const bool restored_prefix = start > 0 && s->qwen_prefix.valid &&
+                start == s->qwen_prefix.pos && start % 256 == 0 &&
+                g_qwen_pool.owner == s && !s->distributed &&
+                g_qwen_prefix_epoch != UINT64_MAX &&
+                s->qwen_prefix_restore_epoch == g_qwen_prefix_epoch &&
+                !getenv("DS4_QWEN_PREFIX_RECAPTURE_DISABLE");
+            s->qwen_prefix_restore_epoch = 0;
             int prefix_anchor = 0, owner_anchor = 0;
-            if (!getenv("DS4_QWEN_PREFIX_DISABLE") && start == 0 &&
+            if (!getenv("DS4_QWEN_PREFIX_DISABLE") && (start == 0 || restored_prefix) &&
                 e->backend == DS4_BACKEND_METAL && !e->tp.active &&
                 !e->ssd_streaming && !e->dflash_ready && !mtp_prefill &&
                 s->sync_image_count == 0 && prefill_batch_cap &&
                 256u % prefill_batch_cap == 0 && prefix_layout) {
-                prefix_anchor = ((prompt->len - 1) / 256) * 256;
-                if (prefix_anchor > 2048) prefix_anchor = 2048;
-                if (prefix_anchor < 512) prefix_anchor = 0;
+                if (start == 0) {
+                    prefix_anchor = ((prompt->len - 1) / 256) * 256;
+                    if (prefix_anchor > 2048) prefix_anchor = 2048;
+                    if (prefix_anchor < 512) prefix_anchor = 0;
+                }
                 if (!getenv("DS4_QWEN_OWNER_PREFIX_DISABLE")) {
                     owner_anchor = ((prompt->len - 1) / 256) * 256;
                     if (owner_anchor > 8192) owner_anchor = 8192;
-                    if (owner_anchor <= 2048) owner_anchor = 0;
+                    if (owner_anchor <= 2048 || owner_anchor <= start) owner_anchor = 0;
                 }
             }
             for (int i = start; i < prompt->len;) {
@@ -91293,7 +91305,8 @@ static bool session_qwen_hot_copy(ds4_session *s, bool save,
     QWEN_HOT_COPY(g_mtp_verified_fused,sizeof(g_mtp_verified_fused));
 #undef QWEN_HOT_COPY
     if (!save && owner_prefix && g_mtp_pool.inited) {
-        /* Captured only during cold target prefill with MTP-prefill disabled.
+        /* Captured during cold target prefill or its portable-prefix replay,
+         * with MTP-prefill disabled in both cases.
          * Its private draft KV was zero; do not retain speculative future rows.
          * Use checked fills, not the legacy void reset helper. */
         const uint64_t n = (uint64_t)g_mtp_pool.kv_cap * DS4_N_HEAD_KV * DS4_N_HEAD_DIM;
@@ -91316,6 +91329,8 @@ static bool session_qwen_hot_copy(ds4_session *s, bool save,
     }
     if(save){f->pos=pos;f->bytes=bytes;f->valid=true;}
     else g_qwen_pool.owner=s;
+    if (!save && f == &s->qwen_prefix)
+        s->qwen_prefix_restore_epoch = g_qwen_prefix_epoch;
     if (owner_prefix) {
         f->epoch = g_qwen_prefix_epoch;
         g_qwen_prefix_protected_pos = pos;

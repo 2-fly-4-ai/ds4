@@ -13,8 +13,35 @@ static void save_full(ds4_session *s,full_state *state) {
 }
 static void same_full(ds4_session *s,const full_state *state,const char *stage) {
     char err[256]={0};REQUIRE(ds4_session_mark_rewind_point(s));
-    if(state->bytes!=s->qwen_hot.bytes || memcmp(state->data,s->qwen_hot.data,state->bytes))
+    if(state->bytes!=s->qwen_hot.bytes || memcmp(state->data,s->qwen_hot.data,state->bytes)) {
         fprintf(stderr,"OWNER_PREFIX_DIFF stage=%s bytes=%zu actual=%zu\n",stage,state->bytes,s->qwen_hot.bytes);
+        if(state->bytes==s->qwen_hot.bytes) {
+            const unsigned char *a=state->data,*b=s->qwen_hot.data;
+            size_t first=state->bytes,last=0,count=0;
+            for(size_t i=0;i<state->bytes;i++)if(a[i]!=b[i]) {
+                if(first==state->bytes)first=i;last=i;count++;
+            }
+            fprintf(stderr,"OWNER_PREFIX_DIFF_BYTES first=%zu last=%zu count=%zu\n",first,last,count);
+            uint64_t offset=0;
+#define OWNER_REGION(name,n) do { uint64_t span=(n); \
+    if(first>=offset && first<offset+span)fprintf(stderr,"OWNER_PREFIX_DIFF_REGION name=%s relative=%llu bytes=%llu\n", \
+        name,(unsigned long long)(first-offset),(unsigned long long)span);offset+=span; }while(0)
+            OWNER_REGION("gdn-conv",(uint64_t)DS4_N_LAYER*QWEN_GDN_QKV*4*4);
+            OWNER_REGION("gdn-state",(uint64_t)DS4_N_LAYER*QWEN_GDN_V_HEADS*128*128*4);
+            uint64_t kvrow=(uint64_t)DS4_N_HEAD_KV*DS4_N_HEAD_DIM*4;
+            for(uint32_t il=0;il<DS4_N_LAYER;il++)if(!s->engine->weights.layer[il].qwen_linear_attn) {
+                char name[40];snprintf(name,sizeof(name),"layer-%u-key",il);OWNER_REGION(name,s->checkpoint.len*kvrow);
+                snprintf(name,sizeof(name),"layer-%u-value",il);OWNER_REGION(name,s->checkpoint.len*kvrow);
+            }
+            if(g_mtp_pool.inited) {
+                uint32_t rows=(uint32_t)s->checkpoint.len<g_mtp_pool.kv_cap?s->checkpoint.len:g_mtp_pool.kv_cap;
+                OWNER_REGION("private-mtp-key",rows*kvrow);OWNER_REGION("private-mtp-value",rows*kvrow);
+            }
+            OWNER_REGION("logits",DS4_N_VOCAB*sizeof(float));OWNER_REGION("hidden",DS4_N_EMBD*sizeof(float));
+            OWNER_REGION("mtp-prev-fused",sizeof(g_mtp_prev_fused));OWNER_REGION("mtp-verified-fused",sizeof(g_mtp_verified_fused));
+#undef OWNER_REGION
+        }
+    }
     REQUIRE(state->bytes==s->qwen_hot.bytes && !memcmp(state->data,s->qwen_hot.data,state->bytes));
     printf("OWNER_PREFIX_EQUAL stage=%s full_bytes=%zu\n",stage,state->bytes);
 }
@@ -23,6 +50,33 @@ static void poison_draft(void) {
     uint64_t n=(uint64_t)g_mtp_pool.kv_cap*DS4_N_HEAD_KV*DS4_N_HEAD_DIM;
     REQUIRE(ds4_gpu_tensor_fill_f32(g_mtp_pool.k_cache,123,n));
     REQUIRE(ds4_gpu_tensor_fill_f32(g_mtp_pool.v_cache,-456,n));
+}
+/* Reproduce the near-boundary miss from the real API fixture: a longer
+ * prompt's owner mark is beyond the next prompt. The portable fallback must
+ * rebuild a usable owner mark without changing the independent cold oracle. */
+static void prime_recapture(ds4_session *s, ds4_tokens *a) {
+    if (!getenv("OWNER_RECAPTURE")) return;
+    char err[512]={0};ds4_tokens longer={0};
+    const int old_anchor=((a->len+255)/256)*256;
+    for(int i=0;i<a->len;i++)token_vec_push(&longer,a->v[i]);
+    while(longer.len<=old_anchor)token_vec_push(&longer,a->v[a->len-1]);
+    REQUIRE(!ds4_session_sync(s,&longer,err,sizeof(err)));
+    REQUIRE(s->qwen_owner_prefix.pos==old_anchor && old_anchor>a->len);
+    for(int i=0;i<8;i++) {
+        int token=ds4_session_argmax(s);REQUIRE(!ds4_session_eval(s,token,err,sizeof(err)));
+    }
+    poison_draft();
+    int fallback=ds4_session_cached_prefix_pos(s,a->len,a->len);
+    REQUIRE(fallback==2048);
+    if(getenv("OWNER_SERVER_REWIND"))ds4_session_rewind(s,fallback);
+    REQUIRE(!ds4_session_sync(s,a,err,sizeof(err)));
+    REQUIRE(session_qwen_owner_prefix_available(s));
+    REQUIRE(s->qwen_owner_prefix.pos==((a->len-1)/256)*256);
+    REQUIRE(s->qwen_owner_prefix.pos>fallback && s->qwen_owner_prefix.pos<old_anchor);
+    REQUIRE(s->qwen_prefix_restore_epoch==0);
+    printf("OWNER_RECAPTURE_READY old=%d fallback=%d new=%d explicit_rewind=%d\n",
+        old_anchor,fallback,s->qwen_owner_prefix.pos,getenv("OWNER_SERVER_REWIND")!=NULL);
+    ds4_tokens_free(&longer);
 }
 /* Match the supported greedy verifier against itself after an independent
  * cold prefill. Its argmax-only logit representation is not a full scalar
@@ -55,6 +109,7 @@ static void greedy_owner_check(ds4_engine *e, int ctx, ds4_tokens *a,
     REQUIRE(s->mtp_probe_total>0);save_full(s,&after);ds4_session_free(s);
     unsetenv("DS4_QWEN_OWNER_PREFIX_DISABLE");
     REQUIRE(!ds4_session_create(&s,e,ctx));
+    prime_recapture(s,a);
     REQUIRE(!ds4_session_sync(s,a,err,sizeof(err)));
     int anchor=ds4_session_cached_prefix_pos(s,common,b->len);
     REQUIRE(anchor>2048 && session_qwen_owner_prefix_available(s));
@@ -169,7 +224,8 @@ int main(int argc,char **argv) {
         memcpy((char*)logits+i*row,s->logits,row);
     }
     ds4_session_free(s);unsetenv("DS4_QWEN_OWNER_PREFIX_DISABLE");
-    REQUIRE(!ds4_session_create(&s,e,ctx));REQUIRE(!ds4_session_sync(s,&a,err,sizeof(err)));
+    REQUIRE(!ds4_session_create(&s,e,ctx));prime_recapture(s,&a);
+    REQUIRE(!ds4_session_sync(s,&a,err,sizeof(err)));
     int anchor=ds4_session_cached_prefix_pos(s,common,b.len);
     REQUIRE(anchor>2048 && anchor<=8192 && session_qwen_owner_prefix_available(s));
     REQUIRE(s->qwen_prefix.valid && s->qwen_prefix.pos<=2048);
@@ -194,6 +250,14 @@ int main(int argc,char **argv) {
     }
     printf("OWNER_PREFIX_AUTO rounds=%d drafts=%llu sampled_supported=%d\n",rounds,
         (unsigned long long)(s->mtp_probe_total-drafted),qwen_sampled_mtp_supported(s));
+    if(getenv("OWNER_REQUIRE_DRAFTS"))REQUIRE(s->mtp_probe_total>drafted);
+    if(getenv("OWNER_RECAPTURE_ONLY")) {
+        REQUIRE(getenv("OWNER_RECAPTURE"));
+        printf("OWNER_PREFIX_PASS ctx=%d prompt=%d anchor=%d owner_bytes=%zu full_state_logits_rng_exact=1 tokens=%d recapture_only=1 drafts=%llu\n",
+            ctx,a.len,anchor,owner_bytes,TRACE,(unsigned long long)(s->mtp_probe_total-drafted));
+        free(oracle_a.data);free(oracle_b.data);free(logits);ds4_tokens_free(&a);ds4_tokens_free(&b);
+        ds4_session_free(s);ds4_engine_close(e);return 0;
+    }
     /* A different session overwrites the shared pool, then is destroyed.
      * Returning to the original session must use its portable checkpoint. */
     ds4_session *other=NULL;REQUIRE(!ds4_session_create(&other,e,ctx));
