@@ -63882,8 +63882,28 @@ static bool qwen4_graph_alloc(ds4_qwen4_gpu_graph *g, const ds4_weights *w, uint
     return true;
 }
 
+/* Call only after synchronization. Drafting can jump over rows not populated
+ * by prefill, so discarded private keys must not survive a new timeline. */
+static bool qwen4_graph_clear_predictor_cache(ds4_qwen4_gpu_graph *g) {
+    for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
+        if (!ds4_qwen4_layer_is_nextn(il)) continue;
+        ds4_gpu_tensor *cache[] = {g->layer_k_cache[il], g->layer_v_cache[il],
+            g->layer_ik_cache[il], g->layer_block_key[il]};
+        for (size_t j = 0; j < sizeof(cache)/sizeof(cache[0]); j++) {
+            const uint64_t bytes = ds4_gpu_tensor_bytes(cache[j]);
+            if (!cache[j] || bytes % sizeof(float) != 0 ||
+                !ds4_gpu_tensor_fill_f32(cache[j], 0.0f, bytes / sizeof(float)))
+                return false;
+        }
+    }
+    return true;
+}
+
 static void qwen4_graph_reset(ds4_qwen4_gpu_graph *g) {
     (void)ds4_gpu_synchronize();
+    if (g->mtp_pos > 0) (void)qwen4_graph_clear_predictor_cache(g);
+    g->snap_valid = false;
+    g->snap_after_first = false;
     const uint64_t conv_dim = DS4_N_LIN_CONV_DIM;
     const uint64_t v_dim = (uint64_t)DS4_N_LIN_V_HEAD * DS4_N_LIN_HEAD_DIM;
     for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
