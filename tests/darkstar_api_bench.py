@@ -18,6 +18,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from api_bench_workloads import reference_background
 
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
@@ -39,6 +40,8 @@ parser.add_argument("--stream", action="store_true", help="Measure SSE time to f
 parser.add_argument("--vary-seed", action="store_true", help="Use seed 42 + repeat, matched across arms")
 parser.add_argument("--temperature", type=float, help="Override the temperature of sampled cases")
 parser.add_argument("--background-lines", type=int, default=0)
+parser.add_argument("--force-prefix-miss", action="store_true",
+                    help="Negative control: unique early reference id per request, matched across arms")
 parser.add_argument("--warmup-background-lines", type=int, default=0,
                     help="Untimed representative prefill before each arm")
 parser.add_argument("--validate-state", action="store_true")
@@ -49,6 +52,8 @@ parser.add_argument("--boundary-only", action="store_true")
 parser.add_argument("--cases", nargs="+", default=["code", "story", "json", "sampled-story"])
 parser.add_argument("--arms", nargs="+", choices=["off", "baseline", "auto"], default=["off", "auto"])
 args = parser.parse_args()
+if args.force_prefix_miss and args.background_lines <= 0:
+    parser.error("--force-prefix-miss requires positive --background-lines")
 if args.state_only and not args.validate_state:
     parser.error("--state-only requires --validate-state")
 if "baseline" in args.arms and (not args.baseline_binary or not args.baseline_binary.is_file()):
@@ -261,7 +266,8 @@ try:
             for label, prompt, temperature in ordered:
                 if errors:
                     raise RuntimeError(errors)
-                background = "Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n" * args.background_lines
+                background = reference_background(args.background_lines,
+                    f"{repeat}-{label}" if args.force_prefix_miss else None)
                 if temperature > 0 and args.temperature is not None:
                     temperature = args.temperature
                 body = {"model": args.model_id, "messages": [{"role": "user", "content": background + prompt}],
@@ -346,7 +352,9 @@ try:
                     save("parity.json", parity)
                     if differences:
                         message = f"{arm} {label} repeat {repeat} diverged from {reference_arm}: {differences}"
-                        if arm != "baseline": raise RuntimeError(message)
+                        # Reversing two-arm order must not turn a failed
+                        # equivalence gate into a successful benchmark.
+                        if arm != "baseline" or reference_arm != "off": raise RuntimeError(message)
                         print("BASELINE_PARITY_FAILURE:", message, flush=True)
     if args.validate_state:
         env = {k: v for k, v in os.environ.items() if not k.startswith(("DS4_", "HOT_", "QWEN_"))}

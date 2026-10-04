@@ -61,6 +61,9 @@ def main():
     ap.add_argument('output', type=Path)
     ap.add_argument('--repeats', type=int, default=2)
     ap.add_argument('--context', type=int, default=8192)
+    ap.add_argument('--control-only', action='store_true')
+    ap.add_argument('--control-tokens', type=int, default=96)
+    ap.add_argument('--warmup-tokens', type=int, default=8)
     ap.add_argument('--edges', action='store_true', help='Candidate-only truncation/recovery and thinking checks')
     args = ap.parse_args()
     cfg = json.loads((args.campaign/'manifest.json').read_text())
@@ -115,7 +118,8 @@ def main():
                         'max_tokens':128,'stream':False,'thinking':False,
                         'chat_template_kwargs':{'enable_thinking':False},
                         'stream_options':{'include_usage':True}}
-                    request(base, defaults|{'messages':[{'role':'user','content':'Say hello.'}], 'max_tokens':8})
+                    warmup='Say hello.' if args.warmup_tokens==8 else 'Write a detailed technical essay about testing databases and recovering from interrupted transactions.'
+                    request(base, defaults|{'messages':[{'role':'user','content':warmup}], 'max_tokens':args.warmup_tokens})
                     def run(case, body):
                         write_json(args.output/(tag+'-'+case+'-request.json'),body)
                         result = request(base,body)
@@ -146,7 +150,7 @@ def main():
                         if paths!=['part1.txt','part2.txt'] or thought['finish']!='tool_calls':
                             raise RuntimeError('Thinking multi-call contract failed')
                         continue
-                    for temperature in (0,.7):
+                    for temperature in (() if args.control_only else (0,.7)):
                         for stream in (False,True):
                             case = f'parallel-t{temperature}-s{int(stream)}'
                             messages = [{'role':'system','content':'You are a coding assistant. Use read_file for both requested files in the same response, before answering. Do not invent contents.'},
@@ -173,7 +177,11 @@ def main():
                         ('code','Write a Python function to return the unique items of a list preserving order. Code only.'),
                         ('prose','Write a short paragraph about a lighthouse in a storm.'),
                         ('single','Read package.json. Use exactly one read_file call and no other calls.')):
-                        body = defaults|{'messages':[{'role':'user','content':prompt}],'max_tokens':96}
+                        if args.control_only and name=='code':
+                            prompt='Write a Python LRU cache class using OrderedDict with get and put, plus three unit tests. Return only code.'
+                        if args.control_only and name=='prose':
+                            prompt='Write a vivid short story about a lighthouse keeper receiving a letter from the future.'
+                        body = defaults|{'messages':[{'role':'user','content':prompt}],'max_tokens':args.control_tokens}
                         if name=='single': body['tools']=tools
                         result = run('control-'+name,body)
                         if name=='single' and len(result['message'].get('tool_calls',[]))!=1:

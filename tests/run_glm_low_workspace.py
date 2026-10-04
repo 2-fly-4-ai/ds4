@@ -13,7 +13,7 @@ from campaign_run import active_workers, memory
 
 ap=argparse.ArgumentParser(description=__doc__)
 ap.add_argument("campaign",type=Path)
-ap.add_argument("mode",choices=("restore","api"))
+ap.add_argument("mode",choices=("restore","api","controls"))
 args=ap.parse_args()
 cfg=json.loads((args.campaign/"manifest.json").read_text())
 approved=cfg.get("approved_glm_low_workspace")
@@ -32,9 +32,12 @@ env["DS4_GLM53_PREFILL_CHUNK"]="512"
 if args.mode=="restore":
     command=[str(root/"tests/test_glm_restore_contract"),model]
 else:
+    job="glm-low-controls" if args.mode=="controls" else "glm-low-api"
     command=[sys.executable,str(root/"tests/bench_parallel_tools.py"),
-        str(args.campaign.resolve()),"glm53",str((args.campaign/"api/glm-low-api").resolve()),
-        "--repeats","2","--context","4096"]
+        str(args.campaign.resolve()),"glm53",str((args.campaign/"api"/job).resolve()),
+        "--repeats","4" if args.mode=="controls" else "2","--context","4096"]
+    if args.mode=="controls":
+        command+=["--control-only","--control-tokens","256","--warmup-tokens","256"]
 print(json.dumps({"reviewed_low_workspace":approved,"initial_memory":mem,
                   "command":command,"production_defaults_changed":False}),flush=True)
 os.execve(command[0],command,env)
