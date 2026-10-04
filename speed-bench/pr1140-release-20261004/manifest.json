@@ -1,0 +1,26 @@
+{
+  "id": "pr1140-release-20261004",
+  "baseline_commit": "e559eada72622e1c54ae85e66e466eac759220b6",
+  "main_root": "/Users/brianfarley/Desktop/ds4",
+  "experiment_root": "/Users/brianfarley/Desktop/ds4",
+  "deadline_unix": 1791116000,
+  "boot_session_uuid": "4BE64D17-751F-4D34-80BF-96FB975B83F6",
+  "blocked_model_arguments": [
+    "glm53",
+    "glm53-vision",
+    "deepseek-v41",
+    "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"
+  ],
+  "safety": {
+    "swap_growth_limit_mib": 1024,
+    "nonfile_memory_limit_gib": 112,
+    "pressure_consecutive_polls": 3,
+    "poll_seconds": 2,
+    "cleanup_reserve_seconds": 120,
+    "require_ac_power": true,
+    "minimum_battery_percent": 20,
+    "monitor_gap_limit_seconds": 30
+  },
+  "scope": "Verify rebuilt main binary with same truncated/parallel/thinking fixtures after selective PR1140 port. No config changes, no blocked model jobs.",
+  "status": "closed_release_passed"
+}

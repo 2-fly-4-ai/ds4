@@ -1,0 +1,37 @@
+{
+  "job": "qwen27",
+  "command": [
+    "python3",
+    "tests/bench_parallel_tools.py",
+    "speed-bench/pr1140-release-20261004",
+    "qwen27-q8",
+    "speed-bench/pr1140-release-20261004/api/qwen27",
+    "--edges",
+    "--repeats",
+    "1"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791112452.2068539,
+  "deadline_unix": 1791113352.2068539,
+  "job_seconds": 900.0,
+  "requested_seconds": 900.0,
+  "initial_memory": {
+    "swap_mib": 5147.44,
+    "nonfile_gib": 14.22857666015625
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 9962,
+  "pgid": 9962,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791112472.4863622,
+  "peak_memory": {
+    "swap_mib": 5147.44,
+    "nonfile_gib": 47.66691589355469
+  },
+  "gpu_fault_logs": []
+}

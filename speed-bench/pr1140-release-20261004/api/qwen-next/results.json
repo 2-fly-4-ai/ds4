@@ -1,0 +1,177 @@
+[
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_8c58dcd4caa670a5bd11ba1a5fa5e02d",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 296,
+      "completion_tokens": 40,
+      "total_tokens": 336,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 296
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.252865666,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "truncated-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_df98609334e9e3a50ebea22370a37a74",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_68f950bbeadf732c074abbaf36e660a3",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 296,
+      "completion_tokens": 53,
+      "total_tokens": 349,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 296
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3717477089999992,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "after-truncation-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_7a77000b0913f544af55028e9d1598b4",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 296,
+      "completion_tokens": 40,
+      "total_tokens": 336,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 296
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.2147420839999992,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "truncated-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_bd47c4ef015b22bcc5a9890ac575b01c",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_6f50c229cb265f63bd668298c5d0a6f1",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 296,
+      "completion_tokens": 53,
+      "total_tokens": 349,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 296
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.366674249999999,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "after-truncation-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "reasoning_content": "The user wants me to read two files. I should make both calls in the same block since they're independent.\n",
+      "tool_calls": [
+        {
+          "id": "call_b5bf392d427d86eb7f09f4e783149981",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_7b4e008894f8ce631a17f4046d58969e",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 332,
+      "completion_tokens": 79,
+      "total_tokens": 411,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 332
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.801910125000001,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "thinking-parallel"
+  }
+]

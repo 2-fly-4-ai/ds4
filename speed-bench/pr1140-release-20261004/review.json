@@ -1,0 +1,15 @@
+{
+  "source_commit": "e559eada72622e1c54ae85e66e466eac759220b6",
+  "status": "rebuilt_main_verified",
+  "server_sha256": "905bff3be6e094b278df47bfc5b23dc182b04e2496ec2964df1a80a87f50818a",
+  "inference_source_sha256": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
+  "verification": [
+    "Main rebuilt server and ds4_test; model-free server suite passed.",
+    "Qwen27 Q8 and QwenNext: five release edge requests each passed, including truncation, clean subsequent multi-call requests and thinking-enabled streamed two-call output.",
+    "All six guarded jobs (isolated and release) passed without swap growth or GPU errors.",
+    "Main source diff outside ds4_server.c is tests/evidence only; kernels, inference, SSD, CUDA, distributed, model weights and production settings unchanged."
+  ],
+  "limitation": "GLM native protocol unit tests pass, but its live configuration remains blocked by prior memory safety findings. No universal or all-context speed claim.",
+  "prior_server_backup": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/main-pre-pr1140-c3cdd297-binaries/ds4-server",
+  "push_performed": false
+}
