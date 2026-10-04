@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind in the Alpine foothills didn\u2019t just blow; it scoured. It stripped the last stubborn leaves from the birches and turned the sky into a sheet of hammered lead. Dr. Aris Thorne pulled his wool collar tighter, his breath pluming in white ghosts that vanished instantly in the sub-zero air. He was here for the *Saxifraga*, a rare alpine primrose that should have been dormant, buried deep under a foot of compacted snow. Instead, he was kneeling in the dirt, his fingers numb and clumsy, digging through the frozen crust near the base of a granite outcrop.\n\n",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3029,
+    "completion_tokens": 128,
+    "total_tokens": 3157,
+    "prompt_tokens_details": {
+      "cached_tokens": 2816,
+      "cache_write_tokens": 213
+    }
+  }
+}

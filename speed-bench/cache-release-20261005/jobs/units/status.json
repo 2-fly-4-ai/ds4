@@ -1,0 +1,29 @@
+{
+  "job": "units",
+  "command": [
+    "sh",
+    "-c",
+    "./ds4_test --server && ./ds4_agent_test && ./ds4-eval --self-test-extractors && python3 -m unittest discover -s tests -p test_campaign_power_guard.py && python3 -m unittest discover -s tests -p test_campaign_workloads.py && python3 -m unittest discover -s tests -p test_review_api_pairs.py"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791123458.4707851,
+  "deadline_unix": 1791123758.4707851,
+  "job_seconds": 300.0,
+  "requested_seconds": 300.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.875839233398438
+  },
+  "initial_power": null,
+  "status": "passed",
+  "pid": 26126,
+  "pgid": 26126,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791123460.502173,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.876617431640625
+  },
+  "gpu_fault_logs": []
+}

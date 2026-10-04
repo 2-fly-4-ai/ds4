@@ -1,0 +1,61 @@
+{
+  "job": "next-api",
+  "command": [
+    "python3",
+    "tests/campaign_profile_bench.py",
+    "speed-bench/cache-release-20261005",
+    "qwen-next",
+    "speed-bench/cache-release-20261005/api/next-api",
+    "--",
+    "--binary",
+    "./ds4-server",
+    "--baseline-binary",
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/ds4-server",
+    "--context",
+    "16384",
+    "--tokens",
+    "128",
+    "--warmup-tokens",
+    "256",
+    "--repeats",
+    "2",
+    "--interleave",
+    "--vary-seed",
+    "--stream",
+    "--background-lines",
+    "450",
+    "--warmup-background-lines",
+    "450",
+    "--cases",
+    "code",
+    "sampled-story",
+    "sampled-edit",
+    "--arms",
+    "baseline",
+    "auto"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791123702.183829,
+  "deadline_unix": 1791124902.183829,
+  "job_seconds": 1200.0,
+  "requested_seconds": 1200.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.384231567382812
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 26678,
+  "pgid": 26678,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791123843.702444,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 92.12452697753906
+  },
+  "gpu_fault_logs": []
+}

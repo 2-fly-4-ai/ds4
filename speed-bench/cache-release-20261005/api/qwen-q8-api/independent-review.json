@@ -1,0 +1,98 @@
+{
+  "pairs": [
+    {
+      "repeat": 0,
+      "case": "code",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 6.012167375000004,
+      "candidate_s": 5.902763624999999,
+      "baseline_ttft_s": 1.5538092919999968,
+      "candidate_ttft_s": 1.5289513749999983
+    },
+    {
+      "repeat": 0,
+      "case": "sampled-edit",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 8.396077333000008,
+      "candidate_s": 8.272994417,
+      "baseline_ttft_s": 1.4364455830000082,
+      "candidate_ttft_s": 1.45347675
+    },
+    {
+      "repeat": 0,
+      "case": "sampled-story",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 10.686454458,
+      "candidate_s": 10.540469250000001,
+      "baseline_ttft_s": 1.4269231659999946,
+      "candidate_ttft_s": 1.4050128330000007
+    },
+    {
+      "repeat": 1,
+      "case": "code",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 6.174818165999994,
+      "candidate_s": 6.186471584000003,
+      "baseline_ttft_s": 1.68177399999999,
+      "candidate_ttft_s": 1.6930818750000185
+    },
+    {
+      "repeat": 1,
+      "case": "sampled-edit",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 8.386557083000014,
+      "candidate_s": 8.424900790999999,
+      "baseline_ttft_s": 1.4278589170000089,
+      "candidate_ttft_s": 1.4424427909999906
+    },
+    {
+      "repeat": 1,
+      "case": "sampled-story",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 11.447728834000003,
+      "candidate_s": 11.591999791999996,
+      "baseline_ttft_s": 1.4647226250000074,
+      "candidate_ttft_s": 1.5645381250000128
+    }
+  ],
+  "all": {
+    "pairs": 6,
+    "baseline_s": 51.10380324900002,
+    "candidate_s": 50.919599459,
+    "wall_reduction_pct": 0.3604502567108425
+  },
+  "hits": {
+    "pairs": 0,
+    "baseline_s": 0,
+    "candidate_s": 0,
+    "wall_reduction_pct": null
+  },
+  "misses": {
+    "pairs": 6,
+    "baseline_s": 51.10380324900002,
+    "candidate_s": 50.919599459,
+    "wall_reduction_pct": 0.3604502567108425
+  },
+  "per_repeat": {
+    "0": {
+      "pairs": 3,
+      "baseline_s": 25.094699166000012,
+      "candidate_s": 24.716227292,
+      "wall_reduction_pct": 1.5081745809999325
+    },
+    "1": {
+      "pairs": 3,
+      "baseline_s": 26.00910408300001,
+      "candidate_s": 26.203372166999998,
+      "wall_reduction_pct": -0.7469233979764844
+    }
+  },
+  "parity": true,
+  "note": "Wall latency, not a decode-kernel speedup. All repetitions retained."
+}

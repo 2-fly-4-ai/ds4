@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```python\nfrom decimal import Decimal, InvalidOperation\nimport pytest\n\n\ndef total_price(items, tax_rate):\n    \"\"\"\n    Calculate total price including tax.\n    \n    Args:\n        items: List of dicts with 'price' and 'quantity' keys.\n        tax_rate: Tax rate as a Decimal or numeric value.\n        \n    Returns:\n        Decimal total price including tax.\n        \n    Raises:\n        ValueError: If any price or quantity is negative, or if tax_rate is negative.\n    \"\"\"\n    # Convert tax_rate to Decimal\n    try:\n        tax_rate_dec = Decimal",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9073,
+    "completion_tokens": 128,
+    "total_tokens": 9201,
+    "prompt_tokens_details": {
+      "cached_tokens": 8192,
+      "cache_write_tokens": 881
+    }
+  }
+}

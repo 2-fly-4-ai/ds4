@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The frost bit through Elara\u2019s wool gloves, a sharp, metallic pain that usually signaled she should head back to the greenhouse. But she wasn\u2019t in the greenhouse. She was out in the dead heart of the northern woods, where the pines stood like skeletal sentinels against a sky the color of bruised slate.\n\nIt was the third week of deep winter. The world was a monochrome of white and gray, stripped of all color, all life, all noise. The silence here was heavy, pressing against her eardrums.\n\nElara had come for *Sarcococca*, the sweet box,",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 3029,
+    "completion_tokens": 128,
+    "total_tokens": 3157,
+    "prompt_tokens_details": {
+      "cached_tokens": 2816,
+      "cache_write_tokens": 213
+    }
+  }
+}

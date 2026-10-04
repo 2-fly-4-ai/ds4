@@ -1,0 +1,22 @@
+{
+  "id":"cache-main-release-20261005",
+  "status":"closed-release-verified",
+  "baseline_commit":"563738e8ed255d5d33663d4c803cb47c42073a51",
+  "main_root":"/Users/brianfarley/Desktop/ds4",
+  "experiment_root":"/Users/brianfarley/Desktop/ds4",
+  "deadline_unix":1791131464,
+  "boot_session_uuid":"4BE64D17-751F-4D34-80BF-96FB975B83F6",
+  "blocked_model_arguments":["glm53","glm53-vision","deepseek-v41","GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"],
+  "approved_glm_low_workspace":{"chunk":512,"context":4096,"initial_nonfile_limit_gib":16},
+  "safety":{
+    "swap_growth_limit_mib":1024,
+    "nonfile_memory_limit_gib":112,
+    "pressure_consecutive_polls":3,
+    "poll_seconds":2,
+    "cleanup_reserve_seconds":120,
+    "require_ac_power":true,
+    "minimum_battery_percent":20,
+    "monitor_gap_limit_seconds":30
+  },
+  "scope":"Post-fast-forward release only: rebuilt frontend units; bounded Qwen Next prefix and small-Qwen owner-prefix oracles; approved low-workspace GLM restore; DeepSeek frontier; API comparison with frozen selected server. No new runtime source, default, quant or kernel changes. No previously stopped configurations."
+}

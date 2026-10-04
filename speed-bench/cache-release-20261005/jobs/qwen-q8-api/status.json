@@ -1,0 +1,61 @@
+{
+  "job": "qwen-q8-api",
+  "command": [
+    "python3",
+    "tests/campaign_profile_bench.py",
+    "speed-bench/cache-release-20261005",
+    "qwen27-q8",
+    "speed-bench/cache-release-20261005/api/qwen-q8-api",
+    "--",
+    "--binary",
+    "./ds4-server",
+    "--baseline-binary",
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/ds4-server",
+    "--context",
+    "8192",
+    "--tokens",
+    "128",
+    "--warmup-tokens",
+    "256",
+    "--repeats",
+    "2",
+    "--interleave",
+    "--vary-seed",
+    "--stream",
+    "--background-lines",
+    "150",
+    "--warmup-background-lines",
+    "150",
+    "--cases",
+    "code",
+    "sampled-story",
+    "sampled-edit",
+    "--arms",
+    "auto",
+    "baseline"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791123843.781607,
+  "deadline_unix": 1791125043.781607,
+  "job_seconds": 1200.0,
+  "requested_seconds": 1200.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.250411987304688
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 27021,
+  "pgid": 27021,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791124054.015116,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 49.56013488769531
+  },
+  "gpu_fault_logs": []
+}

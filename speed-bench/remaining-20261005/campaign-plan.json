@@ -20,8 +20,8 @@
     {"name":"Next greedy old-main performance controls","status":"passed; six exact pairs, measured 1.8% aggregate miss cost retained"},
     {"name":"Next bounded SSD compatibility comparison","status":"passed on supported IQ2 layout; 18 exact pairs including four-repeat warmed control; initial unsupported command preserved"},
     {"name":"All frontend builds and model-free tests","status":"passed"},
-    {"name":"Promote, rebuild and release regression","status":"pending"},
-    {"name":"Push validated changes and close campaign","status":"pending"}
+    {"name":"Promote, rebuild and release regression","status":"done; seven release jobs passed, all frontend executable sections match the selected build"},
+    {"name":"Publication and closure","status":"both campaigns closed; validated source and release record ready for final github/main push"}
   ],
   "housekeeping":"Two completed integration worktrees fully archived; historical work inventory preserved. See housekeeping.json.",
   "exclusions":"No V4.1 rerun, no blocked default GLM rerun, no failed Q8 32K rerun, no new quant, no CUDA/distributed live certification, no global power/default-profile changes."

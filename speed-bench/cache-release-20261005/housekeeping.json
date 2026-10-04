@@ -1,0 +1,16 @@
+{
+  "archived_completed_worktree":"/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "retained_branch":"integration/remaining-cache-gates-20261005",
+  "head":"563738e8ed255d5d33663d4c803cb47c42073a51",
+  "archive":"/Users/brianfarley/Documents/Codex/2026-08-18/let/work/completed-archives-20261005/remaining-cache-gates.tar",
+  "sha256":"3ae1678d17da2d8aeefe8de2f0d4c547c534669f5f7ad1a508cc3b613684c6b9",
+  "entries":6234,
+  "validation":"Tracked-clean and ancestor of main; full tree archived without following model symlinks; SHA256 recorded, listing inspected and every archive member read successfully before removal. Includes ignored binaries, untracked tests and the raw Next audit record.",
+  "raw_audit_sha256":"65f0c9e230b53fbae39f8703a7c60c4427a41ae2759481823fb4bf93458af809",
+  "recovery":"Verify archive SHA256. Recreate worktree at recorded head under the original parent; extract archive there excluding remaining-cache-gates/.git so the new worktree registration remains intact.",
+  "removed":true,
+  "other_completed_archives":"See ../remaining-20261005/housekeeping.json for the two earlier completed worktrees archived in this campaign.",
+  "remaining_worktree_count":50,
+  "historical_policy":"Other historical or dirty worktrees are preserved. The inventory distinguishes merged ancestry from unresolved histories; cherry-picked branches are not automatically unintegrated wins. No unrelated work was deleted.",
+  "old_main_binaries_backup":"/Users/brianfarley/Documents/Codex/2026-08-18/let/work/main-pre-cache-130e4459-binaries"
+}

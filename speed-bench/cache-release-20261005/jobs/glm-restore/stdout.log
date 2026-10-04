@@ -1,0 +1,27 @@
+{"reviewed_low_workspace": {"chunk": 512, "context": 4096, "initial_nonfile_limit_gib": 16}, "initial_memory": {"swap_mib": 5123.44, "nonfile_gib": 14.232223510742188}, "command": ["/Users/brianfarley/Desktop/ds4/tests/test_glm_restore_contract", "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"], "production_defaults_changed": false}
+ds4: warming mapped tensor pages: 88.11 GiB
+ds4: warmed tensor pages in 21.056s (checksum=714843033)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 4.749 ms, residency requested in 692.558 ms, warmup 3.789 ms (mapped 90220.81 MiB from offset 9.07 MiB)
+ds4: Metal mapped mmaped model as 2 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.05 GiB (raw 0.00 + compressed 0.05) + buffers 0.84 GiB + resident model 88.11 GiB = 89.00 GiB planned
+ds4: memory detail: ctx=4096 prefill_cap=512 raw_kv_rows=0 compressed_kv_rows=4096 backend=metal
+GLM_RESTORE_PROMPT tokens=973 chunk=512
+ds4: GLM graph using compact DSA KV only; expanded full-attention KV cache is skipped
+ds4: GLM graph allocating compact DSA cache: rows=4096 logical_ctx=4096 kv_layers=45 indexer_layers=11 f16 0.05 GiB
+ds4: GLM compact indexed prefill chunk=512 score_rows=512 score_scratch=2.00 MiB
+GLM_RESTORE_EQUAL stage=hot-rewind bytes=176590544
+GLM_RESTORE_EQUAL stage=payload-roundtrip bytes=176590544
+GLM_RESTORE_EQUAL stage=mtp-continuation bytes=177210168
+GLM_RESTORE_TRACE temp=0.0 rounds=16 singles=6 double=10 full_logits_rng_tokens_exact=1
+GLM_RESTORE_EQUAL stage=hot-rewind bytes=176590544
+GLM_RESTORE_EQUAL stage=payload-roundtrip bytes=176590544
+GLM_RESTORE_EQUAL stage=mtp-continuation bytes=177187636
+GLM_RESTORE_TRACE temp=0.7 rounds=16 singles=7 double=9 full_logits_rng_tokens_exact=1
+GLM_RESTORE_EQUAL stage=cross-mark-rebuild bytes=176590544
+GLM_RESTORE_EQUAL stage=truncated-load-recovery bytes=176590544
+GLM_RESTORE_EQUAL stage=invalidate-rebuild bytes=176590544
+GLM_RESTORE_PASS hot portable stale-mark partial-load cold-rebuild

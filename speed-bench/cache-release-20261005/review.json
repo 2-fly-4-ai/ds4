@@ -1,0 +1,30 @@
+{
+  "status":"Selected ports fast-forwarded to main, all frontends rebuilt, release gates passed",
+  "compiled_source_commit":"563738e8ed255d5d33663d4c803cb47c42073a51",
+  "parent_evidence":"speed-bench/remaining-20261005/integration-review.json",
+  "artifact_evidence":"speed-bench/cache-release-20261005/artifact-review.json",
+  "release_jobs_passed":7,
+  "checks":[
+    "Rebuilt server/agent/extractor groups and 15 Python guard/workload/review unit tests passed.",
+    "Rebuilt Qwen Next: native-prefix reuse, full-state/logit/token/RNG oracle, sampled automatic MTP, cancellation, partial-load and rewind recovery passed.",
+    "Rebuilt GLM: approved 512-row/4K multi-chunk restore, MTP, hot rewind, payload restore, stale marks and truncated-load recovery passed.",
+    "Rebuilt DeepSeek V4: bounded prefix frontier, cold/resumed full-state/logit/token/RNG equality and failure edges passed.",
+    "Rebuilt Qwen27 Q8 with original Q4_64A MTP head: 3030-token prompt, 2816 anchor, 32-token continuation, 18 draft probes; recapture and full-state/logit/RNG oracle passed."
+  ],
+  "release_api":{
+    "reference":"Frozen validated candidate server, not pre-port main",
+    "cases":["code","sampled-story","sampled-edit"],
+    "output_cap":128,
+    "warmup_generation_cap":256,
+    "repeats":2,
+    "arm_order":"reversed on second pass",
+    "qwen_next":{"pairs":6,"prompt_tokens_approx":9000,"capacity":16384,"reference_wall_s":26.077038292,"release_wall_s":25.789981458,"wall_reduction_pct":1.100803054,"responses_and_all_usage_including_cache_counts_equal":true},
+    "qwen27_q8":{"pairs":6,"prompt_tokens_approx":3000,"capacity":8192,"reference_wall_s":51.103803249,"release_wall_s":50.919599459,"wall_reduction_pct":0.360450257,"responses_and_all_usage_including_cache_counts_equal":true},
+    "interpretation":"Same executable __TEXT sections, matching outputs/cache behavior and approximately 1% timing agreement support a faithful release rebuild. These are not additional optimization gains. The review helper's 'misses' bucket means no NEW cache advantage over the reference; both release arms reused the same prefixes."
+  },
+  "safety":{"peak_nonfile_gib":105.17927551269531,"swap_growth_mib":0,"gpu_fault_logs":[],"model_workers_remaining":0,"power_settings_changed":false,"boot_session_unchanged":true},
+  "preserved":{"model_artifacts_metadata_checked":17,"additional_iq2_streaming_model_metadata_unchanged":true,"production_profiles_and_context_limits":true,"existing_quants":true,"existing_kernel_and_router_settings":true},
+  "limits":"No claim of full make-test, live-image, CUDA, distributed, all-model or all-context certification. Previously stopped V4.1/default-GLM/Q8-32K configurations were not rerun. The GLM smaller workspace is test-only, not a production default change.",
+  "negative_evidence":"Original campaign retains the intentionally red old-GLM contract test, refused unsupported Qwen SSD command, short-run timing costs and all repetitions. See parent review.",
+  "operation":"No production model server started or left running. Final publication uses the user's github remote, not upstream antirez."
+}

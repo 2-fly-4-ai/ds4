@@ -1,0 +1,17 @@
+{
+  "source_commit":"563738e8ed255d5d33663d4c803cb47c42073a51",
+  "runtime_source_sha256":"81467950b9ebc09adae007e14f6bf727b00d6fd156fe3956cb3138d812f05499",
+  "rebuilt_server_sha256":"e89f0a914461f08fe11913185a5968ac86fae77f2a9f6351aa61bc14b96cd5d7",
+  "frozen_selected_server_sha256":"e036391aed312c0ab7241e9277c5ce229ed35bf806ab5522a8b1b1746cb3ad16",
+  "rebuilt_cli_sha256":"55781b19151fa58098b8fd1a1ac53d9e8313b08e9f6cc749b28e50c2a5f464a2",
+  "method":"Read 64-bit little-endian Mach-O headers and LC_SEGMENT_64 section records. Compared lengths and SHA256 of every __TEXT section against the frozen selected build; all 12 sections in each of five frontends match. Whole-file hashes differ, but executable code/constants/strings match.",
+  "frontends":[
+    {"binary":"ds4","all_12_text_sections_equal":true,"code_bytes":2035328,"code_sha256":"b09cf28aeb2eabb03f19d0ddbad8c4c31392ec048fe6722d5708d50e5ec84e02"},
+    {"binary":"ds4-server","all_12_text_sections_equal":true,"code_bytes":2295516,"code_sha256":"7aa3f1615447e12b651499cd4faf6d1059929d9f52de6e1592f77d99a9ee7068"},
+    {"binary":"ds4-bench","all_12_text_sections_equal":true,"code_bytes":1990088,"code_sha256":"185428b0cb758f2cb3dd322c9a1727472aa781a20c94ecd80b08010ef7d75745"},
+    {"binary":"ds4-eval","all_12_text_sections_equal":true,"code_bytes":2014276,"code_sha256":"a7b9c0f6974e43fd8e2eacf640ae298ae3606337bfa678560756776aea3a4824"},
+    {"binary":"ds4-agent","all_12_text_sections_equal":true,"code_bytes":2184124,"code_sha256":"b79f6449f7311cecf24e65d2ca6c2001e6aae9605a89a094f448b55128571050"}
+  ],
+  "old_main_executables_backup":"/Users/brianfarley/Documents/Codex/2026-08-18/let/work/main-pre-cache-130e4459-binaries",
+  "no_runtime_diff_outside_ds4_c":"Kernel, SSD, CUDA, distributed, supervisor and production-profile files match the pre-port source. No quant or weight writes."
+}

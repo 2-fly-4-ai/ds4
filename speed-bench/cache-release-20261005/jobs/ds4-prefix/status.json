@@ -1,0 +1,35 @@
+{
+  "job": "ds4-prefix",
+  "command": [
+    "env",
+    "DS4_PREFIX_INTEGRATED=1",
+    "DS4_PREFIX_EDGES=1",
+    "DS4_PREFIX_TEMP=0.7",
+    "./tests/test_ds4_prefix_frontier",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AOutQ4K-L27-42-chat-v2-imatrix-0731.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791123567.9404428,
+  "deadline_unix": 1791124167.9404428,
+  "job_seconds": 600.0,
+  "requested_seconds": 600.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.48724365234375
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 26360,
+  "pgid": 26360,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791123652.9003031,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 100.57211303710938
+  },
+  "gpu_fault_logs": []
+}

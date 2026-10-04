@@ -1,0 +1,23 @@
+{
+  "command": [
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf",
+    "--ctx",
+    "16384",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "60737",
+    "--ple",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+    "--mtp",
+    "--mtp-exact-sampling"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "binary_sha256": "e89f0a914461f08fe11913185a5968ac86fae77f2a9f6351aa61bc14b96cd5d7",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

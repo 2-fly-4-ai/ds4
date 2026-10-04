@@ -1,0 +1,33 @@
+{
+  "job": "glm-restore",
+  "command": [
+    "python3",
+    "tests/run_glm_low_workspace.py",
+    "speed-bench/cache-release-20261005",
+    "restore-long"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791123527.389415,
+  "deadline_unix": 1791124127.389415,
+  "job_seconds": 600.0,
+  "requested_seconds": 600.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.22357177734375
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 26271,
+  "pgid": 26271,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791123567.890835,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 105.17927551269531
+  },
+  "gpu_fault_logs": []
+}

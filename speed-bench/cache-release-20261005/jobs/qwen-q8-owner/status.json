@@ -1,0 +1,38 @@
+{
+  "job": "qwen-q8-owner",
+  "command": [
+    "env",
+    "OWNER_REQUIRE_DRAFTS=1",
+    "OWNER_RECAPTURE=1",
+    "OWNER_SERVER_REWIND=1",
+    "OWNER_RECAPTURE_ONLY=1",
+    "OWNER_LINES=150",
+    "DS4_QWEN_MTP_HEAD=/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+    "./tests/test_qwen_owner_prefix",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791123652.951997,
+  "deadline_unix": 1791124252.951997,
+  "job_seconds": 600.0,
+  "requested_seconds": 600.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.185012817382812
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 26553,
+  "pgid": 26553,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791123697.4708312,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 50.94544982910156
+  },
+  "gpu_fault_logs": []
+}
