@@ -1,0 +1,41 @@
+{
+  "status": "Prepared Qwen Next target-logit audit passed on both pinned builds. Diagnostic evidence only; experimental Next source remains unmerged.",
+  "evidence_archive_sha256": "74471761c51f82149fb00649b89c27c9846a4a70f6644c0c8bb4df1942931261",
+  "main_commit_during_audit": "53bb7daffae93c1d43fcd01022b5d78cd8bbcd07",
+  "source_baseline": "Selected integration source, Qwen Next inference unchanged from old main 6db18d5",
+  "source_candidate": "Archived aa558964 broad experimental stack; not a selectively ported release candidate",
+  "original_fixture": "Archived diagnostic-next-main-story-trace sampled-story: 9029 prompt tokens, capacity 16384, temperature 0.7, top_k 0, top_p 1, min_p 0.05, seed 42, thinking disabled, 256 committed tokens; original Q4K/MXFP4 hybrid target and PLE Q4_1, native MTP exact sampling",
+  "method": "Record full target logits during the real sampled speculative continuation, then create a fresh session and teacher-force exactly those committed tokens through ordinary target inference. Compare all 257 full-vocabulary rows, including initial prefill, and complete serialized target state. Omit only private predictor row counter/tensors, retaining target KV/GDN, logits, positions, tokens and PLE state.",
+  "vocabulary": 248320,
+  "baseline": {"rounds": 137, "verified": 119, "accepted_drafts": 82, "full_logit_rows": 257, "logit_mismatch_steps": 0, "final_target_state_exact": true, "target_bytes": 411582908},
+  "candidate": {"rounds": 137, "verified": 119, "accepted_drafts": 81, "full_logit_rows": 257, "logit_mismatch_steps": 0, "final_target_state_exact": true, "target_bytes": 411582908},
+  "between_builds": {
+    "common_output_tokens": 240,
+    "first_different_token_zero_based": 240,
+    "baseline_token": 1396,
+    "candidate_token": 1439,
+    "same_history_target_logit_rows": 241,
+    "mismatched_same_history_rows": 0,
+    "same_history_logit_sha256": "5a9d669e7caaa140dab1beb242122da74e26f104e770fd0a369fe1237227c4ab",
+    "interpretation": "The target distribution is identical through the first sampled output divergence. Each continuation then remains exactly faithful to ordinary target inference along its own token history. This rules out target-logit corruption as the cause of this reproduced divergence. Different proposals/rejection-sampling RNG paths need not yield identical seeded text."
+  },
+  "archived_HTTP_trace_check": {
+    "round_starts_compared_each": 137,
+    "round_start_token_mismatches": 0,
+    "baseline_accepted_draft_tokens_compared": 82,
+    "candidate_accepted_draft_tokens_compared": 81,
+    "accepted_draft_token_mismatches": 0,
+    "first_different_proposal": "At position 9267, same pending target token 10729: baseline proposes494/accepts, candidate proposes1532/rejects. First emitted-token difference is later at zero-based index240."
+  },
+  "sampler_unit_evidence": "Production point-mass acceptance/residual helpers passed 4 million draws per build, 20 cases each; zero-probability tokens never emitted. Archived sampler-results-with-initial-logits.json retained.",
+  "raw_binary_records": {
+    "directory": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/next-target-audit/run-20261004",
+    "baseline.bin_sha256": "f63fd0e0d74a23b945b24c90ab342b5196f71289205c0cabdb37e5d1cf26027f",
+    "candidate.bin_sha256": "65f0c9e230b53fbae39f8703a7c60c4427a41ae2759481823fb4bf93458af809",
+    "layout": "256 little-endian int32 tokens; 257 rows of248320 float32 logits;411582908 canonical target-state bytes. Preserved locally, not added to Git because together they exceed1.2GiB."
+  },
+  "safety": {"peak_nonfile_gib": 95.44413757324219, "swap_growth_mib": 0, "gpu_faults": 0, "AC": true, "model_workers_serial": true},
+  "decision": "Keep small-Qwen wins on main. Next has cleared this specific target-logit concern, but do not cherry-pick the broad archived stack or advertise universal byte-equivalence. Isolate predictor reset/restore cleanup on current main first, repeat target and checkpoint gates, then port the native prefix cache and repeat production-auto shared/miss/tool controls.",
+  "remaining": ["Single-change ablation proving private predictor clearing causes the changed proposal", "Selective Next port and end-to-end checkpoint/HTTP regression", "DeepSeek warmed no-reuse controls and focused port review"],
+  "limitations": "One 9029-token sampled-story fixture, not all workloads/contexts/vision. Instrumentation timing is not a speed benchmark. Passing engine-level target audit does not certify full HTTP restore behavior or full model quality. No new kernels, quants, power settings, production servers or pushes."
+}
