@@ -65691,6 +65691,10 @@ struct ds4_session {
     float *qwen4_rewind_logits;
     uint32_t qwen4_rewind_pos;
     bool qwen4_rewind_valid;
+    /* Separate from the one-token verifier rollback: a portable checkpoint
+     * at an existing cold-prefill chunk boundary for changed-suffix reuse. */
+    ds4_session_snapshot qwen4_prefix;
+    int qwen4_prefix_pos;
     uint64_t qwen4_spec_cycles;
     uint64_t qwen4_spec_accepted;
     uint32_t glm_dense_cache_len;
@@ -66667,6 +66671,16 @@ static bool ds4_session_is_glm(const ds4_session *s) {
 static bool ds4_session_is_qwen4(const ds4_session *s) {
     return s && s->engine && ds4_model_is_qwen4();
 }
+
+#ifndef DS4_NO_GPU
+static bool session_qwen4_prefix_supported(const ds4_session *s) {
+    return ds4_session_is_qwen4(s) && s->qwen4_graph_ready &&
+        s->engine->backend == DS4_BACKEND_METAL && !s->distributed &&
+        !s->engine->tp.active && !s->engine->ssd_streaming &&
+        s->sync_image_count == 0 && s->checkpoint_image_count == 0 &&
+        getenv("DS4_QWEN4_PREFIX_DISABLE") == NULL;
+}
+#endif
 
 static bool ds4_session_is_qwen(const ds4_session *s) {
     return s && s->engine && DS4_MODEL_FAMILY == DS4_MODEL_FAMILY_QWEN;
@@ -68098,6 +68112,13 @@ static int qwen4_session_load_payload(ds4_session *s, FILE *fp, const uint32_t *
         }
         token_vec_push(&new_checkpoint, (int)tok);
     }
+    /* Even a partial logits read changes live state. Invalidate old marks
+     * before that first mutation, not only before tensor restoration. */
+    s->checkpoint_valid = false;
+    s->mtp_draft_valid = false;
+    s->glm_mtp_have = 0;
+    s->qwen4_rewind_valid = false;
+    s->qwen4_prefix_pos = 0;
     if (payload_read_bytes(fp, s->logits, (uint64_t)DS4_N_VOCAB * sizeof(float), remaining, err, errlen) != 0) {
         token_vec_free(&new_checkpoint);
         return 1;
@@ -68107,14 +68128,19 @@ static int qwen4_session_load_payload(ds4_session *s, FILE *fp, const uint32_t *
         payload_set_err(err, errlen, "failed to synchronize accelerator before Qwen3.8 restore");
         return 1;
     }
-    s->checkpoint_valid = false;
-    s->mtp_draft_valid = false;
-    s->glm_mtp_have = 0;
-    s->qwen4_rewind_valid = false;
     uint32_t mtp_rows = 0;
     int rc = payload_read_u32(fp, &mtp_rows, remaining, err, errlen);
     if (rc == 0 && mtp_rows > rows) {
         payload_set_err(err, errlen, "KV checkpoint MTP rows exceed the token count");
+        rc = 1;
+    }
+    /* A cold-prefill checkpoint can have zero predictor rows even though
+     * this graph has since drafted at much later positions. Restoring only
+     * the saved prefix leaves those discarded keys visible when the next
+     * draft jumps forward again. Clear private predictor storage before
+     * loading its saved live rows; target-layer KV is unaffected. */
+    if (rc == 0 && !qwen4_graph_clear_predictor_cache(g)) {
+        payload_set_err(err, errlen, "failed to clear Qwen3.8 predictor cache before restore");
         rc = 1;
     }
     uint8_t *buf = xmalloc(DS4_SESSION_IO_CHUNK);
@@ -69257,6 +69283,22 @@ void ds4_session_snapshot_free(ds4_session_snapshot *snap) {
     free(snap->ptr);
     memset(snap, 0, sizeof(*snap));
 }
+
+#ifndef DS4_NO_GPU
+static bool session_qwen4_capture_prefix(ds4_session *s, uint64_t limit) {
+    s->qwen4_prefix_pos = 0;
+    const bool valid = s->checkpoint_valid;
+    s->checkpoint_valid = true;
+    const uint64_t bytes = ds4_session_payload_bytes(s);
+    char err[256] = {0};
+    const bool saved = bytes > 0 && bytes <= limit &&
+        bytes <= 512ull * 1024 * 1024 &&
+        ds4_session_save_snapshot(s, &s->qwen4_prefix, err, sizeof(err)) == 0;
+    if (saved) s->qwen4_prefix_pos = s->checkpoint.len;
+    s->checkpoint_valid = valid;
+    return saved;
+}
+#endif
 
 void ds4_engine_dump_tokens(ds4_engine *e, const ds4_tokens *tokens) {
     dump_tokens(&e->vocab, tokens);
@@ -78596,6 +78638,7 @@ void ds4_session_free(ds4_session *s) {
             }
             free(s->qwen4_verify_logits);
             free(s->qwen4_rewind_logits);
+            ds4_session_snapshot_free(&s->qwen4_prefix);
             qwen4_graph_free(&s->qwen4_graph);
         } else if (ds4_session_is_glm(s)) {
             glm_graph_free(&s->glm_graph);
@@ -80480,6 +80523,7 @@ int ds4_session_sync(ds4_session *s, const ds4_tokens *prompt, char *err, size_t
     int rc = ds4_session_sync_internal(s, prompt, err, errlen);
     if (rc != 0 && s) s->qwen_prefix.valid = s->qwen_owner_prefix.valid = false;
 #ifndef DS4_NO_GPU
+    if (rc != 0 && s) s->qwen4_prefix_pos = 0;
     if (rc == 0) glm_debug_dump_prefill_logits(s->logits);
     if (rc == 0) {
         const char *kvp = getenv("DS4_GLM_KV_DUMP");
@@ -80630,11 +80674,21 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
         ds4_engine *e = s->engine;
         int start = 0;
         s->glm_mtp_have = 0;
+        if (s->checkpoint_valid && !ds4_tokens_starts_with(prompt, &s->checkpoint)) {
+            const int common = ds4_session_common_prefix(s, prompt);
+            const int frontier = ds4_session_cached_prefix_pos(s, common, prompt->len);
+            if (frontier > 0 && frontier < s->checkpoint.len)
+                ds4_session_rewind(s, frontier);
+        }
+        /* An unmarked rewind keeps the token prefix but resets recurrent
+         * state. Only append when the live graph owns that entire prefix. */
         if (s->checkpoint_valid &&
+            s->qwen4_graph.pos == (uint32_t)s->checkpoint.len &&
             prompt->len >= s->checkpoint.len &&
             ds4_tokens_starts_with(prompt, &s->checkpoint)) {
             start = s->checkpoint.len;
         } else {
+            s->qwen4_prefix_pos = 0;
             qwen4_graph_reset(&s->qwen4_graph);
             s->checkpoint.len = 0;
             s->checkpoint_valid = false;
@@ -80647,6 +80701,13 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
         }
         s->qwen4_graph.vis_spans = s->sync_images;
         s->qwen4_graph.vis_span_count = s->sync_image_count;
+        /* Never split a batch to invent a reusable boundary: that changes
+         * reduction order. Keep one bounded snapshot at the first native
+         * chunk boundary, including private MTP and PLE state. */
+        const uint32_t prefix_anchor = start == 0 && session_qwen4_prefix_supported(s) &&
+            s->qwen4_graph.cap_tokens >= 512u && s->qwen4_graph.cap_tokens <= 8192u &&
+            s->qwen4_graph.cap_tokens < (uint32_t)prompt->len ?
+            s->qwen4_graph.cap_tokens : 0;
         int prefill_rc = 0;
         for (int i = start; i < prompt->len;) {
             if (ds4_session_cancelled(s)) {
@@ -80657,7 +80718,8 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
             }
             uint32_t chunk = (uint32_t)(prompt->len - i);
             if (chunk > s->qwen4_graph.cap_tokens) chunk = s->qwen4_graph.cap_tokens;
-            float *chunk_logits = i + (int)chunk == prompt->len ? s->logits : NULL;
+            const bool capture_prefix = prefix_anchor && i + chunk == prefix_anchor;
+            float *chunk_logits = i + (int)chunk == prompt->len || capture_prefix ? s->logits : NULL;
             if (!qwen4_graph_forward_tokens(&s->qwen4_graph, &e->model, &e->weights,
                                             prompt->v + i, chunk, chunk_logits, false)) {
                 snprintf(err, errlen, "Qwen3.8 prefill failed at token %d", i);
@@ -80667,6 +80729,8 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
             }
             for (uint32_t j = 0; j < chunk; j++) token_vec_push(&s->checkpoint, prompt->v[i + (int)j]);
             i += (int)chunk;
+            if (capture_prefix)
+                (void)session_qwen4_capture_prefix(s, 512ull * 1024 * 1024);
             if (s->progress) s->progress(s->progress_ud, "prefill_chunk", i, prompt->len);
         }
         s->qwen4_graph.vis_spans = NULL;
@@ -91128,6 +91192,7 @@ void ds4_session_invalidate(ds4_session *s) {
     s->qwen_owner_prefix.valid = false;
 #ifndef DS4_NO_GPU
     s->ds4_rewind_valid = false;
+    s->qwen4_prefix_pos = 0;
 #endif
     if (ds4_session_tp_leader(s) &&
         !ds4_tp_failed(s->engine->tp.ctx)) {
@@ -91411,6 +91476,10 @@ int ds4_session_cached_prefix_pos(const ds4_session *s, int common, int prompt_l
 #ifndef DS4_NO_GPU
     const char *reuse = getenv("DS4_KV_REWIND_REUSE");
     if (reuse && !strcmp(reuse, "0")) return 0;
+    if (session_qwen4_prefix_supported(s) && s->checkpoint_valid &&
+        s->qwen4_prefix_pos > 0 && s->qwen4_prefix_pos <= common &&
+        s->qwen4_prefix_pos <= prompt_len && s->qwen4_prefix_pos <= s->checkpoint.len)
+        return s->qwen4_prefix_pos;
     if (s && ds4_session_is_qwen(s) && s->checkpoint_valid &&
         (s->qwen_prefix.valid || session_qwen_owner_prefix_available(s)) &&
         !getenv("DS4_QWEN_PREFIX_DISABLE")) {
@@ -91440,6 +91509,9 @@ bool ds4_session_can_rewind_to(const ds4_session *s, int pos) {
     (void)pos;
     return false;
 #else
+    if (session_qwen4_prefix_supported(s))
+        return s->checkpoint_valid && pos > 0 && pos <= s->checkpoint.len &&
+            pos == s->qwen4_prefix_pos;
     if (s && ds4_session_is_qwen(s)) return s->checkpoint_valid && pos<=s->checkpoint.len &&
         ((s->qwen_hot.valid && pos==s->qwen_hot.pos) ||
          (s->qwen_prefix.valid && pos==s->qwen_prefix.pos) ||
@@ -91479,7 +91551,14 @@ void ds4_session_rewind(ds4_session *s, int pos) {
         /* the verify snapshot rewinds exactly one token; anything else resets
          * the recurrent state and the kept tokens are replayed on the next eval */
         ds4_qwen4_gpu_graph *g = &s->qwen4_graph;
-        if (g->snap_valid && g->snap_pos == (uint32_t)pos &&
+        if (ds4_session_can_rewind_to(s, pos)) {
+            char snapshot_err[256] = {0};
+            restored_hot = ds4_session_load_snapshot(s, &s->qwen4_prefix,
+                                                     snapshot_err, sizeof(snapshot_err)) == 0;
+            if (restored_hot) s->qwen4_prefix_pos = pos;
+            else s->checkpoint_valid = false;
+            g->snap_valid = false;
+        } else if (g->snap_valid && g->snap_pos == (uint32_t)pos &&
             s->qwen4_rewind_valid && s->qwen4_rewind_pos == (uint32_t)pos &&
             qwen4_graph_state_copy(g, false)) {
             memcpy(s->logits, s->qwen4_rewind_logits,
@@ -91491,6 +91570,7 @@ void ds4_session_rewind(ds4_session *s, int pos) {
             qwen4_graph_reset(g);
             s->qwen4_rewind_valid = false;
         }
+        if (s->qwen4_prefix_pos > pos) s->qwen4_prefix_pos = 0;
     }
     if (ds4_session_is_qwen(s) && pos < s->checkpoint.len) {
         /* When both frontiers coincide, retain the prefix's draft-tail reset. */
