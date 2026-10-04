@@ -1,0 +1,15 @@
+{
+  "raw_archive": "../integration-resume-20261004-raw.tar.gz",
+  "raw_sha256": "7735e13bdc787971b912266f5cd37abf523629deadc73e59b8b57f3e6bf03323",
+  "raw_contents": ["api", "jobs", "ledger.jsonl", "diagnostics"],
+  "baseline_checkout_commit": "6db18d5d3676aadcfc6fcab63f3e1a41029f6b86",
+  "baseline_binary_backup": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/main-pre-small-qwen-6db18d5-binaries",
+  "baseline_binaries_sha256": {
+    "ds4": "7893e430426a863142339ffc3a70111907c472125ea26b6b419248781d142fd2",
+    "ds4-server": "db1cc4ce1e265c27df4420a0eeb5ab3a307f3714e50bc0f52d2442f4312ebb02",
+    "ds4-bench": "451f989f846717018cf353b0a6d033cecaf600e1126ceb5603edf0723e6837c2",
+    "ds4-eval": "213114252ea236fe54c7e307add89bffcb397654f302943f8a0d74c7cbd8630c",
+    "ds4-agent": "9b273f281d16bb8b1a0fe5d0002b131f22aaaf2883acfbf3e12174c7803208f9"
+  },
+  "qualification": "CLI/server are the benchmark baseline. Other frontends are preserved as found and are not asserted to have been built from this checkout commit. Frozen selected-build artifacts remain in the integration worktree. No raw failure was deleted or reclassified as passing."
+}

@@ -34,7 +34,9 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("campaign", type=Path)
     args = parser.parse_args()
-    runner = args.archive / "tests/campaign_run.py"
+    # Reuse archived fixtures, not their older execution policy. Correctness
+    # replays need the same AC/sleep/resource guards as the timing driver.
+    runner = Path(__file__).with_name("campaign_run.py")
     archive = args.archive / "speed-bench/campaign-20261004/jobs"
     # Small model-free gates use no GPU/weight load.
     for name in ("snapshot_bytes", "sampling", "qwen_policy"):

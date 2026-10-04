@@ -1,0 +1,15 @@
+{
+  "status": "inspection_only_not_implemented_or_benchmarked",
+  "candidate": "Consider advancing a checkpoint after an exact owner-prefix restore, not just after a portable-prefix restore.",
+  "observation": "ds4_session_sync_internal permits new owner-anchor capture on cold prefill or a one-use portable-prefix restore proof. Restoring an existing smaller owner checkpoint does not currently grant that recapture proof, so a growing related prompt may retain an earlier anchor instead of advancing toward8192.",
+  "potential": "Less repeated prefill when a shared prefix grows across related requests and the current owner anchor remains small. No expected raw decode gain.",
+  "not_a_proof": "Owner/epoch validity proves the borrowed KV has not been overwritten; it does not by itself prove every later batch shape, recurrent state, hidden state and private MTP state matches canonical cold prefill.",
+  "required_gates": [
+    "Trace whether representative production requests actually encounter the missed recapture case.",
+    "Use only a proven cold-boundary owner checkpoint; never generalize to arbitrary full-prompt hot restore or live append.",
+    "Compare every logit and complete target/private-draft state against cold prefill for growing and shrinking suffixes, including37-token and batch-boundary extensions.",
+    "Test all selected layouts, real heads and no-head paths, ownership changes, cancellation, failed restore, and memory bounds.",
+    "Require matched production-auto API responses and measured total-request benefit before any default change."
+  ],
+  "priority": "After the current selected-stack evidence is complete and saved. Do not modify the frozen inference build or resurrect the previously rejected broad hot-recapture experiment."
+}

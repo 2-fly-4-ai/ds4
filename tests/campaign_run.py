@@ -135,7 +135,12 @@ def main(argv=None):
 def run_locked(root, config, args, command):
     safety = config["safety"]
     now = time.time()
-    deadline = min(now + args.seconds, config["deadline_unix"] - safety["cleanup_reserve_seconds"])
+    # Explicit per-job budgets accommodate long miss-only controls plus their
+    # symmetric warmups. The campaign deadline and resource limits still win.
+    job_seconds = float(config.get("job_seconds", {}).get(args.job, args.seconds))
+    if not 0 < job_seconds < float("inf"):
+        raise SystemExit("Invalid job time budget")
+    deadline = min(now + job_seconds, config["deadline_unix"] - safety["cleanup_reserve_seconds"])
     if deadline <= now:
         raise SystemExit("Global campaign deadline reached; no job started")
     if (root / "SAFETY_STOP.json").exists() and not args.non_model:
@@ -168,7 +173,8 @@ def run_locked(root, config, args, command):
     outdir = root / "jobs" / args.job
     outdir.mkdir(parents=True, exist_ok=False)
     state = {"job": args.job, "command": command, "cwd": os.getcwd(), "started_unix": now,
-             "deadline_unix": deadline, "initial_memory": initial, "initial_power": initial_power,
+             "deadline_unix": deadline, "job_seconds": job_seconds,
+             "requested_seconds": args.seconds, "initial_memory": initial, "initial_power": initial_power,
              "status": "starting"}
     write_json(outdir / "status.json", state)
     proc = None

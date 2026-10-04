@@ -2,6 +2,8 @@
   "status": "reviewed; original safety latch preserved",
   "user_authorization": "User requested continue after the shutdown.",
   "power_log": [
+    "2026-10-04 16:08:17 +1200: Using Batt, charge100%",
+    "2026-10-04 16:17:36 +1200: Using Batt, charge93%",
     "2026-10-04 17:33:15 +1200: Entering Sleep state due to Low Power Sleep; battery1%; duration6109seconds",
     "2026-10-04 19:15:04 +1200: Wake from Hibernate due to acattach; AC power; battery2%"
   ],
@@ -16,6 +18,7 @@
     "swap_mib": 11375.38
   },
   "current_ac_adapter_watts": 140,
+  "performance_qualification": "Original Q8/Q4 shared measurements predate the sleep but were made in a battery-powered campaign. Retain them; obtain separate logged-AC confirmations before making the final performance recommendation.",
   "inventory_verification": "1791098409.9319239 differences[]",
   "policy": "No retry under interrupted manifest. Resume only with AC power and at least20% battery; stop on unplug, low reserve, or >30second monitoring gap; retain original112GiB/1GiB-growth guards and all family exclusions.",
   "guard_tests": "7 model-free checks passed, including actual owned child-process termination and persistent safety latch."

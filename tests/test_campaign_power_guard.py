@@ -54,7 +54,7 @@ class PowerGuard(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ds4-power-guard-") as name:
             root = Path(name)
             config = dict(safety=self.safety, main_root=name, baseline_commit="test",
-                          deadline_unix=time.time()+60)
+                          deadline_unix=time.time()+60, job_seconds={"power-loss": 3600})
             args = argparse.Namespace(seconds=30, job="power-loss", non_model=False)
             command = [sys.executable, "-c", "import time; time.sleep(30)"]
             with patch.object(runner, "active_workers", return_value=[]), \
@@ -66,6 +66,9 @@ class PowerGuard(unittest.TestCase):
             status = json.loads((root/"jobs/power-loss/status.json").read_text())
             self.assertIsNotNone(status["exit_code"])
             self.assertEqual(status["status"], "failed")
+            self.assertEqual(status["job_seconds"], 3600)
+            self.assertEqual(status["requested_seconds"], 30)
+            self.assertEqual(status["deadline_unix"], config["deadline_unix"]-2)
             self.assertEqual(json.loads((root/"SAFETY_STOP.json").read_text())["reason"], "AC power disconnected")
 
 

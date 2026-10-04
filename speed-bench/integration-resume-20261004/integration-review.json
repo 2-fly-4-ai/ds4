@@ -1,0 +1,151 @@
+{
+  "scope": "Selected small-Qwen cache integration only; unchanged weights and automatic routing.",
+  "fully_passing_pairs": 148,
+  "rows": [
+    {
+      "profile": "qwen27-q8",
+      "shared": {
+        "pairs": 12,
+        "baseline_seconds": 395.17874250000006,
+        "candidate_seconds": 261.229610248,
+        "wall_reduction_percent": 33.89583442788552,
+        "repeat_reductions": [
+          36.765101652133744,
+          30.72265352952881
+        ]
+      },
+      "tools": {
+        "pairs": 16,
+        "baseline_seconds": 104.68648121199996,
+        "candidate_seconds": 57.01372000200001,
+        "wall_reduction_percent": 45.53860313010056,
+        "repeat_reductions": [
+          44.94620361264177,
+          46.09384387088075
+        ]
+      },
+      "miss": {
+        "pairs": 12,
+        "baseline_seconds": 409.2162398330002,
+        "candidate_seconds": 406.20732125099994,
+        "wall_reduction_percent": 0.7352881653055143,
+        "repeat_reductions": [
+          1.9610735460542483,
+          -0.4588464915941337
+        ]
+      }
+    },
+    {
+      "profile": "qwen27-q4",
+      "shared": {
+        "pairs": 12,
+        "baseline_seconds": 625.5375390419998,
+        "candidate_seconds": 347.1763738740001,
+        "wall_reduction_percent": 44.499514065024,
+        "repeat_reductions": [
+          49.62301717508461,
+          38.527512128389404
+        ]
+      },
+      "tools": {
+        "pairs": 16,
+        "baseline_seconds": 350.79649179300003,
+        "candidate_seconds": 122.45024470699997,
+        "wall_reduction_percent": 65.09365185463254,
+        "repeat_reductions": [
+          65.39312338288445,
+          64.79225035998408
+        ]
+      },
+      "miss": {
+        "pairs": 12,
+        "baseline_seconds": 655.987776792,
+        "candidate_seconds": 662.197330042,
+        "wall_reduction_percent": -0.9465958771925242,
+        "repeat_reductions": [
+          -1.4749907536148132,
+          -0.42205387247382653
+        ]
+      }
+    },
+    {
+      "profile": "darkstar-qwen27",
+      "shared": {
+        "pairs": 12,
+        "baseline_seconds": 521.6241329169999,
+        "candidate_seconds": 458.729406667,
+        "wall_reduction_percent": 12.057480143467137,
+        "repeat_reductions": [
+          12.814501471704832,
+          11.330068824790729
+        ]
+      },
+      "tools": {
+        "pairs": 16,
+        "baseline_seconds": 245.62156266799997,
+        "candidate_seconds": 179.02686616999995,
+        "wall_reduction_percent": 27.11272405184323,
+        "repeat_reductions": [
+          26.073696354725794,
+          28.108598246453344
+        ]
+      }
+    },
+    {
+      "profile": "qwen35",
+      "shared": {
+        "pairs": 12,
+        "baseline_seconds": 361.4272609150002,
+        "candidate_seconds": 179.01324837400003,
+        "wall_reduction_percent": 50.47046315189267,
+        "repeat_reductions": [
+          53.90336019232451,
+          46.46368977495568
+        ]
+      },
+      "tools": {
+        "pairs": 16,
+        "baseline_seconds": 126.604286251,
+        "candidate_seconds": 44.051581123999995,
+        "wall_reduction_percent": 65.20530036663585,
+        "repeat_reductions": [
+          65.17352893303136,
+          65.23744126618394
+        ]
+      },
+      "miss": {
+        "pairs": 12,
+        "baseline_seconds": 410.9148107079999,
+        "candidate_seconds": 389.204902459,
+        "wall_reduction_percent": 5.283311207886143,
+        "repeat_reductions": [
+          9.947739582860205,
+          0.6464915638741409
+        ]
+      }
+    }
+  ],
+  "diagnostic": {
+    "pairs": 12,
+    "outputs": "all exact",
+    "strict_format": "one seed42 JSON pair fails identically on both builds; excluded from fully passing suite count",
+    "miss": {
+      "pairs": 12,
+      "baseline_wall_seconds": 925.2770209589999,
+      "candidate_wall_seconds": 899.8211497520003,
+      "wall_speedup": 1.028289923185308,
+      "wall_reduction_percent": 2.7511621525644125,
+      "baseline_prompt_seconds": 802.14,
+      "candidate_prompt_seconds": 780.768,
+      "baseline_decode_seconds": 123.09899999999999,
+      "candidate_decode_seconds": 118.97999999999999,
+      "baseline_cached_tokens": 0,
+      "candidate_cached_tokens": 0
+    }
+  },
+  "decision": "Promote the selected small-Qwen cache changes only. Large repeat-prefix/tool latency wins survive correctness and AC controls. Accept and explicitly report the Q4 fresh-request cost (0.9466%, approximately0.52s per request here); do not claim a universal speedup or raw decode gain.",
+  "correctness": "13 selected-build full-state/logits/RNG/recapture/ownership gates, five model-free groups, bounded SSD compatibility smoke; see parent reviews. This is not full make-test/all-model/CUDA/distributed certification.",
+  "controls": "All resumed performance jobs used AC/Automatic, original weights/heads, one owned worker, fixed112GiB non-file and1GiB swap-growth limits. Repeats reversed arm order. No guard limit changed during a running job.",
+  "held": "DeepSeek native-frontier, Qwen Next predictor/prefix, GLM changes remain unmerged. V4.1 live work, unsafe default GLM configuration and stopped Q8 32K configuration remain excluded.",
+  "next": "Preserve original baseline executables; close this phase; commit selected evidence; fast-forward main only; rebuild and validate matching release artifacts. Any further model experiment requires a separate phase with the new baseline."
+}

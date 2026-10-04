@@ -1,0 +1,13 @@
+{
+  "baseline": "6db18d5d3676aadcfc6fcab63f3e1a41029f6b86",
+  "selected_inference_source_sha256": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
+  "inference_diff": {"file": "ds4.c", "added_lines": 129, "removed_lines": 19},
+  "unchanged_from_baseline": ["ds4_metal.m", "metal/", "ds4_cuda.cu", "ds4_distributed.c", "ds4_ssd.c", "ds4_tp.c"],
+  "eligibility": "New frontier capture is limited to the enumerated resident small-Qwen layouts on Metal. Tensor-parallel, distributed, SSD streaming, dflash, MTP-prefill and image-sync paths are excluded. No Qwen Next, GLM or DeepSeek inference changes selected.",
+  "ownership": "Borrowed attention KV is usable only for the same owner and non-exhausted epoch. Writes before the protected position, recurrent reset, pool teardown and portable restore invalidate the epoch. Counter exhaustion disables borrowing rather than wrapping.",
+  "draft_state": "Owner-prefix restore clears the private draft KV captured empty during target-only prefill. Portable restores clear their abandoned draft suffix. Failed GPU fills invalidate restore rather than silently accepting partial state.",
+  "quantization": "Weights and quantization are unchanged; original per-format prefill batch boundaries are preserved.",
+  "coverage": "See parent correctness-review.json for 13 selected-build live gates and five model-free groups, plus ssd-review.json for bounded compatibility smoke. These are scoped gates, not a full all-model test-suite certification.",
+  "not_certified": ["CUDA runtime", "distributed runtime", "GLM live configuration held by resource guard", "DeepSeek V4.1 live work", "stopped Q8 32K configuration"],
+  "promotion": "Source isolation is necessary but not sufficient: paired correctness, performance costs and known fixture failures remain separate promotion evidence. Main and production binaries remain unchanged."
+}

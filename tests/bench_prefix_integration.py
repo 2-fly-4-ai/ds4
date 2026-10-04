@@ -57,7 +57,11 @@ def main():
                        "--cases", "code", "sampled-code", "sampled-story", "sampled-edit",
                        "sampled-json", "tool-code-sampled"]
             if args.lane == "miss":
-                command += ["--force-prefix-miss"]
+                # A short greeting does not warm the long-prefill path. The
+                # shared screens showed a large first-baseline transient.
+                # Use the same representative warmup on BOTH miss arms, while
+                # retaining every earlier screen and requiring zero reuse.
+                command += ["--force-prefix-miss", "--warmup-background-lines", str(lines)]
         subprocess.run([sys.executable, str(Path(__file__).with_name("campaign_run.py")), str(root),
                         job, "--seconds", "2100", "--", *command], check=True)
         for tool in ("campaign_summarize.py", "campaign_compare.py", "campaign_result_tables.py"):

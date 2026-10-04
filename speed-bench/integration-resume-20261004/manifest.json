@@ -30,14 +30,19 @@
     "Review and merge only verified wins; preserve held changes",
     "New isolated follow-up phase for DeepSeek miss/order and Next teacher-forced target audit"
   ],
-  "status": "ready_after_review",
+  "status": "closed_selected_evidence_complete",
   "selected_artifacts": {
     "inference_source_sha256": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
     "cli_sha256": "06534dc5704911d0bbe7b910ccfe7b115c826981c56845a201ae5b3ad63ce158",
     "server_sha256": "86b3cc7c24d60e1497d895c82d5717d757b34b58a5d5ad7a436c6b6098a21567",
     "state_test_sha256": "d89815ba429fbdb01bd2d841f4ebc79f57aec9c5f9c805fd759cb02a50f1de6e"
   },
-  "unfinished": "Finish Darkstar/MoE shared comparisons and all four forced-miss/tool controls with unchanged selected binaries. Parent correctness gates reusable only after digest verification. No merge/push until completed evidence reviewed.",
+  "unfinished": "No further model jobs allowed in this closed phase.148 fully passing paired comparisons plus12 exact Darkstar diagnostic pairs complete. The Darkstar diagnostic retains two identical baseline/candidate JSON-format failures. See integration-review.json for the selective promotion decision and Q4 fresh-request cost. Release merge/build verification and held DeepSeek/Next work need separate records/baseline; no push performed.",
   "parent_campaign": "speed-bench/integration-20261004",
+  "job_seconds": {
+    "selected-main-qwen27-q4-miss": 3600,
+    "selected-main-darkstar-qwen27-miss": 3600
+  },
+  "job_budget_review": "Set before these jobs started:24 unique full-prefill requests plus4 symmetric long warmups can approach the original35minute bound on dense Q4/NVFP4. Allow60minutes for each, still bounded by campaign deadline. No memory/power/GPU limit change, no failed-job retry.",
   "boot_identity": "{ sec = 1789179560, usec = 741280 } Sat Sep 12 14:19:20 2026"
 }

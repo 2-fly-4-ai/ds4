@@ -1,0 +1,15 @@
+{
+  "status": "pre_existing_format_failure_reproduced_on_baseline",
+  "candidate_job": "selected-main-darkstar-qwen27-miss",
+  "baseline_job": "diagnostic-darkstar-miss-json-baseline",
+  "request_sha256": "eb7a94304fc0bc92ce75ed7fb86585e2763cd308dd2e263c0b429414afa10719",
+  "both_response_files_sha256": "3ee3d8f0a7744e6a21be5cb1931bf0d1d5edbc12ccc99e81c3218d90331017eb",
+  "request_and_response_files_byte_identical": true,
+  "warmup": "Both fresh servers received the identical 150-line reference-note prefill plus Say hello, greedy, max_tokens 8 before the first timed request.",
+  "request": {"temperature": 0.7, "seed": 42, "max_tokens": 256, "stream": true, "prompt_tokens": 3047},
+  "response": {"completion_tokens": 177, "finish_reason": "stop", "cached_tokens": 0},
+  "failure": "Syntactically valid JSON object wrapping five planets under the planets key; fixture requires a top-level array of five objects. Both strict validator jobs correctly remain failed.",
+  "conclusion": "No response regression in this exact reproduction. This is not a semantic-quality pass and does not complete the Darkstar forced-miss performance gate.",
+  "safety": "Both jobs ended through the semantic validator; no GPU fault, power interruption, or swap-growth/resource guard was triggered.",
+  "next": "Preserve strict format verdict separately from paired-output and timing evidence. No changed prompt, seed, quant, inference source, or weakened pass criterion. Complete the remaining independent controls before promotion."
+}
