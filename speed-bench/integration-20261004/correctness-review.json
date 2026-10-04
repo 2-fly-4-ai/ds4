@@ -1,0 +1,125 @@
+{
+  "status": "selected-stack correctness and SSD smoke passed; performance still pending",
+  "state_gates": [
+    {
+      "job": "selected-owner-prefix-qwen27-q8-edges",
+      "status": "passed",
+      "seconds": 175.00927567481995,
+      "peak_nonfile_gib": 58.86700439453125,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-qwen27-q4",
+      "status": "passed",
+      "seconds": 464.5932559967041,
+      "peak_nonfile_gib": 45.295166015625,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-darkstar",
+      "status": "passed",
+      "seconds": 637.6374087333679,
+      "peak_nonfile_gib": 56.10784912109375,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-qwen35",
+      "status": "passed",
+      "seconds": 166.99630308151245,
+      "peak_nonfile_gib": 59.65171813964844,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-recapture-q8-production-head",
+      "status": "passed",
+      "seconds": 40.28896880149841,
+      "peak_nonfile_gib": 56.39027404785156,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-recapture-q4-production-head",
+      "status": "passed",
+      "seconds": 144.82396602630615,
+      "peak_nonfile_gib": 43.42131042480469,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-recapture-darkstar-production-head",
+      "status": "passed",
+      "seconds": 195.07173609733582,
+      "peak_nonfile_gib": 55.28857421875,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-recapture-darkstar-nohead-canonical",
+      "status": "passed",
+      "seconds": 379.93314576148987,
+      "peak_nonfile_gib": 54.99085998535156,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-darkstar-canonical-padding",
+      "status": "passed",
+      "seconds": 58.35391426086426,
+      "peak_nonfile_gib": 52.49308776855469,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-recapture-moe-greedy-depth1",
+      "status": "passed",
+      "seconds": 38.24153923988342,
+      "peak_nonfile_gib": 58.33747863769531,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-recapture-moe-greedy-depth4",
+      "status": "passed",
+      "seconds": 38.22631287574768,
+      "peak_nonfile_gib": 58.275848388671875,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-qwen27-q8-16k",
+      "status": "passed",
+      "seconds": 313.6963279247284,
+      "peak_nonfile_gib": 64.3260498046875,
+      "swap_growth_mib": 0
+    },
+    {
+      "job": "selected-owner-prefix-qwen35-16k",
+      "status": "passed",
+      "seconds": 335.7211899757385,
+      "peak_nonfile_gib": 61.24462890625,
+      "swap_growth_mib": 0
+    }
+  ],
+  "model_free": [
+    {
+      "job": "selected-snapshot_bytes",
+      "status": "passed"
+    },
+    {
+      "job": "selected-sampling",
+      "status": "passed"
+    },
+    {
+      "job": "selected-qwen_policy",
+      "status": "passed"
+    },
+    {
+      "job": "selected-server-units",
+      "status": "passed"
+    },
+    {
+      "job": "selected-ssd-cache-unit",
+      "status": "passed"
+    }
+  ],
+  "max_nonfile_gib": 64.3260498046875,
+  "limitations": [
+    "16K is capacity, not prompt length; longer fixtures measured9030 prompt tokens.",
+    "No CUDA/distributed runtime certification; changed owner-frontier eligibility excludes TP/distributed/SSD.",
+    "No claim of lower decode latency follows from prefix-state correctness.",
+    "No new GLM or DeepSeek4.1 live work; prior safety exclusions remain."
+  ]
+}

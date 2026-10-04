@@ -1,0 +1,22 @@
+{
+  "status": "reviewed; original safety latch preserved",
+  "user_authorization": "User requested continue after the shutdown.",
+  "power_log": [
+    "2026-10-04 17:33:15 +1200: Entering Sleep state due to Low Power Sleep; battery1%; duration6109seconds",
+    "2026-10-04 19:15:04 +1200: Wake from Hibernate due to acattach; AC power; battery2%"
+  ],
+  "boot_session_uuid": "4BE64D17-751F-4D34-80BF-96FB975B83F6",
+  "interpretation": "This incident is evidenced as low-battery hibernation rather than a kernel reboot. No GPU fault detected in owned job logs. Swap after hibernation is not evidence of steady-state model memory demand.",
+  "last_pre_sleep": {
+    "nonfile_gib": 53.1187744140625,
+    "swap_mib": 4.25
+  },
+  "wake_sample": {
+    "nonfile_gib": 36.67243957519531,
+    "swap_mib": 11375.38
+  },
+  "current_ac_adapter_watts": 140,
+  "inventory_verification": "1791098409.9319239 differences[]",
+  "policy": "No retry under interrupted manifest. Resume only with AC power and at least20% battery; stop on unplug, low reserve, or >30second monitoring gap; retain original112GiB/1GiB-growth guards and all family exclusions.",
+  "guard_tests": "7 model-free checks passed, including actual owned child-process termination and persistent safety latch."
+}

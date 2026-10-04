@@ -1,0 +1,10 @@
+{
+  "job": "selected-qwen-next-ssd-smoke",
+  "status": "passed",
+  "scope": "Serial baseline/selected CLI regression on existing Qwen Next IQ2_XXS/MXFP4 model and original Q4_1 PLE,4GiB expert cache,2048capacity,36actual prompt tokens,32generation cap,temperature0",
+  "output_sha256_both": "6dd7d2c831150f88429e5469bf49e137d82fdabbcd5ef80dbafe83a3ce2e32ca",
+  "mtp_both": {"verify_cycles":16,"accepted_drafts":15},
+  "guard": {"peak_nonfile_gib":65.08473205566406,"swap_growth_mib":0},
+  "owned_log_review": "Both main.log and port.log scanned after terminal completion; no GPU hang/fault, failed command buffer, or MTLCommandBufferError matches",
+  "limitations": "Compatibility smoke only. Baseline ran first and experienced different page-cache/first-use costs. Do not claim a throughput improvement from its rates. No GLM/V4.1/CUDA/distributed streaming certification."
+}

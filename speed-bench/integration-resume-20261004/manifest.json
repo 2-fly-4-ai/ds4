@@ -1,0 +1,43 @@
+{
+  "id": "small-qwen-integration-resume-20261004",
+  "baseline_commit": "6db18d5d3676aadcfc6fcab63f3e1a41029f6b86",
+  "main_root": "/Users/brianfarley/Desktop/ds4",
+  "experiment_root": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/campaign-small-qwen-integration",
+  "started_unix": 1791098722,
+  "deadline_unix": 1791120322,
+  "boot_session_uuid": "4BE64D17-751F-4D34-80BF-96FB975B83F6",
+  "blocked_model_arguments": [
+    "glm53",
+    "glm53-vision",
+    "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf",
+    "deepseek-v41"
+  ],
+  "safety": {
+    "swap_growth_limit_mib": 1024,
+    "nonfile_memory_limit_gib": 112,
+    "pressure_consecutive_polls": 3,
+    "poll_seconds": 2,
+    "cleanup_reserve_seconds": 120,
+    "require_ac_power": true,
+    "minimum_battery_percent": 20,
+    "monitor_gap_limit_seconds": 30
+  },
+  "scope": "Selected small-Qwen stack integration only. Same original weights/heads/workloads, one worker, correctness before timing. No held DeepSeek/GLM/Next source. Merge to main only after gates and matched performance; no push requested. Separate follow-up phase required after main changes.",
+  "stages": [
+    "Build exact selected stack and model-free gates",
+    "Four layouts full state/logits/RNG and recapture/ownership/cancellation gates",
+    "Matched main API shared and forced-miss controls, representative persistent-cache/SSD compatibility",
+    "Review and merge only verified wins; preserve held changes",
+    "New isolated follow-up phase for DeepSeek miss/order and Next teacher-forced target audit"
+  ],
+  "status": "ready_after_review",
+  "selected_artifacts": {
+    "inference_source_sha256": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
+    "cli_sha256": "06534dc5704911d0bbe7b910ccfe7b115c826981c56845a201ae5b3ad63ce158",
+    "server_sha256": "86b3cc7c24d60e1497d895c82d5717d757b34b58a5d5ad7a436c6b6098a21567",
+    "state_test_sha256": "d89815ba429fbdb01bd2d841f4ebc79f57aec9c5f9c805fd759cb02a50f1de6e"
+  },
+  "unfinished": "Finish Darkstar/MoE shared comparisons and all four forced-miss/tool controls with unchanged selected binaries. Parent correctness gates reusable only after digest verification. No merge/push until completed evidence reviewed.",
+  "parent_campaign": "speed-bench/integration-20261004",
+  "boot_identity": "{ sec = 1789179560, usec = 741280 } Sat Sep 12 14:19:20 2026"
+}

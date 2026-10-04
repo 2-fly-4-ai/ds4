@@ -27,6 +27,12 @@
     "Review and merge only verified wins; preserve held changes",
     "New isolated follow-up phase for DeepSeek miss/order and Next teacher-forced target audit"
   ],
-  "status": "in_progress",
-  "unfinished": "All integration gates pending; overnight results do not certify selected stack."
+  "status": "closed_after_power_hibernation",
+  "selected_artifacts": {
+    "inference_source_sha256": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
+    "cli_sha256": "06534dc5704911d0bbe7b910ccfe7b115c826981c56845a201ae5b3ad63ce158",
+    "server_sha256": "86b3cc7c24d60e1497d895c82d5717d757b34b58a5d5ad7a436c6b6098a21567",
+    "state_test_sha256": "d89815ba429fbdb01bd2d841f4ebc79f57aec9c5f9c805fd759cb02a50f1de6e"
+  },
+  "unfinished": "13 live-state gates,5 model-free groups andSSDsmoke passed. Q8/Q4 shared comparisons passed12pairs each. Darkstar shared run invalidated by low-battery hibernation; safety latch preserved. No merge/push. Continue only under separately reviewed AC-guarded resume manifest."
 }
