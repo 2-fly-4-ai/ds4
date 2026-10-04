@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The archive stores versioned documents with checksummed writes and recovery from committed transactions. The",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

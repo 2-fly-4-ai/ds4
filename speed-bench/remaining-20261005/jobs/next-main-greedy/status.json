@@ -1,0 +1,59 @@
+{
+  "job": "next-main-greedy",
+  "command": [
+    "python3",
+    "tests/campaign_profile_bench.py",
+    "speed-bench/remaining-20261005",
+    "qwen-next",
+    "speed-bench/remaining-20261005/api/next-main-greedy",
+    "--",
+    "--binary",
+    "./ds4-server",
+    "--baseline-binary",
+    "/Users/brianfarley/Desktop/ds4/ds4-server",
+    "--context",
+    "16384",
+    "--tokens",
+    "256",
+    "--repeats",
+    "2",
+    "--interleave",
+    "--stream",
+    "--background-lines",
+    "450",
+    "--warmup-background-lines",
+    "450",
+    "--cases",
+    "code",
+    "story",
+    "json",
+    "--arms",
+    "baseline",
+    "auto",
+    "--force-prefix-miss"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791122165.7671092,
+  "deadline_unix": 1791123365.7671092,
+  "job_seconds": 1200.0,
+  "requested_seconds": 1200.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.718521118164062
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 23635,
+  "pgid": 23635,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791122436.5715241,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 92.07000732421875
+  },
+  "gpu_fault_logs": []
+}

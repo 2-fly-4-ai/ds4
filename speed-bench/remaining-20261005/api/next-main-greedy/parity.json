@@ -1,0 +1,44 @@
+[
+  {
+    "arm": "auto",
+    "reference": "baseline",
+    "repeat": 0,
+    "case": "code",
+    "differences": []
+  },
+  {
+    "arm": "auto",
+    "reference": "baseline",
+    "repeat": 0,
+    "case": "story",
+    "differences": []
+  },
+  {
+    "arm": "auto",
+    "reference": "baseline",
+    "repeat": 0,
+    "case": "json",
+    "differences": []
+  },
+  {
+    "arm": "auto",
+    "reference": "baseline",
+    "repeat": 1,
+    "case": "code",
+    "differences": []
+  },
+  {
+    "arm": "auto",
+    "reference": "baseline",
+    "repeat": 1,
+    "case": "story",
+    "differences": []
+  },
+  {
+    "arm": "auto",
+    "reference": "baseline",
+    "repeat": 1,
+    "case": "json",
+    "differences": []
+  }
+]

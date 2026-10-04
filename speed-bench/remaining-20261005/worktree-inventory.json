@@ -1,0 +1,761 @@
+{
+  "main": "130e44599acd7b915fd208d97247c5580defd576",
+  "note": "Ancestry alone does not prove untracked/ignored data disposable. Cherry-picked equivalent work may appear unmerged. Lists are counts and bounded samples, not full backups.",
+  "worktrees": [
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+      "head": "130e44599acd7b915fd208d97247c5580defd576",
+      "branch": "refs/heads/main",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 3845,
+      "untracked_sample": [
+        "m5_max_128gb_high_power_long_context.csv",
+        "m5_max_automatic_512k_context.csv",
+        "speed-bench/indexer-barriers-20260907/2048-code-ssd0-timing0.log",
+        "speed-bench/indexer-barriers-20260907/2048-copy-ssd0-timing0.log",
+        "speed-bench/indexer-barriers-20260907/2048-edit-ssd0-timing0.log"
+      ],
+      "untracked_list_sha256": "a52221c0cdd0db98c7940e650213ef9064f8f5bda7f242c3d1439a063d3a86a8",
+      "classification": "production"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-attention-prefill",
+      "head": "19c25d94207b3daa73363113a26e77ff88ac00a2",
+      "branch": "refs/heads/integration/attention-prefill-20260905",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-cache-router",
+      "head": "904a0b757ca28ac78fc6a897efb8019fc1b94f0e",
+      "branch": "refs/heads/experiment/cache-parity-cost-router-20260906",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-glm-eight-stream",
+      "head": "489c6a1924f37f595ec90986959d4cb0573674ea",
+      "branch": "refs/heads/experiment/glm-eight-stream-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 962,
+      "untracked_sample": [
+        "speed-bench/glm-eight-stream-20260907/ds4-2048-cache8-logits/frontier_002048_step_000001.f32",
+        "speed-bench/glm-eight-stream-20260907/ds4-2048-cache8-logits/frontier_002048_step_000002.f32",
+        "speed-bench/glm-eight-stream-20260907/ds4-2048-cache8-logits/frontier_002048_step_000003.f32",
+        "speed-bench/glm-eight-stream-20260907/ds4-2048-cache8-logits/frontier_002048_step_000004.f32",
+        "speed-bench/glm-eight-stream-20260907/ds4-2048-cache8-logits/frontier_002048_step_000005.f32"
+      ],
+      "untracked_list_sha256": "659620e6f61fa9d047aa9de04e887adbc55296e0568a1279d364138343999672",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-indexed-rope",
+      "head": "ad81b07acafe5bf5a4edffebf5dca75f894f3ad7",
+      "branch": "refs/heads/experiment/indexed-rope-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-indexer-barriers",
+      "head": "32096365fe8d287642d265b59a8d96011c315b16",
+      "branch": "refs/heads/experiment/indexer-barriers-20260907",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-indexer-contract",
+      "head": "74185839849384b0c52c5a593bb37e299e7f775c",
+      "branch": "refs/heads/fix/ds4-indexer-contract-20260907",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-ivan-qwen38",
+      "head": "54e4201c4e59918151e1d3d39e07c8e87b1b16a2",
+      "branch": "refs/heads/experiment/ivan-qwen38",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 2,
+      "tracked_sample": [
+        " M ds4.c",
+        " M speed-bench/qwen4_benchmark.py"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-lookup-handoff",
+      "head": "02bd964b92a6ab515a6a3c6ca20a6cb1f2bea090",
+      "branch": "refs/heads/experiment/lookup-handoff-20260906",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-mtp-contract",
+      "head": "1753a3981ed0f869110413671a80b600d174a6f1",
+      "branch": "refs/heads/experiment/glm-mtp-contract-20260905",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 227,
+      "untracked_sample": [
+        "speed-bench/glm_repaired_router_speed",
+        "speed-bench/mtp-arithmetic-20260906/router-failure-l382-t0.7-1-0.tokens",
+        "speed-bench/mtp-arithmetic-20260906/router-failure-l47-t0.7-0-0.tokens",
+        "speed-bench/mtp-arithmetic-20260906/router-failure-l47-t0.7-2-0.tokens",
+        "speed-bench/mtp-arithmetic-20260906/router-harness-build.log"
+      ],
+      "untracked_list_sha256": "588d7c54fcab8679c0e098e849dd332628804e9eabf69e5cc43d21d789143d79",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-q4k-wide",
+      "head": "582e2b161f5ae148e27e279e2df6a2ee03fe516a",
+      "branch": "refs/heads/experiment/qwen-q4k-wide-20260912",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-cache-snapshot",
+      "head": "ab3e3a54f8c8ff3b92443f2f5cfa527cd563d8fe",
+      "branch": "refs/heads/experiment/qwen-cache-snapshot-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-deep-mtp-exp",
+      "head": "133508bc11a36375c6acd67b40c48a81f2664730",
+      "branch": "refs/heads/experiment/qwen-deep-mtp-20260909",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 614,
+      "untracked_sample": [
+        "speed-bench/qwen-batch-scalar-parity-20260909/all-dense-scalar-batch_qwen_attn_residual-0_pos0.bin",
+        "speed-bench/qwen-batch-scalar-parity-20260909/all-dense-scalar-batch_qwen_attn_residual-0_pos29.bin",
+        "speed-bench/qwen-batch-scalar-parity-20260909/all-dense-scalar-batch_qwen_gdn-0_pos0.bin",
+        "speed-bench/qwen-batch-scalar-parity-20260909/all-dense-scalar-batch_qwen_gdn-0_pos29.bin",
+        "speed-bench/qwen-batch-scalar-parity-20260909/all-dense-scalar-batch_qwen_hc_attn-0_pos0.bin"
+      ],
+      "untracked_list_sha256": "9c5a3e7abd737bf422dffe024400763d28a52c82d000e5e8e505f8bff3dc51ed",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-down-pair",
+      "head": "1ff54e5e604d1bdc29bf9f5b4e211aca40233478",
+      "branch": "refs/heads/experiment/qwen-down-pair-20260913",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-expert-stream",
+      "head": "58957b83ead8516e4322d06bde70845097b00859",
+      "branch": "refs/heads/experiment/qwen-expert-stream-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 662,
+      "untracked_sample": [
+        "speed-bench/qwen-expert-stream-20260907/guard-parity-ds4-stream-0-logits/frontier_002048_step_000001.f32",
+        "speed-bench/qwen-expert-stream-20260907/guard-parity-ds4-stream-0-logits/frontier_002048_step_000002.f32",
+        "speed-bench/qwen-expert-stream-20260907/guard-parity-ds4-stream-0-logits/frontier_002048_step_000003.f32",
+        "speed-bench/qwen-expert-stream-20260907/guard-parity-ds4-stream-0-logits/frontier_002048_step_000004.f32",
+        "speed-bench/qwen-expert-stream-20260907/guard-parity-ds4-stream-0-logits/frontier_002048_step_000005.f32"
+      ],
+      "untracked_list_sha256": "2c2f8a67518515b741028a8855d8e809115c40776f2748b3754e7e5c2b0955c6",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-f32-attention",
+      "head": "10937634e72956841b161df80beb5023a221cc10",
+      "branch": "refs/heads/experiment/qwen-f32-attention-20260914",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-gu-port",
+      "head": "d6d0594846c058af071e5c2e6663a2e272fb0f00",
+      "branch": "refs/heads/port/qwen-gate-up-20260913",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-iq2-wide",
+      "head": "7abb2364e250f0a50dd3103c350e7d19ef0310e5",
+      "branch": "refs/heads/experiment/qwen-iq2-wide-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 3203,
+      "untracked_sample": [
+        ".venv/bin/Activate.ps1",
+        ".venv/bin/activate",
+        ".venv/bin/activate.csh",
+        ".venv/bin/activate.fish",
+        ".venv/bin/f2py"
+      ],
+      "untracked_list_sha256": "e3505885889ae9179513d1c6458680e6d0af97a29fc0fdbe765ad13ab4ce7984",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-mtp-cost",
+      "head": "0937653524e16e95f45a52ad49613f34efc95663",
+      "branch": "refs/heads/experiment/qwen-mtp-cost-20260913",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-mtp-port",
+      "head": "d1f035461c71434d2254d3c3d3e40e8c938014a5",
+      "branch": "refs/heads/experiment/qwen-mtp-port-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-proposal-head",
+      "head": "53057da15f57357d4ed9be3b7be37c33694a1829",
+      "branch": "refs/heads/experiment/qwen-proposal-head-20260910",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 2,
+      "tracked_sample": [
+        " M ds4.c",
+        " M gguf-tools/gguf_requantize_dense.c"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-q8-port",
+      "head": "0e45301ead966102f6243adfde1ef73bf6d470c8",
+      "branch": "refs/heads/port/qwen-q8-exact-20260913",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-small-quality",
+      "head": "a5c6633b15d0b1f87c8695f75a97f2309d68367b",
+      "branch": "refs/heads/experiment/qwen-small-quality-20260908",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 4,
+      "untracked_sample": [
+        "speed-bench/qwen-small-quality-20260908/27b-consistency-q8-verifier-fix.log",
+        "speed-bench/qwen-small-quality-20260908/27b-interleave-q8-verifier-fix.log",
+        "speed-bench/qwen-small-quality-20260908/35b-consistency-q8-verifier-fix.log",
+        "speed-bench/qwen-small-quality-20260908/35b-interleave-q8-verifier-fix.log"
+      ],
+      "untracked_list_sha256": "4531d542ffd7f67d6b7cbf873e3518ec5143eeb1dc46cbaaa8099a2645adbf97",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen-small-reference",
+      "head": "945f28f134be42bb43b810291d22869ddc467001",
+      "branch": "refs/heads/experiment/qwen-small-router-fix-20260908",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 9,
+      "untracked_sample": [
+        "outputs/cli/tune/tune-20260909-180751/ar.json",
+        "outputs/cli/tune/tune-20260909-180751/ar.log",
+        "outputs/cli/tune/tune-20260909-180751/d1.json",
+        "outputs/cli/tune/tune-20260909-180751/d1.log",
+        "outputs/cli/tune/tune-20260909-180751/d2.json"
+      ],
+      "untracked_list_sha256": "377dd3768c8c76e688a10bb49a050ec0c07713bd47786f682a3d97d62fdd1323",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen27-dense-profile",
+      "head": "5d956243237bdae1b3d0a564a0daaf830179912d",
+      "branch": "refs/heads/experiment/qwen27-dense-profile-20260914",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 1,
+      "untracked_sample": [
+        "tests/qwen27_dense_profile"
+      ],
+      "untracked_list_sha256": "cfe7118e1aee1f51ad0d61d22f86a4d0cf799cd9e66ee0b09de017db251157e6",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-qwen35-runtime",
+      "head": "9839567be912d9071b2c724723ff29151e526ad0",
+      "branch": "refs/heads/port/qwen35-runtime-20260914",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-router-cost",
+      "head": "42320000dd2ca030585e4064503376d060a8d182",
+      "branch": "refs/heads/experiment/glm-cost-router-20260906",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-ssd-readback-hotness",
+      "head": "478a2873987cf5cba0d0ffdab6a2829fe190f751",
+      "branch": "refs/heads/experiment/ssd-readback-hotness-20260907",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 512,
+      "untracked_sample": [
+        "speed-bench/ssd-readback-hotness-20260907/ds4-base-8-logits/frontier_002048_step_000001.f32",
+        "speed-bench/ssd-readback-hotness-20260907/ds4-base-8-logits/frontier_002048_step_000002.f32",
+        "speed-bench/ssd-readback-hotness-20260907/ds4-base-8-logits/frontier_002048_step_000003.f32",
+        "speed-bench/ssd-readback-hotness-20260907/ds4-base-8-logits/frontier_002048_step_000004.f32",
+        "speed-bench/ssd-readback-hotness-20260907/ds4-base-8-logits/frontier_002048_step_000005.f32"
+      ],
+      "untracked_list_sha256": "f396e056d0ea7733c473242ef45dfe29d83aa46cab52b520d248de1b65ae2c3c",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-v41-attn-dataflow",
+      "head": "33d787d87cb757958380b452d8e3424752282ca5",
+      "branch": "refs/heads/experiment/v41-shared-latent-attn-20260912",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 2,
+      "tracked_sample": [
+        " M ds4.c",
+        " M ds4_metal.m"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Developer/github-projects/worktrees/ds4/ds4-wide-experiments",
+      "head": "3f403e97fa4961d5ac943d2c5304c3706c957a5b",
+      "branch": "refs/heads/experiment/ds4-glm-wide-20260905",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 63,
+      "untracked_sample": [
+        "speed-bench/attention_replay_experiment",
+        "speed-bench/causal_share_experiment",
+        "speed-bench/causal_share_experiment_v2",
+        "speed-bench/decode_schedule_main_control",
+        "speed-bench/decode_schedule_main_fence"
+      ],
+      "untracked_list_sha256": "03c9f397b5abb8d80ed3b2456493f4a170032d1854c82552a95574a06541cbb3",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/campaign-small-qwen-integration",
+      "head": "79f60c3deddcd7741d5fd651dbdaa312d47ffcd8",
+      "branch": "refs/heads/integration/campaign-small-qwen-20261004",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 1053,
+      "untracked_sample": [
+        "speed-bench/integration-20261004/SAFETY_STOP.json",
+        "speed-bench/integration-20261004/api/selected-main-darkstar-qwen27-shared/baseline-0-code-request.json",
+        "speed-bench/integration-20261004/api/selected-main-darkstar-qwen27-shared/baseline-0-sampled-code-request.json",
+        "speed-bench/integration-20261004/api/selected-main-darkstar-qwen27-shared/baseline-0-sampled-code-response.json",
+        "speed-bench/integration-20261004/api/selected-main-darkstar-qwen27-shared/baseline-0-sampled-edit-request.json"
+      ],
+      "untracked_list_sha256": "07b3295f15a2c59242cc15092c4a1e6107937a051036b1b3b5978808782ba63b",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/darkstar-qwen27",
+      "head": "ae7f61d3b8cd841b2ccd29231f93a7131d34345e",
+      "branch": "refs/heads/model/darkstar-qwen27-20260927",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/darkstar-sampled-mtp",
+      "head": "aa8e7906e0e3bbf33cf9c222f490ed00457ba1ab",
+      "branch": "refs/heads/fix/darkstar-sampled-mtp-20260927",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-dsa-exact",
+      "head": "7f0b49da4675d4856a7a48dbfe51d89278278c6a",
+      "branch": "refs/heads/experiment/glm-dsa-exact-20260916",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-hc-fusion",
+      "head": "23b271844a60b4dd52641031601e752b61d99109",
+      "branch": "refs/heads/experiment/glm-m5-hc-fusion-20260916",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 5,
+      "tracked_sample": [
+        " M ds4.c",
+        " M ds4_gpu.h",
+        " M ds4_metal.m",
+        " M metal/glm53_bf16.metal",
+        " M tests/test_glm53_kda.c"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-pr920",
+      "head": "7d9c71ab182becc7a6f8b0f69f957ff27e06cc49",
+      "branch": null,
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-pr964",
+      "head": "4c6ecfcc944c91f09637f9388c03ec23a169c08b",
+      "branch": null,
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 1,
+      "tracked_sample": [
+        " M ds4_metal.m"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-pr964-latest",
+      "head": "0a908192450a9d0ec67d79e864c2af7e40505f1d",
+      "branch": null,
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 1,
+      "tracked_sample": [
+        " M ds4_metal.m"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-tool-replay",
+      "head": "464d3e9656dd442fa1536140e3072777accb62fc",
+      "branch": "refs/heads/fix/glm-tool-replay-20260926",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-tool-replay-baseline",
+      "head": "60a7aa267007666ef9adc2861ee279a9c3061ac2",
+      "branch": null,
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/glm-top8",
+      "head": "23b271844a60b4dd52641031601e752b61d99109",
+      "branch": "refs/heads/experiment/glm-top8-20260916",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 2,
+      "tracked_sample": [
+        " M ds4_metal.m",
+        " M metal/dsv4_misc.metal"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/m5-register-input",
+      "head": "6f3b2afa60ce6b7dfd62ef463772ec76d68d9936",
+      "branch": "refs/heads/experiment/m5-register-input-20260925",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/pr1140-tools",
+      "head": "e559eada72622e1c54ae85e66e466eac759220b6",
+      "branch": "refs/heads/port/parallel-tool-calls-1140-20261004",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 1,
+      "untracked_sample": [
+        "speed-bench/pr1140-20261004/campaign.lock"
+      ],
+      "untracked_list_sha256": "222b07ba0b842f1aebe68959c68316cf8105d89151e76510c82b76a6f2a28c6e",
+      "classification": "historical_reachable_from_main"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth",
+      "head": "aa558964c4070948dcf634e862451bbce176b54c",
+      "branch": "refs/heads/experiment/campaign-qwen-prefix-recapture-20261004",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 4442,
+      "untracked_sample": [
+        "speed-bench/adaptive-darkstar-2k-hot-sampling/auto-0-sampled-code-request.json",
+        "speed-bench/adaptive-darkstar-2k-hot-sampling/auto-0-sampled-code-response.json",
+        "speed-bench/adaptive-darkstar-2k-hot-sampling/auto-0-sampled-story-request.json",
+        "speed-bench/adaptive-darkstar-2k-hot-sampling/auto-0-sampled-story-response.json",
+        "speed-bench/adaptive-darkstar-2k-hot-sampling/baseline-0-sampled-code-request.json"
+      ],
+      "untracked_list_sha256": "81e9c419a30cd5af9c797c586bac15b83c745e424135d6fcc04683a3e002b267",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-gu-weight-pair",
+      "head": "928c37d0100be95022b1c9dd9b0aec6a4d048a3e",
+      "branch": "refs/heads/experiment/qwen-gu-weight-pair-20260926",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-hc-wide-pair",
+      "head": "8f98848fa02b451a4c275499b42003850203d8b0",
+      "branch": "refs/heads/experiment/qwen-hc-wide-pair-20260926",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-real-profile",
+      "head": "a9fd1db1f552f74bdba1ac6d54f65ca648e7a537",
+      "branch": "refs/heads/experiment/qwen-real-profile-20260926",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-sampled-all",
+      "head": "d93a40ed034b0846e5d074db5e1ed5afe4185e23",
+      "branch": "refs/heads/fix/qwen-sampled-all-20260927",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 244,
+      "untracked_sample": [
+        "speed-bench/darkstar-final-state-20260927/original.json",
+        "speed-bench/darkstar-final-state-20260927/restored.json",
+        "speed-bench/darkstar-final-state2-20260927/original.json",
+        "speed-bench/darkstar-final-state2-20260927/restored.json",
+        "speed-bench/darkstar-final-tool-api-20260927/auto-0-tool-sampled-request.json"
+      ],
+      "untracked_list_sha256": "2e5381278dbb54838fe6dbf4e57fad3702db8942b5e5060e3074fb7929cab03e",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen1062-batch-m5",
+      "head": "60a7aa267007666ef9adc2861ee279a9c3061ac2",
+      "branch": "refs/heads/experiment/qwen1062-batch-m5",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 1,
+      "tracked_sample": [
+        " M ds4.c"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen1062-batch-port",
+      "head": "59334fda62e475fa4d8dac72585869c9f868145e",
+      "branch": "refs/heads/experiment/qwen1062-batch-port",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 0,
+      "tracked_sample": [],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen1062-m5",
+      "head": "60a7aa267007666ef9adc2861ee279a9c3061ac2",
+      "branch": "refs/heads/experiment/qwen1062-m5",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 2,
+      "tracked_sample": [
+        " M ds4_metal.m",
+        " M tests/test_qwen4_kernels.c"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen1062-ple-m5",
+      "head": "60a7aa267007666ef9adc2861ee279a9c3061ac2",
+      "branch": "refs/heads/experiment/qwen1062-ple-m5",
+      "head_is_main_ancestor": true,
+      "tracked_change_count": 1,
+      "tracked_sample": [
+        " M ds4.c"
+      ],
+      "untracked_count": 0,
+      "untracked_sample": [],
+      "untracked_list_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "classification": "preserve_unmerged_or_dirty_review_required"
+    },
+    {
+      "path": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+      "head": "a73f880f6e9b5eb6689eeb0870e59c8eb50feac3",
+      "branch": "refs/heads/integration/remaining-cache-gates-20261005",
+      "head_is_main_ancestor": false,
+      "tracked_change_count": 2,
+      "tracked_sample": [
+        " M Makefile",
+        " M ds4.c"
+      ],
+      "untracked_count": 26,
+      "untracked_sample": [
+        "next-reset-audit.bin",
+        "speed-bench/remaining-20261005/campaign.lock",
+        "speed-bench/remaining-20261005/inventory.json",
+        "speed-bench/remaining-20261005/jobs/next-prefix-early-edit/resources.jsonl",
+        "speed-bench/remaining-20261005/jobs/next-prefix-early-edit/status.json"
+      ],
+      "untracked_list_sha256": "41e433501c5a268890d1dc0f31eea21c36f09600280e61d0d054d6044ffa3a73",
+      "classification": "current_followup"
+    }
+  ]
+}

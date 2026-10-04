@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The fog didn\u2019t roll in; it descended, heavy and suffocating, like a wet wool blanket thrown over the world. Elias Thorne had tended the Gull\u2019s Point Light for thirty-two years, long enough to know that the sea was not a neighbor, but a landlord who collected rent in salt and silence.\n\nHe was polishing the brass housing of the Fresnel lens when the knock came. It was a sharp, rhythmic rap against the heavy oak door of the keeper\u2019s cottage, distinct from the wind\u2019s howl. Elias frowned. The nearest town was six miles down the cliff path, and the supply boat wasn\u2019t due for another week.\n\nHe opened the door to find no one. The porch was empty, save for a single envelope resting on the threshold. It was made of a material that felt like paper but shimmered with a faint, iridescent sheen, resisting the dampness of the air. There was no stamp, no return address. Just his name, *Elias Thorne*, written in ink that seemed to shift color from black to deep violet as he tilted it toward the lantern light.\n\nInside, the letter was brief.\n\n*\u201cDo not light the beacon tonight. The storm is not weather. It",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9037,
+    "completion_tokens": 256,
+    "total_tokens": 9293,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9037
+    }
+  }
+}

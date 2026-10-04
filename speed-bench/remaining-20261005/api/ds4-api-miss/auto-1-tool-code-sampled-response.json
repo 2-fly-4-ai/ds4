@@ -1,0 +1,29 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "",
+        "tool_calls": [
+          {
+            "type": "function",
+            "function": {
+              "name": "write_file",
+              "arguments": "{\"path\":\"/tmp/hello.py\",\"content\":\"print('hello')\\nprint('world')\"}"
+            },
+            "id": "call_71124bfe7685989ce07b50932e7ab38b"
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5394,
+    "completion_tokens": 70,
+    "total_tokens": 5464,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5394
+    }
+  }
+}

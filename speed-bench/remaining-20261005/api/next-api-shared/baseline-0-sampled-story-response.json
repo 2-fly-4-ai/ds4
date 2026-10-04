@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The frost had bitten deep into the Blackwood Ridge, turning the ancient pines into skeletal sentinels against a sky the color of bruised iron. Elara pulled her scarf tighter, her breath pluming in short, sharp bursts. She wasn\u2019t here for the view; she was here for the dead things. As a botanist specializing in dormancy and resurrection, Elara spent her winters hunting for seeds that had refused to die, waiting for the thaw to prove her theories.\n\nShe knelt by the base of a lightning-struck oak, its bark split open like a wound. Her gloved fingers brushed aside the crunchy layer of snow, revealing the dark, damp earth beneath. It was there, nestled in the crook of a frozen root, that she saw it.\n\nIt wasn\u2019t brown, or black, or the dull beige of a typical acorn or pine nut. It was a translucent, pearlescent white, no larger than a lentil, yet it seemed to pulse with a faint, internal luminescence. Elara frowned, adjusting her glasses. She had cataloged over three thousand species in this forest. She knew every seed that fell from these trees. This belonged to nothing.\n\nShe reached for her trowel",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9029,
+    "completion_tokens": 256,
+    "total_tokens": 9285,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9029
+    }
+  }
+}

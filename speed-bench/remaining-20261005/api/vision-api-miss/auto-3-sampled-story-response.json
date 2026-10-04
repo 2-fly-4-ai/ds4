@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind bit at Elias\u2019s cheeks, a cold that had nothing to do with the pale sun hanging low over the frost-bitten meadow. He was a botanist, a man of careful catalogues and patient observations, and winter was his season of quietude. The world was a study in dormancy: skeletal trees, brittle grasses, and a sky the color of old pewter. He was looking for the last of the winter heliotrope, a stubborn little flower that clung to the edges of the frozen streams, but his mind was already drifting toward the warmth of his study and the half-finished manuscript on alpine flora.\n\nHe found the seed instead.\n\nIt was nestled in a crevice of a gnarled, lightning-struck oak, a tree he\u2019d passed a hundred times. The seed was no larger than a thumbnail, a deep, polished obsidian black, and it was warm. Not the damp, earthy warmth of a living thing, but a dry, resonant heat, as if it held a tiny, contained sun within its shell. It was utterly alien to the winter landscape. He turned it over in his gloved fingers. There was no seed coat he could recognize, no scar from a funiculus, no discernible micropyle",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

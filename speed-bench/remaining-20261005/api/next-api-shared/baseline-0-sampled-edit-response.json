@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```python\nfrom decimal import Decimal, InvalidOperation\nimport pytest\n\n\ndef total_price(items, tax_rate):\n    \"\"\"\n    Calculate total price including tax.\n    \n    Args:\n        items: List of dicts with 'price' and 'quantity' keys.\n        tax_rate: Tax rate as a Decimal or numeric value.\n        \n    Returns:\n        Decimal total price including tax.\n        \n    Raises:\n        ValueError: If any price or quantity is negative, or if tax_rate is negative.\n    \"\"\"\n    # Convert tax_rate to Decimal\n    try:\n        tax_rate_dec = Decimal(str(tax_rate))\n    except (InvalidOperation, TypeError, ValueError):\n        raise ValueError(\"tax_rate must be a valid number\")\n    \n    if tax_rate_dec < 0:\n        raise ValueError(\"tax_rate cannot be negative\")\n    \n    subtotal = Decimal('0')\n    for item in items:\n        price = item['price']\n        quantity = item['quantity']\n        \n        # Convert price and quantity to Decimal\n        try:\n            price_dec = Decimal(str(price))\n        except (InvalidOperation, TypeError, ValueError):\n            raise ValueError(\"price must be a valid number",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9073,
+    "completion_tokens": 256,
+    "total_tokens": 9329,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9073
+    }
+  }
+}

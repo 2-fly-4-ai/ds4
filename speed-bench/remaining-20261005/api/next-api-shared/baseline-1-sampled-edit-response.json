@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```python\nfrom decimal import Decimal, InvalidOperation\nfrom typing import List, Dict, Any\n\ndef total_price(items: List[Dict[str, Any]], tax_rate: Decimal) -> Decimal:\n    \"\"\"\n    Calculate the total price of items including tax.\n    \n    Args:\n        items: A list of dictionaries, each containing 'price' and 'quantity'.\n               'price' must be non-negative. 'quantity' must be non-negative integer.\n        tax_rate: A Decimal representing the tax rate (e.g., Decimal('0.1') for 10%).\n                  Must be non-negative.\n    \n    Returns:\n        Decimal: The total price including tax.\n    \n    Raises:\n        ValueError: If any item has a negative price or quantity, or if tax_rate is negative.\n        TypeError: If inputs are not of expected types.\n    \"\"\"\n    # Validate tax_rate\n    if not isinstance(tax_rate, Decimal):\n        raise TypeError(\"tax_rate must be a Decimal\")\n    if tax_rate < Decimal('0'):\n        raise ValueError(\"tax_rate cannot be negative\")\n    \n    subtotal = Decimal('0')\n    for item in items:\n        if not isinstance",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9073,
+    "completion_tokens": 256,
+    "total_tokens": 9329,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9073
+    }
+  }
+}

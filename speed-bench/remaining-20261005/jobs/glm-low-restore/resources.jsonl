@@ -1,0 +1,13 @@
+{"time": 1791118984.2621691, "swap_mib": 5131.44, "nonfile_gib": 13.75701904296875, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 0.009824991226196289}
+{"time": 1791118986.284109, "swap_mib": 5131.44, "nonfile_gib": 13.7467041015625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.021939992904663}
+{"time": 1791118988.305884, "swap_mib": 5131.44, "nonfile_gib": 13.605026245117188, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0217747688293457}
+{"time": 1791118990.3229, "swap_mib": 5131.44, "nonfile_gib": 14.000473022460938, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0170161724090576}
+{"time": 1791118992.346947, "swap_mib": 5131.44, "nonfile_gib": 13.819732666015625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0240468978881836}
+{"time": 1791118994.368603, "swap_mib": 5131.44, "nonfile_gib": 13.794403076171875, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.021656036376953}
+{"time": 1791118996.390673, "swap_mib": 5131.44, "nonfile_gib": 13.684585571289062, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0220699310302734}
+{"time": 1791118998.413598, "swap_mib": 5131.44, "nonfile_gib": 14.02203369140625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0229251384735107}
+{"time": 1791119000.431404, "swap_mib": 5131.44, "nonfile_gib": 13.85943603515625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.017806053161621}
+{"time": 1791119002.4542599, "swap_mib": 5131.44, "nonfile_gib": 13.830352783203125, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.022855758666992}
+{"time": 1791119004.478219, "swap_mib": 5131.44, "nonfile_gib": 13.732437133789062, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.023959159851074}
+{"time": 1791119006.500915, "swap_mib": 5131.44, "nonfile_gib": 102.9923095703125, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.022696018218994}
+{"time": 1791119008.52441, "swap_mib": 5131.44, "nonfile_gib": 103.80397033691406, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0234949588775635}

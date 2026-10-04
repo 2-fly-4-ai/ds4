@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The ink was still wet.\n\nThat was the first thing Elias noticed, though he had been staring at the envelope for ten minutes. It sat on the scarred oak desk of the lighthouse watchroom, a stark, impossible white against the backdrop of rain-lashed glass and the rhythmic *thrum-thrum* of the Fresnel lens rotating above him. The paper wasn\u2019t just white; it was luminous, humming with a faint, static charge that made the hairs on Elias\u2019s arms stand up.\n\nElias Thorne had kept the light at Blackwood Point for thirty years. He knew the smell of ozone before a storm, the specific groan of the iron stairs under his boots, and the way the sea fog tasted like salt and old pennies. He did not know how to receive mail from 2045.\n\nHe picked up the envelope. It was heavy, textured like woven silk but cold as ice. There was no stamp, no return address, only his name written in a script that looked less like handwriting and more like light burned into the paper. *Elias Thorne.*\n\nHis hands trembled. He had seen the news on the radio last night\u2014the storms were getting worse, the coastlines receding,",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 29,
+    "completion_tokens": 256,
+    "total_tokens": 285,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 29
+    }
+  }
+}

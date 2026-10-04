@@ -1,0 +1,16 @@
+ds4: warming mapped tensor pages: 69.73 GiB
+ds4: warmed tensor pages in 4.443s (checksum=555555941)
+ds4: PLE sidecar table: /Users/brianfarley/Desktop/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf (ple.weight [160, 320001536], CPU-only)
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Qwen PLE remains CPU-mapped; Metal residency restricted to 1 model spans (69.73 GiB)
+ds4: Metal model views created in 1.744 ms, residency requested in 396.192 ms, warmup 2.624 ms (mapped 71400.42 MiB from offset 10.51 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.52 GiB (raw 0.41 + compressed 0.11) + buffers 7.16 GiB + resident model 69.73 GiB = 77.41 GiB planned
+ds4: memory detail: ctx=16384 prefill_cap=8192 raw_kv_rows=16384 compressed_kv_rows=4097 backend=metal
+NEXT_PREFIX_PAYLOAD_EQUAL stage=prefilled-suffix bytes=403547604
+NEXT_PREFIX_TRACE_EQUAL automatic=1 rounds=18 tokens=32 reference_verify_cycles=14 resumed_verify_cycles=14
+NEXT_PREFIX_PAYLOAD_EQUAL stage=continuation bytes=428334420
+NEXT_PREFIX_PASS prompt=9030 boundary=8192 snapshot_bytes=377145436 temp=0.70 dirty_mtp_pos=9062 cold_seconds=10.854182 restore_seconds=0.000000 suffix_seconds=13.443923 full_payload_logits_tokens_rng_exact=1 continuation_rows=18 committed_tokens=32 automatic=1 integrated=1 reused_prefix=0 prime_edit=100 prime_short=0 resumed_prefill_chunks=2 reference_verify_cycles=14 resumed_verify_cycles=14

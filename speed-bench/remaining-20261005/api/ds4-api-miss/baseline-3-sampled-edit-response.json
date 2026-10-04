@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "Here's the revised function using `Decimal` and rejecting negative amounts, along with three pytest tests:\n\n```python\nfrom decimal import Decimal, InvalidOperation\n\ndef total_price(items, tax_rate):\n    \"\"\"\n    Calculate the total price of items with tax.\n    \n    Args:\n        items: List of dictionaries with 'price' and 'quantity' keys\n        tax_rate: Tax rate as a decimal (e.g., 0.1 for 10%)\n    \n    Returns:\n        Decimal: Total price including tax\n    \n    Raises:\n        ValueError: If any price or quantity is negative\n        TypeError: If inputs are not valid Decimal-compatible values\n    \"\"\"\n    # Convert tax_rate to Decimal\n    try:\n        tax_rate_decimal = Decimal(str(tax_rate))\n    except (InvalidOperation, ValueError):\n        raise TypeError(\"tax_rate must be a valid number\")\n    \n    # Validate tax rate\n    if tax_rate_decimal < 0:\n        raise ValueError(\"tax_rate must be non-negative\")\n    \n    subtotal = Decimal('0')\n    \n    for item in items:\n        # Validate item structure\n        if 'price' not in item or 'quantity' not in item:\n            raise ValueError(\"Each item must have 'price' and '",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5077,
+    "completion_tokens": 256,
+    "total_tokens": 5333,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5077
+    }
+  }
+}

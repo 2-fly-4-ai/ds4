@@ -1,0 +1,33 @@
+{
+  "job": "glm-low-api",
+  "command": [
+    "python3",
+    "tests/run_glm_low_workspace.py",
+    "speed-bench/remaining-20261005",
+    "api"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791119043.057333,
+  "deadline_unix": 1791120243.057333,
+  "job_seconds": 1200.0,
+  "requested_seconds": 1200.0,
+  "initial_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 13.808486938476562
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 15880,
+  "pgid": 15880,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791119099.6951082,
+  "peak_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 103.708740234375
+  },
+  "gpu_fault_logs": []
+}

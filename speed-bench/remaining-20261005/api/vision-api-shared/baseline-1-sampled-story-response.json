@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The cold had a teeth to it, a sharp, white bite that gnawed at the edges of the world. Dr. Elara Vance pulled the collar of her field coat tighter, her breath pluming in the frigid air like a ghost escaping her lungs. The arboretum was a cathedral of silence, its skeletal trees groaning under the weight of a relentless winter. She was there for a routine task: cataloging the seed vault\u2019s winter inventory, a job as dry and lifeless as the frost on the glass.\n\nHer boots crunched on the frozen gravel as she walked the long, sterile rows of the underground storage facility. Each drawer was a steel sarcophagus, sealed against the cold and time, holding the potential of a thousand springs. She worked with a practiced, numb efficiency, checking labels, noting the desiccated husks of dormant life.\n\nThen, she found it.\n\nIt was in a drawer labeled *Sambucus nigra*, the common elderberry, a species so hardy it could survive anything except, perhaps, this. But the seed she held was not an elderberry. It was a sphere of obsidian-black, smooth as polished glass, with a faint, iridescent shimmer that danced with the light of her head",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5020,
+    "completion_tokens": 256,
+    "total_tokens": 5276,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5020
+    }
+  }
+}

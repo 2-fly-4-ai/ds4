@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The glass of the greenhouse fogged over the instant Elias stepped inside, a welcome blur after the crystalline bite of the December air. The world outside was a study in monochrome\u2014a white, sleeping landscape under a pewter sky. But here, within these panes of glass, life was a rebellion. Orchids dripped with jewel-toned humidity, and the air was thick with the scent of damp earth and growing things.\n\nElias was a man of taxonomy, of order. He believed in the slow, patient logic of nature. Seasons turned, seeds slept, roots sought water\u2014it was a system, a beautiful, intricate clockwork. That\u2019s why the anomaly in his hand made his skin crawl.\n\nIt was a seed, but it was wrong. He\u2019d found it that morning, nestled in a crack in the greenhouse\u2019s stone foundation, a place he\u2019d swept clean a hundred times. It was the size of a walnut, its husk a deep, polished obsidian that seemed to drink the light. It was impossibly smooth, with no visible seam or pore, like a solidified drop of midnight. And it was warm. Not sun-warmed\u2014the greenhouse had been cold all night\u2014but warm with a low, internal",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "Here's the revised function using `Decimal` with validation for negative amounts, along with three pytest tests:\n\n```python\nfrom decimal import Decimal, InvalidOperation\nfrom typing import List, Dict\n\ndef total_price(items: List[Dict[str, Decimal]], tax_rate: Decimal) -> Decimal:\n    \"\"\"\n    Calculate total price from a list of items with validation.\n    \n    Args:\n        items: List of dicts with 'price' and 'quantity' keys (Decimal values)\n        tax_rate: Decimal tax rate (e.g., Decimal('0.08') for 8% tax)\n    \n    Returns:\n        Decimal total price\n    \"\"\"\n    # Validate inputs\n    if tax_rate < Decimal('0'):\n        raise ValueError(\"Tax rate cannot be negative\")\n    \n    subtotal = Decimal('0')\n    for item in items:\n        price = item['price']\n        quantity = item['quantity']\n        \n        # Validate amounts\n        if price < Decimal('0'):\n            raise ValueError(f\"Price cannot be negative: {price}\")\n        if quantity < Decimal('0'):\n            raise ValueError(f\"Quantity cannot be negative: {quantity}\")\n        \n        subtotal += price * quantity\n    \n    return subtotal * (Decimal('1') + tax_rate)\n```\n\n",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5064,
+    "completion_tokens": 256,
+    "total_tokens": 5320,
+    "prompt_tokens_details": {
+      "cached_tokens": 4096,
+      "cache_write_tokens": 968
+    }
+  }
+}

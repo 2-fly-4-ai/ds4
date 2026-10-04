@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "[\n  {\n    \"id\": 1,\n    \"planet\": \"Terra Nova\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 2,\n    \"planet\": \"Vulcan Prime\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 3,\n    \"planet\": \"Kepler-452b\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 4,\n    \"planet\": \"Gliese-581g\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 5,\n    \"planet\": \"Proxima Centauri b\",\n    \"habitable\": false\n  }\n]",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5042,
+    "completion_tokens": 145,
+    "total_tokens": 5187,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5042
+    }
+  }
+}

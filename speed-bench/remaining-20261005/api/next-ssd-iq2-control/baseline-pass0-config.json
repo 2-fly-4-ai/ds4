@@ -1,0 +1,26 @@
+{
+  "command": [
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen38-iq2-test/Qwen3.8-Flash-Next-IQ2XXSImatrix-MXFP4Down-MTP.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "60371",
+    "--ple",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen38-iq2-test/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+    "--mtp",
+    "--mtp-exact-sampling",
+    "--ssd-streaming",
+    "--ssd-streaming-cache-experts",
+    "4GB"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "binary_sha256": "905bff3be6e094b278df47bfc5b23dc182b04e2496ec2964df1a80a87f50818a",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

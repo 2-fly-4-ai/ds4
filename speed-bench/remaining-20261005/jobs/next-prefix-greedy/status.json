@@ -1,0 +1,36 @@
+{
+  "job": "next-prefix-greedy",
+  "command": [
+    "env",
+    "NEXT_PREFIX_AUTO=1",
+    "NEXT_PREFIX_INTEGRATED=1",
+    "NEXT_PREFIX_TEMP=0",
+    "./tests/test_qwen_next_prefix_payload",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791117361.6974,
+  "deadline_unix": 1791118261.6974,
+  "job_seconds": 900.0,
+  "requested_seconds": 900.0,
+  "initial_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 13.6123046875
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 12035,
+  "pgid": 12035,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791117394.0966852,
+  "peak_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 97.76364135742188
+  },
+  "gpu_fault_logs": []
+}

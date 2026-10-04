@@ -1,0 +1,76 @@
+{
+  "model": "glm-5.3-flash",
+  "temperature": 0.7,
+  "seed": 43,
+  "max_tokens": 96,
+  "stream": true,
+  "thinking": false,
+  "chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "stream_options": {
+    "include_usage": true
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a coding assistant. Use read_file for both requested files in the same response, before answering. Do not invent contents."
+    },
+    {
+      "role": "user",
+      "content": "Read part1.txt and part2.txt now. Make two separate read_file calls in this turn, one for each file. After receiving both results, report both codes."
+    },
+    {
+      "role": "assistant",
+      "content": "Two independent reads \u2014 I'll issue both calls in the same block.",
+      "tool_calls": [
+        {
+          "id": "call_8c06211aa98e1e35c8898077294e8987",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_1c3461a561f1feb7784c8c0d47b5c8d8",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_8c06211aa98e1e35c8898077294e8987",
+      "content": "Code: ALPHA721"
+    },
+    {
+      "role": "tool",
+      "tool_call_id": "call_1c3461a561f1feb7784c8c0d47b5c8d8",
+      "content": "Code: BRAVO846"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Read a project file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    }
+  ]
+}

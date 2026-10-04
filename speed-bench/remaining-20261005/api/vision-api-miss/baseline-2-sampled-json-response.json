@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```json\n[\n  {\n    \"id\": 1,\n    \"name\": \"Kepler-452b\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 2,\n    \"name\": \"Mars\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 3,\n    \"name\": \"Gliese-581g\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 4,\n    \"name\": \"Venus\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 5,\n    \"name\": \"Proxima Centauri b\",\n    \"habitable\": true\n  }\n]\n```",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5042,
+    "completion_tokens": 145,
+    "total_tokens": 5187,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5042
+    }
+  }
+}

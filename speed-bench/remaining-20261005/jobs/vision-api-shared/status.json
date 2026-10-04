@@ -1,0 +1,62 @@
+{
+  "job": "vision-api-shared",
+  "command": [
+    "python3",
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/tests/campaign_profile_bench.py",
+    "speed-bench/remaining-20261005",
+    "deepseek-v4-vision",
+    "speed-bench/remaining-20261005/api/vision-api-shared",
+    "--",
+    "--binary",
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/ds4-server",
+    "--baseline-binary",
+    "/Users/brianfarley/Desktop/ds4/ds4-server",
+    "--context",
+    "8192",
+    "--tokens",
+    "256",
+    "--repeats",
+    "2",
+    "--interleave",
+    "--vary-seed",
+    "--stream",
+    "--background-lines",
+    "250",
+    "--warmup-background-lines",
+    "250",
+    "--cases",
+    "code",
+    "sampled-code",
+    "sampled-story",
+    "sampled-edit",
+    "sampled-json",
+    "tool-code-sampled",
+    "--arms",
+    "auto",
+    "baseline"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791120482.412452,
+  "deadline_unix": 1791122282.412452,
+  "job_seconds": 1800.0,
+  "requested_seconds": 1800.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.673141479492188
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 19350,
+  "pgid": 19350,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791120862.439872,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 101.180908203125
+  },
+  "gpu_fault_logs": []
+}

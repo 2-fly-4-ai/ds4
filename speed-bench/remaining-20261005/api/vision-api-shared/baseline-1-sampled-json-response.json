@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```json\n[\n  {\n    \"id\": 1,\n    \"planet\": \"K-454\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 2,\n    \"planet\": \"Z-771\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 3,\n    \"planet\": \"P-902\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 4,\n    \"planet\": \"R-118\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 5,\n    \"planet\": \"S-333\",\n    \"habitable\": false\n  }\n]\n```",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5029,
+    "completion_tokens": 141,
+    "total_tokens": 5170,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5029
+    }
+  }
+}

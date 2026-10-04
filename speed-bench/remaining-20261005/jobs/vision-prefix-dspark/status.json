@@ -1,0 +1,36 @@
+{
+  "job": "vision-prefix-dspark",
+  "command": [
+    "env",
+    "DS4_PREFIX_INTEGRATED=1",
+    "DS4_PREFIX_TEMP=0.7",
+    "DS4_PREFIX_DSPARK=/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-DSpark-support.gguf",
+    "./tests/test_ds4_prefix_frontier",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-Vision-Encoder.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791122119.012747,
+  "deadline_unix": 1791122719.012747,
+  "job_seconds": 600.0,
+  "requested_seconds": 600.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 15.270721435546875
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 23514,
+  "pgid": 23514,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791122165.566746,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 108.33660888671875
+  },
+  "gpu_fault_logs": []
+}

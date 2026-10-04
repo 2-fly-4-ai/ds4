@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The archive's mandate was absolute: every document, every version, every checksummed write was a promise against the entropy of time. Dr. Aris Thorne understood this better than most. He was a botanist, but his true field was patience. For three decades, he had catalogued the dead, pressing their silent histories into the archive's sterile vaults.\n\nThe winter had been brutal, a white iron fist clamped over the research station. The generators groaned, their hum a constant, anxious heartbeat. The archive itself, buried deep in the permafrost, was a refuge from the cold, its climate-controlled chambers a sanctuary for desiccated stems and pressed flowers. Aris moved through the aisles, his breath a ghost in the air, his fingers tracing the labels of glassine envelopes: *Silene stenophylla*, 1982; *Papaver macounii*, 1991.\n\nIt was on a Tuesday, during the deep, blue twilight of the arctic afternoon, that the anomaly surfaced. He was performing a routine integrity check, comparing the checksum of a stored seed packet against its recorded value. The numbers were correct, the write was clean, the recovery log showed no errors. Yet, as he held the small,",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5020,
+    "completion_tokens": 256,
+    "total_tokens": 5276,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5020
+    }
+  }
+}

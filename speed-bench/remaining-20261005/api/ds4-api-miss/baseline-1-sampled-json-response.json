@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "[\n  { \"id\": 1, \"planet\": \"Tatooine\", \"habitable\": false },\n  { \"id\": 2, \"planet\": \"Kepler-186f\", \"habitable\": true },\n  { \"id\": 3, \"planet\": \"Gliese-581g\", \"habitable\": true },\n  { \"id\": 4, \"planet\": \"Mars\", \"habitable\": false },\n  { \"id\": 5, \"planet\": \"Proxima Centauri b\", \"habitable\": true }\n]",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5042,
+    "completion_tokens": 117,
+    "total_tokens": 5159,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5042
+    }
+  }
+}

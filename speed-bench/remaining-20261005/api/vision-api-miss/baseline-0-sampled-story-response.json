@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The winter held the valley in a jaw of frost. Dr. Elara Vance, botanist and custodian of the forgotten Arboretum, walked the frozen paths between the skeletal trees. Her breath hung in the air like a small, private cloud. The world was monochrome\u2014grey sky, white ground, black branches. The only color was the rust-red of her scarf and the deep green of the heavy canvas bag slung over her shoulder.\n\nShe was cataloging the damage, noting which limbs of the ancient oaks would need careful pruning come spring. The silence was profound, broken only by the crunch of her boots on the frozen grass and the occasional sharp crack of a branch surrendering to the cold. It was a dead season, a time for dormancy and patience. She knew this. It was the rhythm of the place she loved.\n\nThen, she saw it.\n\nA single, impossible seed.\n\nIt lay in the center of the cleared path, a tiny, perfect sphere of polished amber, glowing with an inner light that seemed to defy the grey afternoon. It was nestled in a shallow depression in the ice, as if it had fallen from the sky and melted its way into the frozen earth. It was too warm. The ice around it was a",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The archive\u2019s cold hum was the only sound in the reading room, a sound like a distant, frozen river. Dr. Aris Thorne, botanist, had been granted access to the Seed Vault\u2019s deepest, oldest strata\u2014the \u201cPre-Exodus\u201d collection. The vault was a marvel of engineering: a mountain hollowed out, its chambers sealed with blast doors, its shelves lined with vacuum-sealed canisters. Each canister was a testament to the archive\u2019s promise: versioned documents, checksummed writes, recovery from committed transactions. The seeds themselves were the data, and the vault was the immutable ledger of life.\n\nAris\u2019s breath fogged in the chill as he ran a gloved finger over a shelf label. *Cryo-Desiccated Specimens, Accession 001\u2013099.* His mission was simple: verify the integrity of a specific batch of highland rice seeds, a staple that might hold drought-resistant genes. He found the canister, its seal pristine, and began the ritual. He logged his access, the system\u2019s checksums whirring in the background like a mechanical heartbeat. The canister hissed open, revealing a tray of glass vials.\n\nHe selected vial ",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5020,
+    "completion_tokens": 256,
+    "total_tokens": 5276,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5020
+    }
+  }
+}

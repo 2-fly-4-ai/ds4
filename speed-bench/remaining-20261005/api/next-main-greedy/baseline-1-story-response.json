@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The fog did not roll in; it descended, heavy and suffocating, like a wet wool blanket thrown over the world. Elias Thorne had tended the Gull\u2019s Point Light for forty years, long enough to know that the sea was not a place, but a mood. Tonight, the mood was grief.\n\nHe was polishing the brass housing of the Fresnel lens, a ritual as sacred to him as prayer, when the knock came. It was not the rhythmic, desperate pounding of a ship in distress, nor the polite tap of a supply boat. It was a single, sharp *thud*, like a stone hitting a windowpane.\n\nElias froze, his rag hovering over the glass. The lighthouse stood on a jagged spit of rock, accessible only by a narrow causeway that vanished beneath the tide for six hours a day. It was high tide. No one could be here.\n\nHe descended the spiral stairs, his boots echoing in the stone throat of the tower. At the base, the heavy oak door remained shut. He unlocked it and pulled it open. The wind howled, carrying the scent of brine and ozone, but there was no one there. Only the swirling mist and, resting on the threshold, a",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9037,
+    "completion_tokens": 256,
+    "total_tokens": 9293,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9037
+    }
+  }
+}

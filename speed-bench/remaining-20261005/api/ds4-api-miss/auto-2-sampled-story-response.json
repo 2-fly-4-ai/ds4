@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The world was a monochrome etching. Dr. Elara Voss, bundled in layers of charcoal wool and a scarf that had long since lost its shape, knelt in the snow. Her breath crystallized in the air, a tiny, temporary cloud that vanished as she leaned closer to the specimen.\n\nIt was a seed.\n\nIt lay nestled in a shallow depression of frozen earth, as if the ground itself had offered it a cradle. It was the size of a robin's egg, but its surface defied the season. It was not the dull, lifeless brown of a dormant acorn, nor the brittle black of a dried bean. It was the color of a summer twilight, a deep, luminous violet, and it pulsed with a faint, internal warmth that melted the frost in a perfect halo around it.\n\nIn the dead of a Minnesota winter, under a sky the color of a bruise, Elara found an impossible thing.\n\nHer fingers, clumsy in their insulated gloves, hesitated. She had come to this forgotten corner of the arboretum to catalogue the winter damage to a rare species of yew, a task as predictable as the cold itself. The seed was an anomaly, a glitch in the quiet machinery of dormancy. She carefully scrap",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

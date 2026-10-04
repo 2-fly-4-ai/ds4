@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "[\n  {\"id\": 1, \"name\": \"Kepler-452b\", \"habitable\": true},\n  {\"id\": 2, \"name\": \"Proxima Centauri b\", \"habitable\": true},\n  {\"id\": 3, \"name\": \"Mars\", \"habitable\": false},\n  {\"id\": 4, \"name\": \"TRAPPIST-1e\", \"habitable\": true},\n  {\"id\": 5, \"name\": \"Gliese 581g\", \"habitable\": false}\n]",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5029,
+    "completion_tokens": 115,
+    "total_tokens": 5144,
+    "prompt_tokens_details": {
+      "cached_tokens": 4096,
+      "cache_write_tokens": 933
+    }
+  }
+}

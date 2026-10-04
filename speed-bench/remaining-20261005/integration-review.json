@@ -1,0 +1,60 @@
+{
+  "status": "Selected validation passed; approved for fast-forward promotion and separate rebuilt-main release checks",
+  "baseline_commit": "130e44599acd7b915fd208d97247c5580defd576",
+  "runtime_source_sha256": "81467950b9ebc09adae007e14f6bf727b00d6fd156fe3956cb3138d812f05499",
+  "candidate_server_sha256": "e036391aed312c0ab7241e9277c5ce229ed35bf806ab5522a8b1b1746cb3ad16",
+  "baseline_server_sha256": "905bff3be6e094b278df47bfc5b23dc182b04e2496ec2964df1a80a87f50818a",
+  "selected_changes": [
+    "Qwen Next: clear discarded private predictor keys on reset/restore; invalidate verifier rollback on cold reset.",
+    "Qwen Next: one bounded portable checkpoint at an existing native prefill boundary; reuse it for changed suffixes without inventing new batch shapes.",
+    "DeepSeek V4 and Vision-Exp text: separate bounded native-prefix frontier from the existing full-prompt hot rewind mark.",
+    "GLM: invalidate stale hot marks before timeline mutation and partial payload reads; reject invalid or crossed rewind marks.",
+    "Keep prior PR1140 parallel-tool-call implementation; complete its GLM live validation with a reviewed smaller test workspace."
+  ],
+  "shared_prefix_request_time": [
+    {"model":"Qwen Next Q4", "pairs":12, "baseline_s":196.461861457, "candidate_s":104.433499874, "wall_reduction_pct":46.8429, "new_hit_pairs":9, "hit_only_wall_reduction_pct":61.2615, "reference":"Same predictor-reset-corrected binary, prefix disabled on baseline; isolates reuse benefit, not reset cost"},
+    {"model":"DeepSeek V4 late-Q4", "pairs":12, "baseline_s":209.583415001, "candidate_s":153.892093874, "wall_reduction_pct":26.5724, "new_hit_pairs":8, "hit_only_wall_reduction_pct":38.4818, "reference":"Actual old main 130e4459"},
+    {"model":"DeepSeek Vision-Exp late-Q4 text", "pairs":12, "baseline_s":192.403123371, "candidate_s":132.168808667, "wall_reduction_pct":31.3063, "new_hit_pairs":8, "hit_only_wall_reduction_pct":43.0467, "reference":"Actual old main 130e4459"}
+  ],
+  "no_reuse_controls": [
+    {"job":"next-api-miss", "pairs":12, "wall_reduction_pct":2.0107, "interpretation":"Small difference, not a demonstrated decode gain; same corrected-reset binary ablation"},
+    {"job":"ds4-api-miss", "pairs":24, "wall_reduction_pct":-0.5502, "interpretation":"Measured 0.55% fresh-prompt cost against actual main; retained in decision"},
+    {"job":"vision-api-miss", "pairs":24, "wall_reduction_pct":-0.2146, "interpretation":"Measured 0.21% fresh-prompt cost against actual main"},
+    {"job":"next-main-greedy", "pairs":6, "wall_reduction_pct":-1.8064, "repeat_wall_reductions_pct":[-5.4032,1.3830], "interpretation":"Actual old-main control including reset and capture cost; order-dependent timing, not zero-overhead proof"},
+    {"job":"next-ssd-iq2-control", "pairs":6, "wall_reduction_pct":-2.9786, "repeat_wall_reductions_pct":[0.2704,-6.2536], "interpretation":"Short-warmup compatibility comparison; prompted a separate longer-warmup control, not discarded"},
+    {"job":"next-ssd-iq2-warm-control", "pairs":12, "baseline_s":134.101421501, "candidate_s":133.018783541, "wall_reduction_pct":0.8073, "repeat_wall_reductions_pct":[-0.0091,3.4283,0.2647,-0.5319], "mtp_each_pass":{"verify_cycles":516,"drafts_accepted":416}, "interpretation":"256-token warmups, four reversed-order repeats; within about 1%, no demonstrated sustained regression or claimed SSD speed gain. Original short run retained."}
+  ],
+  "glm": {
+    "configuration":"Existing 512-row prefill workspace, 4096 test capacity, original resident quant and embedded MTP. Production defaults unchanged.",
+    "metadata_contract":"11 old-baseline failures reproduced; fixed source passes 11 rewind queries and four malformed payload cases",
+    "live_restore":"Short and multi-chunk prompts: full payload, full-vocabulary logits, sampled tokens, RNG and MTP round counts exact at temperatures 0 and 0.7; accepts and rejections both exercised",
+    "api_pr1140":"36 requests passed, including eight candidate two-call responses, eight follow-ups retaining both results, greedy/sampled and SSE/non-SSE",
+    "short_controls":"Six output-matched pairs were somewhat slower; retained in api/glm-low-api, not represented as a speed gain",
+    "longer_warmed_controls":{"pairs":12,"baseline_s":72.826179627,"candidate_s":72.159173459,"wall_reduction_pct":0.915887901,"all_outputs_exact":true,"interpretation":"Within about 1%; earlier short-run slowdown did not persist. Correctness win, no claimed GLM performance improvement."}
+  },
+  "correctness": {
+    "next_reset_causality":"Twenty-line reset-only change reproduces the archived candidate audit byte-for-byte; 257 target-logit rows and final target state agree with fresh ordinary teacher forcing on the same accepted history",
+    "next_audit_raw_sha256":"65f0c9e230b53fbae39f8703a7c60c4427a41ae2759481823fb4bf93458af809",
+    "next_sampled_caveat":"Old main and corrected reset may consume randomness along different draft trajectories. This is not universal seeded-text equivalence to old main. Same-history target logits, plus cold-versus-reused corrected-build outputs/state/RNG, are the strict gates.",
+    "next_prefix":"Five independent full-state gates include temperatures 0, 0.7, 1; early edits, short primes, cancellation, partial loads, budget refusal and rewind/regrowth",
+    "deepseek_prefix":"Six original/Vision-Exp text gates, greedy and sampled, early/late edits and failure recovery; full payload/logits/tokens/RNG exact",
+    "dspark":"Vision-Exp with actual DSpark head: 21 neural verification rounds reproduced exactly after 4096-token prefix reuse; full payload/logits/tokens/RNG exact",
+    "old_deepseek_ssd":"8 GiB cache, 2048-token fixture, routed continuation, full raw-ring overwrite, repeated hot restore and invalidation recovery all passed",
+    "units":"All five frontends built; server, agent, extractor, snapshot, sampling, Qwen policy, SSD cache, prompt-prefix, V4.1 model-free spec, GLM contract and 15 Python guard/review/workload unit tests passed"
+  },
+  "cost_and_quality_policy":"Keep measured repeat-prefix savings with bounded memory and exact state gates. Preserve and report small cold/miss costs rather than claim universal speedups. No weights, quants, sampling defaults, router defaults, or Metal/CUDA/SSD/distributed kernel source changed.",
+  "failures_retained":[
+    "glm-contract-red: intentionally reproduced old-baseline failures, exit 2",
+    "next-ssd-control: unsupported Q4/cold test configuration refused before inference; corrected to the already-supported IQ2 streaming configuration, see ssd-configuration-review.json"
+  ],
+  "safety":{"nonfile_limit_gib":112,"swap_growth_limit_mib":1024,"peak_nonfile_gib":108.33660888671875,"observed_swap_growth_mib":0,"gpu_faults":0,"one_model_at_a_time":true,"power_settings_unchanged":true},
+  "limitations":[
+    "These percentages are total request latency saved by prefix reuse, not raw generation t/s gains.",
+    "Representative 5K/9K text prompts with 8K/16K capacity, plus bounded 4K GLM/SSD controls; not all-context certification.",
+    "No live image-input, CUDA or distributed certification. Metadata exclusion tests are not live image tests.",
+    "No full default make test against mismatched/missing golden models.",
+    "V4.1 crash-associated configurations, stopped default GLM workspace and failed Q8 32K configuration were not rerun."
+  ],
+  "decision":"Promote only these focused ports. Strong shared-prefix gains survive exact state/API gates; small measured no-reuse costs are explicit. GLM and predictor-reset changes are correctness fixes, not kernel-speed claims. Preserve old executables, close this experiment phase, rebuild main and run a separate pinned release phase before final push.",
+  "housekeeping":"See housekeeping.json: completed prior worktrees archived with verified backups; unrelated historical branches/worktrees preserved and inventoried."
+}

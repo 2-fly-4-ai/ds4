@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind on the upper slopes of the Karst was a blade of glass, stripping the last of the color from the world. It was the kind of cold that didn't just chill you, it rearranged your molecules. Dr. Elias Vance, a botanist who had spent a lifetime cataloging the stubborn, resilient flora of these limestone peaks, was out here for one specific reason: to document the winter die-back of a rare, endemic saxifrage. It was a grim task, a study in endings.\n\nHe was on his knees in the lee of a great, grey cliff, his breath pluming in the air as he carefully scraped away the frost from a rock crevice. The saxifrage was there, a tiny, rosette of leaves turned to a brown, brittle husk. It was a perfect, textbook specimen of a winter casualty. Elias sighed, his fingers numb, and began to photograph the desiccated plant for his records.\n\nIt was then that the light shifted. A single, low-hanging sunbeam, momentarily freed from the racing clouds, struck a small, dark object nestled beneath the dead plant's leaves. It was a seed. But it was a seed the size of his thumbnail, a smooth, obsidian",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "[\n  {\n    \"id\": 1,\n    \"planet\": \"Kepler-186f\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 2,\n    \"planet\": \"TRAPPIST-1e\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 3,\n    \"planet\": \"Proxima Centauri b\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 4,\n    \"planet\": \"Mars\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 5,\n    \"planet\": \"Venus\",\n    \"habitable\": false\n  }\n]",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9037,
+    "completion_tokens": 167,
+    "total_tokens": 9204,
+    "prompt_tokens_details": {
+      "cached_tokens": 8192,
+      "cache_write_tokens": 845
+    }
+  }
+}

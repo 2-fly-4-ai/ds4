@@ -1,0 +1,29 @@
+{
+  "job": "frontend-unit",
+  "command": [
+    "sh",
+    "-c",
+    "make -j2 all ds4_test ds4_agent_test tests/test_snapshot_bytes tests/test_sampling tests/test_qwen_policy tests/test_ssd_cache tests/test_prompt_prefix tests/test_deepseek41_spec && ./ds4_agent_test && ./ds4-eval --self-test-extractors && ./ds4_test --server && ./tests/test_snapshot_bytes && ./tests/test_sampling && ./tests/test_qwen_policy && ./tests/test_ssd_cache && ./tests/test_prompt_prefix && ./tests/test_deepseek41_spec && ./tests/test_glm_prefix_contract && python3 -m unittest discover -s tests -p test_campaign_power_guard.py && python3 -m unittest discover -s tests -p test_campaign_workloads.py && python3 -m unittest discover -s tests -p test_review_api_pairs.py"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791122727.0044632,
+  "deadline_unix": 1791123327.0044632,
+  "job_seconds": 600.0,
+  "requested_seconds": 600.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.757125854492188
+  },
+  "initial_power": null,
+  "status": "passed",
+  "pid": 24820,
+  "pgid": 24820,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791122739.1080608,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.949661254882812
+  },
+  "gpu_fault_logs": []
+}

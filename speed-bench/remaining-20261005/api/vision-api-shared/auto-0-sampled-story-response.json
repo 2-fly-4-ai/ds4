@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The winter air bit through Elara\u2019s wool coat as she trudged across the frozen arboretum. It was a place she knew by heart, a landscape of skeletal trees and sleeping earth, but today it felt alien. The sky was a flat, merciless grey, and the only sound was the crunch of frost under her boots. She was cataloguing the damage from the week\u2019s hard freeze, a grim task of documenting broken branches and dying bark.\n\nThen she saw it.\n\nIt was a single, perfect seed, nestled in the crotch of a dying oak. It was the color of polished amber, with a strange, luminous sheen that seemed to catch the dull winter light and hold it. It was also impossibly warm. When she picked it up, the cold that had seeped into her bones retreated from her fingertips. It felt like a tiny, sleeping heart. Elara, a botanist who had spent her life studying the cold, dormant world of winter, knew this was wrong. Nothing should be warm, or glowing, or alive in this frozen hellscape.\n\nShe took it back to her small, cluttered lab, a converted greenhouse at the edge of the property. The seed sat on her desk, a tiny rebellion against the",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5020,
+    "completion_tokens": 256,
+    "total_tokens": 5276,
+    "prompt_tokens_details": {
+      "cached_tokens": 4096,
+      "cache_write_tokens": 924
+    }
+  }
+}

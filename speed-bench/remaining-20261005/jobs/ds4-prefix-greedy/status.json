@@ -1,0 +1,34 @@
+{
+  "job": "ds4-prefix-greedy",
+  "command": [
+    "env",
+    "DS4_PREFIX_INTEGRATED=1",
+    "DS4_PREFIX_TEMP=0",
+    "./tests/test_ds4_prefix_frontier",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AOutQ4K-L27-42-chat-v2-imatrix-0731.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791118717.766784,
+  "deadline_unix": 1791119317.766784,
+  "job_seconds": 600.0,
+  "requested_seconds": 600.0,
+  "initial_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 13.738861083984375
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 15241,
+  "pgid": 15241,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791118750.191388,
+  "peak_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 99.58213806152344
+  },
+  "gpu_fault_logs": []
+}

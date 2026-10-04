@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The frost had bitten deep into the Blackwood Ridge, turning the ancient pines into statues of silver and grey. Elara pulled her woolen scarf tighter against her neck, her breath pluming in the still, dead air. As a botanist, winter was usually a season of dormancy, a long exhale where the earth slept. But today, the silence felt heavy, charged with a static that made the hair on her arms stand up.\n\nShe was tracking a rare lichen pattern, a map of decay, when she saw it.\n\nIt wasn\u2019t a flower; flowers were ghosts here, preserved in the ice of her memory. It was a seed.\n\nIt lay nestled in the crook of a frozen fern frond, no larger than a lentil, yet it pulsed with a faint, rhythmic luminescence, like a heartbeat trapped in amber. Elara knelt, her knees sinking into the crunchy snow. She reached out, her gloved fingers trembling not from the cold, but from a primal instinct to preserve.\n\nWhen she touched it, the frost didn\u2019t melt; it receded. The snow around the seed seemed to inhale, pulling back in a perfect circle of bare, dark earth. The seed wasn",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9039,
+    "completion_tokens": 256,
+    "total_tokens": 9295,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9039
+    }
+  }
+}

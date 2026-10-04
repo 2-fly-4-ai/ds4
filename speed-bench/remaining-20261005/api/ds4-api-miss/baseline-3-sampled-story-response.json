@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The blizzard had been raging for three days, a white howling beast that buried the research station and muted the world beyond the frosted windows. Dr. Aris Thorne, a botanist whose passion for life had long since eclipsed her need for human company, was on the verge of a quiet surrender to cabin fever when she saw it.\n\nIt wasn't the snow that caught her eye, but the absence of it. A single, perfect circle of bare earth, impossibly clear of the drifts that piled against the station's walls. It was like a tiny, dark island in a white sea.\n\nShe pulled on her heavy parka, the wind stealing her breath as she stepped outside. The cold was a physical force, a cruel god that nipped at her cheeks and numbed her fingers through the thick gloves. She trudged to the spot, her boots crunching on the frozen crust. The circle was about a foot wide, the soil dark and rich, steaming slightly in the frigid air. It was a contradiction, a biological impossibility.\n\nAnd in its center, nestled in the dark earth, was a seed.\n\nIt was small, no bigger than a thumbnail, but it was not a seed of any plant she knew. It was the",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "initial_job": "next-ssd-control",
+  "result": "Clean startup refusal, no inference or GPU fault. Test-command mistake, not a runtime regression.",
+  "reason": "Qwen Next SSD mode rejects the DeepSeek-only cold/preload/full-layer options and requires IQ2_XXS gate/up with MXFP4 down. The production Q4 resident model is not an SSD-supported layout.",
+  "source_checked": "ds4.c engine-open Qwen SSD validation, unchanged from baseline 130e4459",
+  "corrected_job": "next-ssd-iq2-control",
+  "scope": "Existing installed IQ2_XXS/MXFP4 model, original Q4_1 PLE, 4 GiB expert cache, 4096 test capacity, automatic MTP and exact sampling. No cold flag. Serial old-main/candidate comparison, two reversed-order repeats, greedy code/story/JSON, 256-token cap.",
+  "model": "/Users/brianfarley/Desktop/ds4/gguf/qwen38-iq2-test/Qwen3.8-Flash-Next-IQ2XXSImatrix-MXFP4Down-MTP.gguf",
+  "before_model_stat": {"size":50343093376,"mtime":1788763757,"inode":14521841,"device":16777233},
+  "limits_changed": false,
+  "production_profiles_changed": false,
+  "note": "This is an optional low-memory compatibility gate, not a claim that streaming beats resident inference. Both the refused command and corrected results are retained."
+}

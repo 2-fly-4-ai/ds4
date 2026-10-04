@@ -1,0 +1,27 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen38-iq2-test/Qwen3.8-Flash-Next-IQ2XXSImatrix-MXFP4Down-MTP.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "60529",
+    "--ple",
+    "/Users/brianfarley/Desktop/ds4/gguf/qwen38-iq2-test/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+    "--mtp",
+    "--mtp-exact-sampling",
+    "--mtp-timing",
+    "--ssd-streaming",
+    "--ssd-streaming-cache-experts",
+    "4GB"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "binary_sha256": "e036391aed312c0ab7241e9277c5ce229ed35bf806ab5522a8b1b1746cb3ad16",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1"
+  }
+}

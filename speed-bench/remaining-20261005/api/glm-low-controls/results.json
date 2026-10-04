@@ -1,0 +1,562 @@
+[
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 7.5522413749999995,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 8.573433459,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_43aab09f55af0ee5f53eb71b1fed7bc6",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.2445892090000008,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 7.325014957999997,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 8.575688624999998,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_63670a8fd96a28915a981cbfa32e2c0e",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.2414765409999973,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 7.487134249999997,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 8.754731833000008,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_8a5d5548e8d53d33844839332d9ea83c",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.2582839590000106,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 7.701119500000004,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 8.99872387500001,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_dd584ff20c4326ddc777843bbe27a841",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.306826375,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 7.842559917000003,
+    "arm": "baseline",
+    "repeat": 2,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 9.345503749999992,
+    "arm": "baseline",
+    "repeat": 2,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_0f1a1383f9801153b934dd4cce9fa6ac",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3411509169999931,
+    "arm": "baseline",
+    "repeat": 2,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 7.999639000000002,
+    "arm": "candidate",
+    "repeat": 2,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 9.342380958999996,
+    "arm": "candidate",
+    "repeat": 2,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_35fc84f6dc7b28b91cf88885eba20f3a",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3517553340000177,
+    "arm": "candidate",
+    "repeat": 2,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 8.063218291999988,
+    "arm": "candidate",
+    "repeat": 3,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 9.411722208000015,
+    "arm": "candidate",
+    "repeat": 3,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_b9dc928454167458a6dcde6350daaf6a",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.348127500000004,
+    "arm": "candidate",
+    "repeat": 3,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\nfrom collections import OrderedDict\n\n\nclass LRUCache:\n    def __init__(self, capacity: int):\n        if capacity <= 0:\n            raise ValueError(\"capacity must be positive\")\n        self.capacity = capacity\n        self.cache = OrderedDict()\n\n    def get(self, key):\n        if key not in self.cache:\n            return -1\n        self.cache.move_to_end(key)\n        return self.cache[key]\n\n    def put(self, key, value) -> None:\n        if key in self.cache:\n            self.cache.move_to_end(key)\n        self.cache[key] = value\n        if len(self.cache) > self.capacity:\n            self.cache.popitem(last=False)\n\n\nimport unittest\n\n\nclass TestLRUCache(unittest.TestCase):\n    def test_get_missing_key(self):\n        cache = LRUCache(2)\n        self.assertEqual(cache.get(\"a\"), -1)\n        cache.put(\"a\", 1)\n        self.assertEqual(cache.get(\"a\"), 1)\n        self.assertEqual(cache.get(\"b\"), -1)\n\n    def test_eviction_order(self):\n        cache = LRUCache(2)\n        cache.put(\"a\", 1)\n        cache.put(\"b\", 2)\n        cache.put(\"c\", 3)  # ev"
+    },
+    "usage": {
+      "prompt_tokens": 29,
+      "completion_tokens": 256,
+      "total_tokens": 285,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 29
+      }
+    },
+    "finish": "length",
+    "wall_s": 8.10225275000002,
+    "arm": "baseline",
+    "repeat": 3,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "# The Keeper of Cape Merrow\n\nThe letter arrived on a Tuesday, which was itself strange, because the supply boat had come and gone on Friday and no other vessel had passed the point in weeks. Elias Thorn found it wedged beneath the door of the lamp room, damp at one corner as though it had crossed an ocean, though the sea that morning had been flat as poured mercury.\n\nThe envelope was heavy cream stock, the kind no stationer in the county stocked. His name was written across it in a hand that made his breath catch: *Elias Thorn, Keeper, Cape Merrow Light.* The script was his own\u2014or nearly his own. Older. Slower. The letters carried the weight of a hand that had practiced this signature ten thousand times, signing logbooks, signing requisitions, signing his life away in ink.\n\nHe did not open it until the lamp was lit and turning, its great white blade sweeping the dark. He sat in the small room beneath the lantern with tea gone cold beside him and the letter on his knee.\n\nThe postmark read: **CAPE MERROW, 14 JUNE 2047.**\n\nElias was thirty-one years old. The year was 1912.\n\n---\n\nThe letter began without salutation,"
+    },
+    "usage": {
+      "prompt_tokens": 23,
+      "completion_tokens": 256,
+      "total_tokens": 279,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 23
+      }
+    },
+    "finish": "length",
+    "wall_s": 9.436345249999988,
+    "arm": "baseline",
+    "repeat": 3,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_216fd1f763e14754e2a3dd2017206f50",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 155,
+      "completion_tokens": 11,
+      "total_tokens": 166,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 155
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3814332499999864,
+    "arm": "baseline",
+    "repeat": 3,
+    "case": "control-single"
+  }
+]

@@ -1,0 +1,28 @@
+{
+  "scope": "Finish and promote the held cache/correctness ports, validate PR1140 on GLM safely, preserve existing model/kernel/quant wins, push and archive completed work.",
+  "source_baseline": "130e44599acd7b915fd208d97247c5580defd576",
+  "source_candidate": "0e4e70c2",
+  "runtime_source_sha256": "81467950b9ebc09adae007e14f6bf727b00d6fd156fe3956cb3138d812f05499",
+  "server_sha256": "e036391aed312c0ab7241e9277c5ce229ed35bf806ab5522a8b1b1746cb3ad16",
+  "stages": [
+    {"name":"Push main checkpoint","status":"done"},
+    {"name":"Next predictor-reset causal ablation","status":"passed"},
+    {"name":"Next five state/recovery gates","status":"passed"},
+    {"name":"Next shared/miss API suites","status":"passed; 24 pairs exact against corrected reset baseline"},
+    {"name":"DS4 and Vision-Exp text state gates","status":"passed; six jobs"},
+    {"name":"GLM malformed/stale metadata red-green","status":"passed; 11 baseline failures resolved"},
+    {"name":"GLM reduced-workspace live restore and PR1140 API","status":"passed; 36 API requests"},
+    {"name":"DS4 and Vision-Exp warmed shared/miss API comparison against main","status":"passed; 72 pairs exact, all four suites independently reviewed"},
+    {"name":"GLM multi-chunk live restore","status":"passed; full payload/logits/tokens/RNG exact at temperature 0 and 0.7"},
+    {"name":"GLM longer warmed performance controls","status":"passed; 12 exact pairs, within 1% of baseline"},
+    {"name":"Bounded old-DS4 SSD hot-rewind regression","status":"passed"},
+    {"name":"Vision-Exp DSpark prefix regression","status":"passed; neural route exercised, full state/logits/RNG exact"},
+    {"name":"Next greedy old-main performance controls","status":"passed; six exact pairs, measured 1.8% aggregate miss cost retained"},
+    {"name":"Next bounded SSD compatibility comparison","status":"passed on supported IQ2 layout; 18 exact pairs including four-repeat warmed control; initial unsupported command preserved"},
+    {"name":"All frontend builds and model-free tests","status":"passed"},
+    {"name":"Promote, rebuild and release regression","status":"pending"},
+    {"name":"Push validated changes and close campaign","status":"pending"}
+  ],
+  "housekeeping":"Two completed integration worktrees fully archived; historical work inventory preserved. See housekeeping.json.",
+  "exclusions":"No V4.1 rerun, no blocked default GLM rerun, no failed Q8 32K rerun, no new quant, no CUDA/distributed live certification, no global power/default-profile changes."
+}

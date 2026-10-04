@@ -44,6 +44,8 @@ parser.add_argument("--force-prefix-miss", action="store_true",
                     help="Negative control: unique early reference id per request, matched across arms")
 parser.add_argument("--warmup-background-lines", type=int, default=0,
                     help="Untimed representative prefill before each arm")
+parser.add_argument("--warmup-tokens", type=int, default=8,
+                    help="Untimed generation cap; use 256 for sustained decode controls")
 parser.add_argument("--validate-state", action="store_true")
 parser.add_argument("--state-only", action="store_true", help="Run correctness before timing experiments")
 parser.add_argument("--state-prompt-tokens", type=int, default=0)
@@ -52,6 +54,8 @@ parser.add_argument("--boundary-only", action="store_true")
 parser.add_argument("--cases", nargs="+", default=["code", "story", "json", "sampled-story"])
 parser.add_argument("--arms", nargs="+", choices=["off", "baseline", "auto"], default=["off", "auto"])
 args = parser.parse_args()
+if args.warmup_tokens <= 0:
+    parser.error("--warmup-tokens must be positive")
 if args.force_prefix_miss and args.background_lines <= 0:
     parser.error("--force-prefix-miss requires positive --background-lines")
 if args.state_only and not args.validate_state:
@@ -257,9 +261,10 @@ try:
     for arm, repeats, tag in ([] if args.state_only else runs):
         base = start(arm, tag)
         # Untimed warm-up, excluded from reported generation comparisons.
-        warmup_prompt = ("Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n" * args.warmup_background_lines) + "Say hello."
+        warmup_task = "Say hello." if args.warmup_tokens == 8 else "Write a detailed technical essay about testing databases and recovering from interrupted transactions."
+        warmup_prompt = reference_background(args.warmup_background_lines) + warmup_task
         http(base + "/v1/chat/completions", {"model": args.model_id, "messages": [{"role": "user", "content": warmup_prompt}],
-             "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": 8})
+             "temperature": 0, "thinking": {"type": "disabled"}, "max_tokens": args.warmup_tokens})
         for repeat in repeats:
             ordered = list(cases)
             if args.interleave: random.Random(42 + repeat).shuffle(ordered)

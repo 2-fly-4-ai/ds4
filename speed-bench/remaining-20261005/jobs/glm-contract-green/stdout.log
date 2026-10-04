@@ -1,0 +1,27 @@
+GLM_WORKSPACE chunk=4096 context=4096 bytes=5959191488 GiB=5.549930
+GLM_WORKSPACE_GROUP chunk=4096 hc_kda_bytes=1882980352 other_bytes=4076211136 lazy_hc_kda_saving_vs4096_GiB=0.000000
+GLM_WORKSPACE chunk=2048 context=4096 bytes=2984610752 GiB=2.779635
+GLM_WORKSPACE_GROUP chunk=2048 hc_kda_bytes=941490176 other_bytes=2043120576 lazy_hc_kda_saving_vs4096_GiB=0.876831
+GLM_WORKSPACE chunk=1024 context=4096 bytes=1497320384 GiB=1.394488
+GLM_WORKSPACE_GROUP chunk=1024 hc_kda_bytes=470745088 other_bytes=1026575296 lazy_hc_kda_saving_vs4096_GiB=1.315247
+GLM_WORKSPACE chunk=512 context=4096 bytes=753675200 GiB=0.701915
+GLM_WORKSPACE_GROUP chunk=512 hc_kda_bytes=235372544 other_bytes=518302656 lazy_hc_kda_saving_vs4096_GiB=1.534454
+GLM_WORKSPACE chunk=256 context=4096 bytes=381852608 GiB=0.355628
+GLM_WORKSPACE_GROUP chunk=256 hc_kda_bytes=117686272 other_bytes=264166336 lazy_hc_kda_saving_vs4096_GiB=1.644058
+GLM_REWIND_QUERY case=exact-live-mark actual=1 expected=1
+GLM_REWIND_QUERY case=different-position actual=0 expected=0
+GLM_REWIND_QUERY case=invalid-checkpoint actual=0 expected=0
+GLM_REWIND_QUERY case=mark-beyond-live-tokens actual=0 expected=0
+GLM_REWIND_QUERY case=invalid-mark actual=0 expected=0
+GLM_REWIND_QUERY case=negative-mark actual=0 expected=0
+GLM_REWIND_QUERY case=zero-mark actual=0 expected=0
+GLM_REWIND_QUERY case=reset-dense-cache actual=0 expected=0
+GLM_INVALIDATE checkpoint_valid=0 checkpoint_len=0 saved_valid=0 can_rewind=0
+GLM_REWIND_QUERY case=public-invalidate actual=0 expected=0
+GLM_REWIND_QUERY case=rewind-below-mark-then-regrow actual=0 expected=0
+GLM_REWIND_QUERY case=failed-replacement-mark-then-regrow actual=0 expected=0
+GLM_PAYLOAD_FAILURE case=bad-header unchanged=1 checkpoint=1 mark=1 safe=1 error=unsupported session payload version
+GLM_PAYLOAD_FAILURE case=short-logits unchanged=0 checkpoint=0 mark=0 safe=1 error=failed to read session payload
+GLM_PAYLOAD_FAILURE case=bad-compact-count unchanged=0 checkpoint=0 mark=0 safe=1 error=KV checkpoint GLM compact row count does not match token count
+GLM_PAYLOAD_FAILURE case=bad-index-count unchanged=0 checkpoint=0 mark=0 safe=1 error=KV checkpoint GLM indexer row count does not match token count
+GLM prefix contract: PASS failures=0

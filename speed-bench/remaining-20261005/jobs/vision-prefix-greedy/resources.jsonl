@@ -1,0 +1,15 @@
+{"time": 1791118881.841664, "swap_mib": 5131.44, "nonfile_gib": 13.8004150390625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 0.009992122650146484}
+{"time": 1791118883.863737, "swap_mib": 5131.44, "nonfile_gib": 13.868133544921875, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0220730304718018}
+{"time": 1791118885.8841531, "swap_mib": 5131.44, "nonfile_gib": 13.836654663085938, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.020416021347046}
+{"time": 1791118887.900356, "swap_mib": 5131.44, "nonfile_gib": 94.29635620117188, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.016202926635742}
+{"time": 1791118889.924223, "swap_mib": 5131.44, "nonfile_gib": 99.32672119140625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.023866891860962}
+{"time": 1791118891.9440918, "swap_mib": 5131.44, "nonfile_gib": 99.4578857421875, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.019868850708008}
+{"time": 1791118893.966829, "swap_mib": 5131.44, "nonfile_gib": 99.96267700195312, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0227372646331787}
+{"time": 1791118895.98477, "swap_mib": 5131.44, "nonfile_gib": 99.86497497558594, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0179409980773926}
+{"time": 1791118898.008964, "swap_mib": 5131.44, "nonfile_gib": 99.95123291015625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0241940021514893}
+{"time": 1791118900.0270889, "swap_mib": 5131.44, "nonfile_gib": 99.98373413085938, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.01812481880188}
+{"time": 1791118902.049539, "swap_mib": 5131.44, "nonfile_gib": 100.15242004394531, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0224502086639404}
+{"time": 1791118904.0689971, "swap_mib": 5131.44, "nonfile_gib": 100.17304992675781, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.019458055496216}
+{"time": 1791118906.084757, "swap_mib": 5131.44, "nonfile_gib": 100.2681884765625, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0157599449157715}
+{"time": 1791118908.101214, "swap_mib": 5131.44, "nonfile_gib": 100.41171264648438, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0164568424224854}
+{"time": 1791118910.117462, "swap_mib": 5131.44, "nonfile_gib": 100.40333557128906, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0162479877471924}

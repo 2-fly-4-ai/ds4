@@ -1,0 +1,21 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "59309",
+    "--mtp",
+    "--mtp-exact-sampling"
+  ],
+  "server_sha256": "e036391aed312c0ab7241e9277c5ce229ed35bf806ab5522a8b1b1746cb3ad16",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_GLM53_PREFILL_CHUNK": "512"
+  }
+}

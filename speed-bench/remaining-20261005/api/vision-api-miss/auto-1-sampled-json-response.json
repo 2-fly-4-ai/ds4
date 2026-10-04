@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "```json\n[\n  {\n    \"id\": 1,\n    \"planet\": \"Kep-1d\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 2,\n    \"planet\": \"Gl-2c\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 3,\n    \"planet\": \"Tr-3b\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 4,\n    \"planet\": \"Or-4e\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 5,\n    \"planet\": \"Be-5f\",\n    \"habitable\": false\n  }\n]\n```",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5042,
+    "completion_tokens": 147,
+    "total_tokens": 5189,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5042
+    }
+  }
+}

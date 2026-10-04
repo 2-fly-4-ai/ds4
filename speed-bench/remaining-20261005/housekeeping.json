@@ -1,0 +1,32 @@
+{
+  "production_root": "/Users/brianfarley/Desktop/ds4",
+  "production_checkpoint_pushed_before_tests": "130e44599acd7b915fd208d97247c5580defd576",
+  "active_integration_root": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "archived_completed_worktrees": [
+    {
+      "name": "pr1140-tools",
+      "head": "e559eada72622e1c54ae85e66e466eac759220b6",
+      "retained_branch": "port/parallel-tool-calls-1140-20261004",
+      "archive": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/completed-archives-20261005/pr1140-tools.tar",
+      "sha256": "51c295b89d1401717730f370e867e5975e3cda74de93caf8d981a4ff80c72cb2",
+      "entries": 5227
+    },
+    {
+      "name": "campaign-small-qwen-integration",
+      "head": "79f60c3deddcd7741d5fd651dbdaa312d47ffcd8",
+      "retained_branch": "integration/campaign-small-qwen-20261004",
+      "archive": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/completed-archives-20261005/campaign-small-qwen-integration.tar",
+      "sha256": "acea81108c816a2b3906aab93c2940a57cf2b497e0819e4e1ac75455707341b8",
+      "entries": 6130
+    }
+  ],
+  "archive_validation": "Both heads reachable from main and tracked-clean before removal. Full trees archived without following model symlinks, SHA256 recorded, listings inspected, all archive members read successfully. Includes ignored binaries and untracked benchmark data.",
+  "recovery": "Verify the tar SHA256. Recreate the corresponding named worktree under the original parent at its recorded head using git worktree add --detach. Extract the archive in that parent excluding NAME/.git, retaining the newly registered worktree's .git pointer.",
+  "historical_worktrees": "Inventory preserved in worktree-inventory.json. Other historical, dirty or unmerged worktrees were not deleted or silently treated as approved wins. Some contain cherry-picked work without merge ancestry.",
+  "do_not_resume": [
+    "Closed qwen-adaptive-depth campaign without a new review",
+    "Previously stopped default GLM workspace",
+    "V4.1 crash-associated configurations",
+    "Failed Q8 32K configuration"
+  ]
+}

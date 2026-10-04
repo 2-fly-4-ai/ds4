@@ -1,0 +1,26 @@
+{"reviewed_low_workspace": {"chunk": 512, "context": 4096, "initial_nonfile_limit_gib": 16}, "initial_memory": {"swap_mib": 5123.44, "nonfile_gib": 14.878753662109375}, "command": ["/Library/Developer/CommandLineTools/usr/bin/python3", "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/tests/bench_parallel_tools.py", "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/speed-bench/remaining-20261005", "glm53", "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/speed-bench/remaining-20261005/api/glm-low-controls", "--repeats", "4", "--context", "4096", "--control-only", "--control-tokens", "256", "--warmup-tokens", "256"], "production_defaults_changed": false}
+{"arm": "baseline", "repeat": 0, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 7.5522413749999995}
+{"arm": "baseline", "repeat": 0, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 8.573433459}
+{"arm": "baseline", "repeat": 0, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.2445892090000008}
+{"arm": "candidate", "repeat": 0, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 7.325014957999997}
+{"arm": "candidate", "repeat": 0, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 8.575688624999998}
+{"arm": "candidate", "repeat": 0, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.2414765409999973}
+{"arm": "candidate", "repeat": 1, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 7.487134249999997}
+{"arm": "candidate", "repeat": 1, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 8.754731833000008}
+{"arm": "candidate", "repeat": 1, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.2582839590000106}
+{"arm": "baseline", "repeat": 1, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 7.701119500000004}
+{"arm": "baseline", "repeat": 1, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 8.99872387500001}
+{"arm": "baseline", "repeat": 1, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.306826375}
+{"arm": "baseline", "repeat": 2, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 7.842559917000003}
+{"arm": "baseline", "repeat": 2, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 9.345503749999992}
+{"arm": "baseline", "repeat": 2, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.3411509169999931}
+{"arm": "candidate", "repeat": 2, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 7.999639000000002}
+{"arm": "candidate", "repeat": 2, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 9.342380958999996}
+{"arm": "candidate", "repeat": 2, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.3517553340000177}
+{"arm": "candidate", "repeat": 3, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 8.063218291999988}
+{"arm": "candidate", "repeat": 3, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 9.411722208000015}
+{"arm": "candidate", "repeat": 3, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.348127500000004}
+{"arm": "baseline", "repeat": 3, "case": "control-code", "finish": "length", "calls": 0, "wall_s": 8.10225275000002}
+{"arm": "baseline", "repeat": 3, "case": "control-prose", "finish": "length", "calls": 0, "wall_s": 9.436345249999988}
+{"arm": "baseline", "repeat": 3, "case": "control-single", "finish": "tool_calls", "calls": 1, "wall_s": 1.3814332499999864}
+{"status": "passed", "requests": 24, "control_pairs": 12}

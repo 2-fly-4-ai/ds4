@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "[\n  {\n    \"id\": 1,\n    \"planetName\": \"Kepler-186f\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 2,\n    \"planetName\": \"Gliese-581g\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 3,\n    \"planetName\": \"TRAPPIST-1e\",\n    \"habitable\": true\n  },\n  {\n    \"id\": 4,\n    \"planetName\": \"HD-85512b\",\n    \"habitable\": false\n  },\n  {\n    \"id\": 5,\n    \"planetName\": \"Kepler-452b\",\n    \"habitable\": true\n  }\n]",
+        "tool_calls": []
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5042,
+    "completion_tokens": 154,
+    "total_tokens": 5196,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5042
+    }
+  }
+}

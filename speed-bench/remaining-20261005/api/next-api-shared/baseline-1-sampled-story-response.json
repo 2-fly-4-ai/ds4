@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The frost had bitten deep into the Blackwood Ridge, turning the ancient pines into statues of silver and gray. Elara, a botanist whose hands were permanently stained with the tannins of bark and the chlorophyll of ferns, adjusted her scarf. She wasn\u2019t here for the view; she was here for the silence. Winter was the season of dormancy, a time when the earth held its breath, and Elara found comfort in that stillness.\n\nBut the stillness broke when she saw it.\n\nIt sat in the hollow of a rotted oak stump, nestled in a bed of crystallized moss like a jewel in a crown. It was a seed, but it defied every law of thermodynamics and biology Elara had spent twenty years studying. It was the size of a walnut, yet it pulsed with a faint, rhythmic warmth. In a world where everything was frozen solid, this object was alive.\n\nElara knelt, her knees cracking in the cold. She reached out, her breath hitching. The air around the seed shimmered, not with heat haze, but with a subtle distortion, as if reality itself was bending around it. She pulled off her glove, ignoring the sting of the ice",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 9029,
+    "completion_tokens": 256,
+    "total_tokens": 9285,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 9029
+    }
+  }
+}

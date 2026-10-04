@@ -1,0 +1,88 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 2.022 ms, residency requested in 529.224 ms, warmup 3.833 ms (mapped 82185.67 MiB from offset 5.09 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: Metal model views created in 0.050 ms, residency requested in 867.515 ms, warmup 0.853 ms (mapped 889.64 MiB from offset 0.02 MiB)
+ds4: Metal mapped mmaped model as 2 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.42 GiB (raw 0.36 + compressed 0.06) + buffers 0.06 GiB + resident model 80.26 GiB = 80.74 GiB planned
+ds4: memory detail: ctx=8192 prefill_cap=4096 raw_kv_rows=4352 compressed_kv_rows=2050 backend=metal
+1005 01:33:02 ds4-server: context buffers 495.92 MiB (ctx=8192, backend=metal, prefill_chunk=4096, raw_kv_rows=4352, compressed_kv_rows=2050)
+1005 01:33:02 ds4-server: listening on http://127.0.0.1:59798
+1005 01:33:02 ds4-server: chat ctx=0..5007:5007 prompt start
+1005 01:33:02 ds4-server: chat ctx=0..5007:5007 prefill chunk 0/5007 (0.0%) chunk=0.00 t/s avg=0.00 t/s 0.000s
+1005 01:33:09 ds4-server: chat ctx=0..5007:5007 prefill chunk 4096/5007 (81.8%) chunk=569.56 t/s avg=569.55 t/s 7.192s
+1005 01:33:11 ds4-server: chat ctx=0..5007:5007 prefill chunk 5007/5007 (100.0%) chunk=380.49 t/s avg=522.33 t/s 9.586s
+1005 01:33:11 ds4-server: chat ctx=0..5007:5007 prompt done 9.588s
+1005 01:33:11 ds4-server: chat ctx=0..5007:5007 greedy Metal chain start max=8
+1005 01:33:12 ds4-server: chat ctx=5007..5015:8 gen=8 decoding chunk=35.18 t/s avg=35.18 t/s 0.227s
+1005 01:33:12 ds4-server: chat ctx=0..5007:5007 gen=8 finish=length 9.816s
+1005 01:33:12 ds4-server: live kv cache miss live=5015 prompt=5380 common=1 vision=match reason=token-mismatch
+1005 01:33:12 ds4-server: chat ctx=0..5380:5380 TOOLS prompt start
+1005 01:33:12 ds4-server: chat ctx=0..5380:5380 TOOLS prefill chunk 0/5380 (0.0%) chunk=0.00 t/s avg=0.00 t/s 0.000s
+1005 01:33:19 ds4-server: chat ctx=0..5380:5380 TOOLS prefill chunk 4096/5380 (76.1%) chunk=540.41 t/s avg=540.40 t/s 7.580s
+1005 01:33:22 ds4-server: chat ctx=0..5380:5380 TOOLS prefill chunk 5380/5380 (100.0%) chunk=418.49 t/s avg=505.27 t/s 10.648s
+1005 01:33:22 ds4-server: chat ctx=0..5380:5380 TOOLS prompt done 10.650s
+1005 01:33:24 ds4-server: chat ctx=5380..5430:50 gen=50 TOOLS DSML_START decoding chunk=35.42 t/s avg=35.42 t/s 1.412s
+1005 01:33:24 ds4-server: chat ctx=5430..5450:20 gen=70 TOOLS DSML_START DSML_END decoding chunk=32.77 t/s avg=34.62 t/s 2.022s
+1005 01:33:24 ds4-server: tool calls ctx=0..5380:5380 n=1 raw_tool_text=1 ids=[call_29fd63b9a9123aa477be2c7cc85c8924] names=[write_file]
+1005 01:33:24 ds4-server: chat ctx=0..5380:5380 gen=70 TOOLS DSML_START DSML_END finish=tool_calls 12.672s
+1005 01:33:24 ds4-server: live kv cache miss live=5450 prompt=5064 common=1 vision=match reason=token-mismatch
+1005 01:33:24 ds4-server: chat ctx=0..5064:5064 prompt start
+1005 01:33:24 ds4-server: chat ctx=0..5064:5064 prefill chunk 0/5064 (0.0%) chunk=0.00 t/s avg=0.00 t/s 0.000s
+1005 01:33:32 ds4-server: chat ctx=0..5064:5064 prefill chunk 4096/5064 (80.9%) chunk=523.71 t/s avg=523.70 t/s 7.821s
+1005 01:33:35 ds4-server: chat ctx=0..5064:5064 prefill chunk 5064/5064 (100.0%) chunk=387.43 t/s avg=490.71 t/s 10.320s
+1005 01:33:35 ds4-server: chat ctx=0..5064:5064 prompt done 10.322s
+1005 01:33:36 ds4-server: chat ctx=5064..5114:50 gen=50 decoding chunk=34.91 t/s avg=34.91 t/s 1.432s
+1005 01:33:38 ds4-server: chat ctx=5114..5164:50 gen=100 decoding chunk=31.86 t/s avg=33.31 t/s 3.002s
+1005 01:33:39 ds4-server: chat ctx=5164..5214:50 gen=150 decoding chunk=29.33 t/s avg=31.87 t/s 4.707s
+1005 01:33:41 ds4-server: chat ctx=5214..5264:50 gen=200 decoding chunk=28.99 t/s avg=31.10 t/s 6.431s
+1005 01:33:43 ds4-server: chat ctx=5264..5314:50 gen=250 decoding chunk=29.73 t/s avg=30.81 t/s 8.113s
+1005 01:33:43 ds4-server: chat ctx=5314..5320:6 gen=256 decoding chunk=30.14 t/s avg=30.80 t/s 8.312s
+1005 01:33:43 ds4-server: chat ctx=0..5064:5064 gen=256 finish=length 18.634s
+1005 01:33:43 ds4-server: live kv cache rewind-hit live=5320 prompt=5029 common=5002 reused=4096
+1005 01:33:43 ds4-server: chat ctx=4096..5029:933 prompt start
+1005 01:33:43 ds4-server: chat ctx=4096..5029:933 prefill chunk 0/933 (0.0%) chunk=0.00 t/s avg=0.00 t/s 0.000s
+1005 01:33:46 ds4-server: chat ctx=4096..5029:933 prefill chunk 933/933 (100.0%) chunk=315.93 t/s avg=315.93 t/s 2.953s
+1005 01:33:46 ds4-server: chat ctx=4096..5029:933 prompt done 2.955s
+1005 01:33:47 ds4-server: chat ctx=5029..5079:50 gen=50 decoding chunk=35.16 t/s avg=35.16 t/s 1.422s
+1005 01:33:49 ds4-server: chat ctx=5079..5129:50 gen=100 decoding chunk=31.54 t/s avg=33.25 t/s 3.007s
+1005 01:33:50 ds4-server: chat ctx=5129..5170:41 gen=141 decoding chunk=29.22 t/s avg=31.97 t/s 4.410s
+1005 01:33:50 ds4-server: chat ctx=4096..5029:933 gen=141 finish=stop 7.365s
+1005 01:33:50 ds4-server: live kv cache rewind-hit live=5170 prompt=5020 common=5002 reused=4096
+1005 01:33:50 ds4-server: chat ctx=4096..5020:924 prompt start
+1005 01:33:50 ds4-server: chat ctx=4096..5020:924 prefill chunk 0/924 (0.0%) chunk=0.00 t/s avg=0.00 t/s 0.000s
+1005 01:33:53 ds4-server: chat ctx=4096..5020:924 prefill chunk 924/924 (100.0%) chunk=340.60 t/s avg=340.60 t/s 2.713s
+1005 01:33:53 ds4-server: chat ctx=4096..5020:924 prompt done 2.715s
+1005 01:33:54 ds4-server: chat ctx=5020..5070:50 gen=50 decoding chunk=34.94 t/s avg=34.94 t/s 1.431s
+1005 01:33:56 ds4-server: chat ctx=5070..5120:50 gen=100 decoding chunk=31.43 t/s avg=33.09 t/s 3.022s
+1005 01:33:58 ds4-server: chat ctx=5120..5170:50 gen=150 decoding chunk=29.50 t/s avg=31.80 t/s 4.717s
+1005 01:33:59 ds4-server: chat ctx=5170..5220:50 gen=200 decoding chunk=29.34 t/s avg=31.15 t/s 6.421s
+1005 01:34:01 ds4-server: chat ctx=5220..5270:50 gen=250 decoding chunk=29.34 t/s avg=30.77 t/s 8.125s
+1005 01:34:01 ds4-server: chat ctx=5270..5276:6 gen=256 decoding chunk=30.59 t/s avg=30.76 t/s 8.321s
+1005 01:34:01 ds4-server: chat ctx=4096..5020:924 gen=256 finish=length 11.036s
+1005 01:34:01 ds4-server: live kv cache rewind-hit live=5276 prompt=5028 common=5004 reused=4096
+1005 01:34:01 ds4-server: chat ctx=4096..5028:932 prompt start
+1005 01:34:01 ds4-server: chat ctx=4096..5028:932 prefill chunk 0/932 (0.0%) chunk=0.00 t/s avg=0.00 t/s 0.000s
+1005 01:34:04 ds4-server: chat ctx=4096..5028:932 prefill chunk 932/932 (100.0%) chunk=329.46 t/s avg=329.46 t/s 2.829s
+1005 01:34:04 ds4-server: chat ctx=4096..5028:932 prompt done 2.831s
+1005 01:34:06 ds4-server: chat ctx=5028..5078:50 gen=50 decoding chunk=34.82 t/s avg=34.82 t/s 1.436s
+1005 01:34:07 ds4-server: chat ctx=5078..5128:50 gen=100 decoding chunk=31.85 t/s avg=33.27 t/s 3.006s
+1005 01:34:09 ds4-server: chat ctx=5128..5178:50 gen=150 decoding chunk=28.97 t/s avg=31.70 t/s 4.731s
+1005 01:34:11 ds4-server: chat ctx=5178..5228:50 gen=200 decoding chunk=29.34 t/s avg=31.08 t/s 6.435s
+1005 01:34:12 ds4-server: chat ctx=5228..5278:50 gen=250 decoding chunk=29.43 t/s avg=30.73 t/s 8.135s
+1005 01:34:13 ds4-server: chat ctx=5278..5284:6 gen=256 decoding chunk=28.96 t/s avg=30.69 t/s 8.342s
+1005 01:34:13 ds4-server: chat ctx=4096..5028:932 gen=256 finish=length 11.173s
+1005 01:34:13 ds4-server: live kv cache rewind-hit live=5284 prompt=5028 common=5028 reused=5028
+1005 01:34:13 ds4-server: chat ctx=5028..5028:0 prompt start
+1005 01:34:13 ds4-server: chat ctx=5028..5028:0 prompt done 0.000s
+1005 01:34:13 ds4-server: chat ctx=5028..5028:0 greedy Metal chain start max=256
+1005 01:34:14 ds4-server: chat ctx=5028..5078:50 gen=50 decoding chunk=31.04 t/s avg=31.04 t/s 1.611s
+1005 01:34:16 ds4-server: chat ctx=5078..5128:50 gen=100 decoding chunk=29.86 t/s avg=30.44 t/s 3.285s
+1005 01:34:18 ds4-server: chat ctx=5128..5178:50 gen=150 decoding chunk=30.06 t/s avg=30.31 t/s 4.949s
+1005 01:34:19 ds4-server: chat ctx=5178..5228:50 gen=200 decoding chunk=30.11 t/s avg=30.26 t/s 6.609s
+1005 01:34:21 ds4-server: chat ctx=5228..5278:50 gen=250 decoding chunk=29.89 t/s avg=30.18 t/s 8.282s
+1005 01:34:21 ds4-server: chat ctx=5278..5284:6 gen=256 decoding chunk=25.15 t/s avg=30.04 t/s 8.521s
+1005 01:34:21 ds4-server: chat ctx=5028..5028:0 gen=256 finish=length 8.521s
+1005 01:34:21 ds4-server: shutdown requested, draining requests

@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "Here is the revised function and the pytest tests:\n\n```python\nfrom decimal import Decimal, InvalidOperation\n\ndef total_price(items, tax_rate):\n    \"\"\"\n    Calculate total price with tax, rejecting negative amounts.\n    Uses Decimal for precise monetary calculations.\n    \"\"\"\n    if not isinstance(tax_rate, Decimal):\n        raise TypeError(\"tax_rate must be a Decimal\")\n    if tax_rate < Decimal('0'):\n        raise ValueError(\"tax_rate cannot be negative\")\n    \n    subtotal = Decimal('0')\n    for item in items:\n        price = item['price']\n        quantity = item['quantity']\n        \n        if not isinstance(price, Decimal):\n            raise TypeError(\"price must be a Decimal\")\n        if not isinstance(quantity, Decimal):\n            raise TypeError(\"quantity must be a Decimal\")\n        \n        if price < Decimal('0'):\n            raise ValueError(\"price cannot be negative\")\n        if quantity < Decimal('0'):\n            raise ValueError(\"quantity cannot be negative\")\n        \n        subtotal += price * quantity\n    \n    return subtotal * (Decimal('1') + tax_rate)\n```\n\nHere are three pytest tests:\n\n```python\nimport pytest\nfrom decimal import Decimal\n\ndef test_total_price_with_positive_values():\n    items = [\n        {'price': Decimal('10",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5077,
+    "completion_tokens": 256,
+    "total_tokens": 5333,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5077
+    }
+  }
+}

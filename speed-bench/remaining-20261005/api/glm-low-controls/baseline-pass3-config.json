@@ -1,0 +1,21 @@
+{
+  "command": [
+    "/Users/brianfarley/Desktop/ds4/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf",
+    "--ctx",
+    "4096",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "60158",
+    "--mtp",
+    "--mtp-exact-sampling"
+  ],
+  "server_sha256": "905bff3be6e094b278df47bfc5b23dc182b04e2496ec2964df1a80a87f50818a",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_GLM53_PREFILL_CHUNK": "512"
+  }
+}

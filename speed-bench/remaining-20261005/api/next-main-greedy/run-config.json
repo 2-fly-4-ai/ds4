@@ -1,0 +1,41 @@
+{
+  "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf",
+  "mtp": null,
+  "model_id": "qwen3.8-flash-next",
+  "server_arg": [
+    "--ple",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+    "--mtp",
+    "--mtp-exact-sampling"
+  ],
+  "output": "speed-bench/remaining-20261005/api/next-main-greedy",
+  "context": 16384,
+  "tokens": 256,
+  "repeats": 2,
+  "binary": "ds4-server",
+  "baseline_binary": "/Users/brianfarley/Desktop/ds4/ds4-server",
+  "standalone": true,
+  "candidate_env": [],
+  "baseline_env": [],
+  "interleave": true,
+  "stream": true,
+  "vary_seed": false,
+  "temperature": null,
+  "background_lines": 450,
+  "force_prefix_miss": true,
+  "warmup_background_lines": 450,
+  "validate_state": false,
+  "state_only": false,
+  "state_prompt_tokens": 0,
+  "state_binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates/tests/test_qwen_small_runtime",
+  "boundary_only": false,
+  "cases": [
+    "code",
+    "story",
+    "json"
+  ],
+  "arms": [
+    "baseline",
+    "auto"
+  ]
+}

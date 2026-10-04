@@ -1,0 +1,36 @@
+{
+  "job": "ds4-ssd-hot",
+  "command": [
+    "env",
+    "HOT_SSD=1",
+    "HOT_SINGLE=1",
+    "HOT_ROUTE=1",
+    "HOT_TEMP=0.7",
+    "./tests/test_ds4_hot_rewind",
+    "/Users/brianfarley/Desktop/ds4/gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AOutQ4K-L27-42-chat-v2-imatrix-0731.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791122054.154482,
+  "deadline_unix": 1791122954.154482,
+  "job_seconds": 900.0,
+  "requested_seconds": 900.0,
+  "initial_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 14.8524169921875
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 23361,
+  "pgid": 23361,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791122118.964673,
+  "peak_memory": {
+    "swap_mib": 5123.44,
+    "nonfile_gib": 32.134613037109375
+  },
+  "gpu_fault_logs": []
+}

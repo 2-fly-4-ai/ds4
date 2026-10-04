@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The cold had a weight to it, a physical presence that pressed in on Dr. Elara Vance\u2019s lungs as she trudged through the dormant, skeletal woods. It was the kind of deep winter that turned the world into a study in grays and whites, a place where life seemed to have packed up and left, leaving only the silent architecture of trees and the brittle, frozen ground. Her breath hung in the air like a ghost of herself, and the crunch of her boots on the frozen rime was the only sound besides the sigh of the wind through bare branches.\n\nShe was cataloging the last of the winter flora, a task she found both melancholic and necessary. It was a way to document the death of the season, to record the final, frozen state of things before the slow rebirth of spring. Her field notebook was thick with sketches of dormant buds and the intricate, frost-burned patterns on the bark of ancient oaks. The world felt empty, a place where the only seeds were hard, dark, and sleeping, waiting for warmth that felt impossibly far away.\n\nIt was in a forgotten clearing, a place where the snow lay undisturbed and the trees formed a protective, silent circle, that she saw it. A single, small mound of",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5032,
+    "completion_tokens": 256,
+    "total_tokens": 5288,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5032
+    }
+  }
+}

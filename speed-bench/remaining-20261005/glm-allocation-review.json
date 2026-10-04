@@ -1,0 +1,18 @@
+{
+  "decision": "Allow only the narrow run_glm_low_workspace.py preflight; blocked production/default GLM configuration remains blocked.",
+  "changes": {
+    "prefill_chunk": "Existing DS4_GLM53_PREFILL_CHUNK=512 instead of 4096",
+    "test_context_capacity": 4096,
+    "initial_nonfile_limit_gib": 16,
+    "model_count": 1,
+    "live_session_count": 1,
+    "host_snapshot_limit_each_mib": 192
+  },
+  "estimated_workspace_gib": {"4096": 5.549930, "512": 0.701915},
+  "estimated_workspace_reduction_gib": 4.848015,
+  "old_stopped_job": {"initial_nonfile_gib":25.2015, "peak_nonfile_gib":115.4156, "reason":"sustained memory pressure"},
+  "limits_unchanged": {"nonfile_gib":112, "swap_growth_mib":1024, "consecutive_polls":3},
+  "reasoning": "Whole GLM batch/index workspace shrinks, unlike the insufficient lazy-HC-only proposal. Ambient preflight is also substantially below the stopped run. Resident weights remain approximately 88.11 GiB; the estimate is not a guarantee, so the existing resource guard and GPU-fault latch remain mandatory.",
+  "quality_scope": "Same quant and model; no production default change. Smaller prefill chunk changes matrix shapes/numerical ordering, so all comparisons use the same 512-row configuration. No claim of byte-equivalence against 4096-row prefill.",
+  "excluded": ["V4.1", "vision", "multiple concurrent models", "default 4096-row GLM", "larger test contexts", "any safety limit increase"]
+}

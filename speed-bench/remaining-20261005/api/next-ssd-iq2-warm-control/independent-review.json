@@ -1,0 +1,170 @@
+{
+  "pairs": [
+    {
+      "repeat": 0,
+      "case": "code",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 11.571198249999998,
+      "candidate_s": 11.529020666999998,
+      "baseline_ttft_s": 0.9852166659999995,
+      "candidate_ttft_s": 1.0100231250000036
+    },
+    {
+      "repeat": 0,
+      "case": "json",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 7.960778791999999,
+      "candidate_s": 7.947814417000004,
+      "baseline_ttft_s": 0.9987634169999993,
+      "candidate_ttft_s": 1.0074897500000048
+    },
+    {
+      "repeat": 0,
+      "case": "story",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 12.424522000000001,
+      "candidate_s": 12.482569083999998,
+      "baseline_ttft_s": 0.9373132089999991,
+      "candidate_ttft_s": 0.9959877920000011
+    },
+    {
+      "repeat": 1,
+      "case": "code",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 12.293532416000005,
+      "candidate_s": 11.992008958,
+      "baseline_ttft_s": 1.026509625000017,
+      "candidate_ttft_s": 0.9954680839999952
+    },
+    {
+      "repeat": 1,
+      "case": "json",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 8.378596541999997,
+      "candidate_s": 8.084371708000006,
+      "baseline_ttft_s": 1.0309601669999893,
+      "candidate_ttft_s": 1.0057832499999932
+    },
+    {
+      "repeat": 1,
+      "case": "story",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 13.578659416999983,
+      "candidate_s": 13.000177708999999,
+      "baseline_ttft_s": 0.9930060000000083,
+      "candidate_ttft_s": 0.9717257079999939
+    },
+    {
+      "repeat": 2,
+      "case": "code",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 11.704584541999992,
+      "candidate_s": 11.712615040999992,
+      "baseline_ttft_s": 0.9935859999999934,
+      "candidate_ttft_s": 0.9959457079999936
+    },
+    {
+      "repeat": 2,
+      "case": "json",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 8.43451083299999,
+      "candidate_s": 8.409338958000006,
+      "baseline_ttft_s": 1.0118738329999815,
+      "candidate_ttft_s": 1.0088442090000171
+    },
+    {
+      "repeat": 2,
+      "case": "story",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 14.061765874999992,
+      "candidate_s": 13.988373665999973,
+      "baseline_ttft_s": 0.9859853330000021,
+      "candidate_ttft_s": 0.9612169590000121
+    },
+    {
+      "repeat": 3,
+      "case": "code",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 11.536312958999986,
+      "candidate_s": 11.634649207999985,
+      "baseline_ttft_s": 1.003028416999996,
+      "candidate_ttft_s": 1.0051260839999827
+    },
+    {
+      "repeat": 3,
+      "case": "json",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 8.268861499999957,
+      "candidate_s": 8.313002416000018,
+      "baseline_ttft_s": 1.0052127499999983,
+      "candidate_ttft_s": 1.0084295409999982
+    },
+    {
+      "repeat": 3,
+      "case": "story",
+      "differences": [],
+      "new_cache_hit": false,
+      "baseline_s": 13.88809837499997,
+      "candidate_s": 13.92484170900002,
+      "baseline_ttft_s": 0.9598584579999851,
+      "candidate_ttft_s": 0.9691015829999969
+    }
+  ],
+  "all": {
+    "pairs": 12,
+    "baseline_s": 134.10142150099986,
+    "candidate_s": 133.018783541,
+    "wall_reduction_pct": 0.8073277284326053
+  },
+  "hits": {
+    "pairs": 0,
+    "baseline_s": 0,
+    "candidate_s": 0,
+    "wall_reduction_pct": null
+  },
+  "misses": {
+    "pairs": 12,
+    "baseline_s": 134.10142150099986,
+    "candidate_s": 133.018783541,
+    "wall_reduction_pct": 0.8073277284326053
+  },
+  "per_repeat": {
+    "0": {
+      "pairs": 3,
+      "baseline_s": 31.956499041999997,
+      "candidate_s": 31.959404168,
+      "wall_reduction_pct": -0.009090876932993375
+    },
+    "1": {
+      "pairs": 3,
+      "baseline_s": 34.250788374999985,
+      "candidate_s": 33.076558375000005,
+      "wall_reduction_pct": 3.4283298449768296
+    },
+    "2": {
+      "pairs": 3,
+      "baseline_s": 34.200861249999974,
+      "candidate_s": 34.11032766499997,
+      "wall_reduction_pct": 0.26471141863424474
+    },
+    "3": {
+      "pairs": 3,
+      "baseline_s": 33.69327283399991,
+      "candidate_s": 33.87249333300002,
+      "wall_reduction_pct": -0.5319177507127071
+    }
+  },
+  "parity": true,
+  "note": "Wall latency, not a decode-kernel speedup. All repetitions retained."
+}

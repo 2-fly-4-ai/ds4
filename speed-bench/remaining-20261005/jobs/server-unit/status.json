@@ -1,0 +1,28 @@
+{
+  "job": "server-unit",
+  "command": [
+    "./ds4_test",
+    "--server"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/remaining-cache-gates",
+  "started_unix": 1791118614.867692,
+  "deadline_unix": 1791118734.867692,
+  "job_seconds": 120.0,
+  "requested_seconds": 120.0,
+  "initial_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 13.7393798828125
+  },
+  "initial_power": null,
+  "status": "passed",
+  "pid": 15066,
+  "pgid": 15066,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791118616.898228,
+  "peak_memory": {
+    "swap_mib": 5131.44,
+    "nonfile_gib": 13.7393798828125
+  },
+  "gpu_fault_logs": []
+}
