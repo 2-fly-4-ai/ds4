@@ -13,7 +13,7 @@ from campaign_run import active_workers, memory
 
 ap=argparse.ArgumentParser(description=__doc__)
 ap.add_argument("campaign",type=Path)
-ap.add_argument("mode",choices=("restore","api","controls"))
+ap.add_argument("mode",choices=("restore","restore-long","api","controls"))
 args=ap.parse_args()
 cfg=json.loads((args.campaign/"manifest.json").read_text())
 approved=cfg.get("approved_glm_low_workspace")
@@ -29,7 +29,8 @@ if Path(model).name!="GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf":
 root=Path(cfg["experiment_root"])
 env={k:v for k,v in os.environ.items() if not k.startswith(("DS4_","HOT_","QWEN_"))}
 env["DS4_GLM53_PREFILL_CHUNK"]="512"
-if args.mode=="restore":
+if args.mode in ("restore","restore-long"):
+    if args.mode=="restore-long": env["GLM_RESTORE_LONG"]="1"
     command=[str(root/"tests/test_glm_restore_contract"),model]
 else:
     job="glm-low-controls" if args.mode=="controls" else "glm-low-api"

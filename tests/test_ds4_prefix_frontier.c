@@ -35,6 +35,7 @@ static void compare_state(ds4_session *s,const ds4_session_snapshot *expected,co
 
 static void run_trace(ds4_session *s,float temp,prefix_trace *trace,bool record,uint64_t seed) {
     char err[512]={0}; uint64_t rng=seed; int done=0,round=0;
+    int route_counts[3]={0};
     while(done<PREFIX_TRACE_TOKENS) {
         int out[PREFIX_TRACE_TOKENS],cap=PREFIX_TRACE_TOKENS-done;
         int first=ds4_session_sample(s,temp,40,.95f,.05f,&rng);
@@ -46,6 +47,7 @@ static void run_trace(ds4_session *s,float temp,prefix_trace *trace,bool record,
             n=ds4_session_eval_speculative(s,first,cap,ds4_token_eos(s->engine),temp,40,.95f,.05f,&rng,out,cap,err,sizeof(err));
         else { CHECK(!ds4_session_eval(s,first,err,sizeof(err))); out[0]=first;n=1; }
         CHECK(n>0 && n<=cap);
+        CHECK((unsigned)route<3);route_counts[route]++;
         if(trace && record) {
             trace->counts[round]=n;trace->routes[round]=route;trace->rng[round]=rng;
             memcpy(trace->tokens+done,out,n*sizeof(int));
@@ -59,6 +61,8 @@ static void run_trace(ds4_session *s,float temp,prefix_trace *trace,bool record,
     }
     if(trace && record)trace->rounds=round;
     else if(trace)CHECK(trace->rounds==round);
+    printf("DS4_PREFIX_ROUTES record=%d scalar=%d lookup=%d neural=%d\n",
+           record,route_counts[0],route_counts[1],route_counts[2]);
 }
 
 typedef struct { ds4_session *s; ds4_session_snapshot anchor; int boundary,chunks; bool integrated,observe_only; } capture;
@@ -136,6 +140,10 @@ int main(int argc,char **argv) {
     ds4_engine_options opt={.model_path=argv[1],.backend=DS4_BACKEND_METAL,
         .context_size=8192,.power_percent=100,.warm_weights=true,
         .vision_path=argc==3?argv[2]:NULL};
+    if(getenv("DS4_PREFIX_DSPARK")) {
+        opt.mtp_path=getenv("DS4_PREFIX_DSPARK");
+        opt.dspark=true;opt.dspark_exact_sampling=true;
+    }
     ds4_engine *e=NULL;CHECK(!ds4_engine_open(&e,&opt));
     CHECK(!ds4_model_is_deepseek41());
     const char *note="Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n";

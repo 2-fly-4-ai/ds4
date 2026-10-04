@@ -27,7 +27,18 @@ int main(int argc,char **argv) {
     ds4_engine *e=NULL; CHECK(!ds4_engine_open(&e,&opt));
     CHECK(ds4_model_is_glm53());
     ds4_tokens prompt={0};
-    ds4_encode_chat_prompt(e,NULL,"Write a Python function that copies a file atomically and explain why it is safe.",DS4_THINK_NONE,&prompt);
+    const char *task="Write a Python function that copies a file atomically and explain why it is safe.";
+    const char *note="Reference note: the archive stores versioned documents with checksummed writes and recovery from committed transactions.\n";
+    char *long_task=NULL;
+    if(getenv("GLM_RESTORE_LONG")) {
+        long_task=calloc(1,50*strlen(note)+strlen(task)+1);CHECK(long_task);
+        for(int i=0;i<50;i++)strcat(long_task,note);
+        strcat(long_task,task);task=long_task;
+    }
+    ds4_encode_chat_prompt(e,NULL,task,DS4_THINK_NONE,&prompt);free(long_task);
+    CHECK(prompt.len<2048);
+    if(getenv("GLM_RESTORE_LONG"))CHECK(prompt.len>512);
+    printf("GLM_RESTORE_PROMPT tokens=%d chunk=512\n",prompt.len);
     ds4_session *s=NULL; CHECK(!ds4_session_create(&s,e,4096));
     CHECK(!ds4_session_sync(s,&prompt,err,sizeof(err)));
     ds4_session_snapshot initial={0},final={0}; save(s,&initial);
