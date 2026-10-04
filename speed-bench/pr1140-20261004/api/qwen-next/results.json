@@ -1,0 +1,986 @@
+[
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_10ec9b7e1d3be570d8a43e25892cd9a1",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.4979946669999995,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_2abf7c8d7cbd0d49c38a7553b64989aa",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.5360805829999995,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_ff8e841a6704d7ec14fd9b230aba4458",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.5200271670000012,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_f6312ef22fc669cc13f07afa6de9bab4",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.4519827910000007,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.1223744160000013,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the Atlantic, its white tower battered by waves that crashed with the force of cannon fire. Rain lashed horizontally against the reinforced glass of the lantern room, blurring the world outside into a chaotic swirl of gray and black, yet the great beam continued its rhythmic, unwavering sweep. Inside, the keeper watched the horizon with bated breath, knowing that this singular, piercing eye of light was the"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 2.2396755420000005,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_5f656f06de3010835e7f9cb546e78bbb",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.4283208340000009,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_26dfa6e6bbc9bf989edd97391c5597f9",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_ba01df4d911c59ac749437dcc3f523e1",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.445378999999999,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 24,
+      "total_tokens": 435,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.6524120420000017,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_210743ffa1411cc8c46fa4cee6f01a15",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_d8e95e307b4bf71df265c20e39de3211",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.699487916999999,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 24,
+      "total_tokens": 435,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.7724485839999993,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_d42a0f4d15302b11931ac47ebe0336fc",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_7528ee3713a2d739a9d540e0fa29774d",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.9575513750000013,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes found:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 25,
+      "total_tokens": 436,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.8283847920000014,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_1a4df04688d393ce979cbca0f5f7f060",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_44b088c822d93ebd5cd843bdb02ff653",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.0394618750000006,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes found:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 25,
+      "total_tokens": 436,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.8010241250000014,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.1536808750000027,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the Atlantic, its white tower battered by waves that crashed with the force of cannon fire. Rain lashed horizontally against the reinforced glass of the lantern room, blurring the world outside into a chaotic swirl of gray and black, yet the great beam continued its rhythmic, unwavering sweep. Inside, the keeper watched the horizon with bated breath, knowing that this singular, piercing eye of light was the"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 2.174476042000002,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_2fafe5c03a9a78f0b3480ac86cf5053b",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.385543792,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_fa1ee8cf0defc39dc45c6c1bd73896e7",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_57de6aef636eb58fc2447f1f8628e2c5",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.454570708999995,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 24,
+      "total_tokens": 435,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.6583144579999995,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_5acb85415202ec320f37c8abe80df564",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_af4856a43a5b4532e1bbbd01596e1f8f",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.7217986669999945,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 24,
+      "total_tokens": 435,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.7238621670000001,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_3a1693d0f6d91225ad19b818dc2291d7",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_f2771fb528c8ba6ce5fed725e03e6638",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.8527882500000032,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 24,
+      "total_tokens": 435,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.7539280840000018,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_b73a65e9996c6e312b286f2c687bd561",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_b1a30bf0a4042cf0a2f4886707f1ac33",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 53,
+      "total_tokens": 375,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.816108333999999,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both codes:\n\n- part1.txt: ALPHA721\n- part2.txt: BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 411,
+      "completion_tokens": 24,
+      "total_tokens": 435,
+      "prompt_tokens_details": {
+        "cached_tokens": 375,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 0.7522903750000012,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.1170808750000063,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the Atlantic, its white tower battered by waves that crashed with the force of cannon fire. Rain lashed horizontally against the reinforced glass of the lantern room, blurring the world outside into a chaotic swirl of gray and black, yet the great beam continued its rhythmic, unwavering sweep. Inside, the keeper watched the horizon with bated breath, knowing that this singular, piercing eye of light was the"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 2.1291565000000006,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_9a2fd5cd424694280dc26cc762b774e1",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3566805839999958,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_b8770a7f88f85f8dbe71c1d35034a326",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.0825329160000052,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_9f376577ab35ed190fd109b807d202a8",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.1404041249999963,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_ba7e99f8c6d634fe633dfea2066c2c1a",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.2519582910000011,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_f267d21689fee7912336e08f2a96ff74",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 26,
+      "total_tokens": 348,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3265256250000022,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.0721936659999969,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the Atlantic, its white tower battered by waves that crashed with the force of cannon fire. Rain lashed horizontally against the reinforced glass of the lantern room, blurring the world outside into a chaotic swirl of gray and black, yet the great beam continued its rhythmic, unwavering sweep. Inside, the keeper watched the horizon with bated breath, knowing that this singular, piercing eye of light was the"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 2.072604124999998,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_b20e3047238cf31b3fb392f719c6490e",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.353191540999994,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-single"
+  }
+]

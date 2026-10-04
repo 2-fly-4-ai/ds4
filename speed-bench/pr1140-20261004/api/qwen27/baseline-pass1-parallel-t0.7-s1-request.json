@@ -1,0 +1,44 @@
+{
+  "model": "qwen",
+  "temperature": 0.7,
+  "seed": 43,
+  "max_tokens": 128,
+  "stream": true,
+  "thinking": false,
+  "chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "stream_options": {
+    "include_usage": true
+  },
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are a coding assistant. Use read_file for both requested files in the same response, before answering. Do not invent contents."
+    },
+    {
+      "role": "user",
+      "content": "Read part1.txt and part2.txt now. Make two separate read_file calls in this turn, one for each file. After receiving both results, report both codes."
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read_file",
+        "description": "Read a project file.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    }
+  ]
+}

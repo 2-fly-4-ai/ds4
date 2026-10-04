@@ -1,0 +1,19 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/pr1140-tools/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+    "--ctx",
+    "8192",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "58239"
+  ],
+  "server_sha256": "0307b8d637c7cab007909b7140a39c749846ad8154be31bc2fddf1ad62563850",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf"
+  }
+}

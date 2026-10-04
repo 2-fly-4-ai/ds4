@@ -1,0 +1,986 @@
+[
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_c398a8bab95acda498b0c13f4f18a288",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.237755292,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_feb6590492d12ff68db61b0a3a049ec7",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 322,
+        "cache_write_tokens": 0
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3881502920000006,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_2860aca87db4b1b7ac00d73dd1962067",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 322,
+        "cache_write_tokens": 0
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.3028017080000005,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_a3feebc750113b3eb46cf51e4f6f7feb",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 322,
+        "cache_write_tokens": 0
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.336809917,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.2950040840000003,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the ocean, its stone walls groaning under the relentless assault of wind and rain. Each time the beam swept across the dark, churning waters, it carved a temporary path through the chaos, a defiant pulse of amber light that pierced the heavy, rain-lashed night. Waves crashed against the base with thunderous violence, sending plumes of white foam high into the air, yet the structure remained unyield"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 4.0947771249999985,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_f94cfcaf412a0b0dea4035e3211fe73b",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.9703514169999998,
+    "arm": "baseline",
+    "repeat": 0,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_1a03efee77fea6ce2c708fe5a93bf66e",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_0c06ed275019350bfa17f9e7f4f62e0d",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.0054968329999987,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files read successfully. Here are the codes:\n\n- **part1.txt**: `ALPHA721`\n- **part2.txt**: `BRAVO846`"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 38,
+      "total_tokens": 457,
+      "prompt_tokens_details": {
+        "cached_tokens": 384,
+        "cache_write_tokens": 35
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.868211167000002,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_029795a711c7b029a39d1b83a524215c",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_b376da2cc7ed07309776f97cfbb2c48b",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.4472832500000017,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files read successfully. Here are the codes:\n\n- **part1.txt**: `ALPHA721`\n- **part2.txt**: `BRAVO846`"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 38,
+      "total_tokens": 457,
+      "prompt_tokens_details": {
+        "cached_tokens": 384,
+        "cache_write_tokens": 35
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.8899663750000002,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_2e569c45c8ef698a935bbe047c44a2bc",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_fc2704d458e31d4510738f85f4a5a1bc",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.001600124999996,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files read successfully:\n\n- **part1.txt:** ALPHA721\n- **part2.txt:** BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 28,
+      "total_tokens": 447,
+      "prompt_tokens_details": {
+        "cached_tokens": 383,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.5753514170000003,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_26cfd76a59782d27360ff10c5fa6dc02",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_0e7bb3bc6143f2695674776b2d22f816",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.1058260000000004,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files read successfully:\n\n- **part1.txt:** ALPHA721\n- **part2.txt:** BRAVO846"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 28,
+      "total_tokens": 447,
+      "prompt_tokens_details": {
+        "cached_tokens": 383,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.6019720000000035,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "parallel-t0.7-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.3723176670000043,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the ocean, its stone walls groaning under the relentless assault of wind and rain. Each time the beam swept across the dark, churning waters, it carved a temporary path through the chaos, a defiant pulse of amber light that pierced the heavy, rain-lashed night. Waves crashed against the base with thunderous violence, sending plumes of white foam high into the air, yet the structure remained unyield"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 4.391727832999997,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_81e241267b9b2c94ee6c482461b43b70",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.1701451249999977,
+    "arm": "candidate",
+    "repeat": 0,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_3b2de6009a5c55625331f81aa4b98083",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_f61cc624a66d918a24679e86cdab3818",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.3887967500000045,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files read successfully. Here are the codes:\n\n- **part1.txt**: `ALPHA721`\n- **part2.txt**: `BRAVO846`"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 38,
+      "total_tokens": 457,
+      "prompt_tokens_details": {
+        "cached_tokens": 384,
+        "cache_write_tokens": 35
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.897490665999996,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_9a708dc8226ff382bbb62461a49ee627",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_03b6003855f892dc5009671fcdad5995",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.4494675830000006,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files read successfully. Here are the codes:\n\n- **part1.txt**: `ALPHA721`\n- **part2.txt**: `BRAVO846`"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 38,
+      "total_tokens": 457,
+      "prompt_tokens_details": {
+        "cached_tokens": 384,
+        "cache_write_tokens": 35
+      }
+    },
+    "finish": "stop",
+    "wall_s": 2.0171260410000045,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_e6928de1165aa0c55cedec82fa410188",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_06c010c8c3722f132266202898ee9e02",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.170791792000003,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files have been read. Here are the codes:\n\n- **part1.txt:** `ALPHA721`\n- **part2.txt:** `BRAVO846`"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 39,
+      "total_tokens": 458,
+      "prompt_tokens_details": {
+        "cached_tokens": 383,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.8923486669999932,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s0-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_5b5305c429fae0a7926e93339afdad56",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        },
+        {
+          "id": "call_bb30195a9ca017abb33568dddf82715d",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part2.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 61,
+      "total_tokens": 383,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 3.2300326249999927,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "Both files have been read. Here are the codes:\n\n- **part1.txt:** `ALPHA721`\n- **part2.txt:** `BRAVO846`"
+    },
+    "usage": {
+      "prompt_tokens": 419,
+      "completion_tokens": 39,
+      "total_tokens": 458,
+      "prompt_tokens_details": {
+        "cached_tokens": 383,
+        "cache_write_tokens": 36
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.9943181659999993,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "parallel-t0.7-s1-followup"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.4585430420000023,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the ocean, its stone walls groaning under the relentless assault of wind and rain. Each time the beam swept across the dark, churning waters, it carved a temporary path through the chaos, a defiant pulse of amber light that pierced the heavy, rain-lashed night. Waves crashed against the base with thunderous violence, sending plumes of white foam high into the air, yet the structure remained unyield"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 4.825645125000008,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_ccead1896f6ec207f8ae722484601505",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.3636916250000013,
+    "arm": "candidate",
+    "repeat": 1,
+    "case": "control-single"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_f9b3bcae87c9cbef8acf3d729b656236",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 322
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.8696777920000045,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_dc35b39bf3c9cb68cb21193cc70bba3c",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 322,
+        "cache_write_tokens": 0
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.146642749999998,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_ddd2a41d2afd60e3ad7f4fdf6e61e1be",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 322,
+        "cache_write_tokens": 0
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.6170116249999893,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0.7-s0"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "I'll read both files now.",
+      "tool_calls": [
+        {
+          "id": "call_028afcdd56278b54d78e448626bda40a",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"part1.txt\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 322,
+      "completion_tokens": 34,
+      "total_tokens": 356,
+      "prompt_tokens_details": {
+        "cached_tokens": 322,
+        "cache_write_tokens": 0
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 1.6609789590000048,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "parallel-t0.7-s1"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "```python\ndef unique_items(lst):\n    seen = set()\n    result = []\n    for item in lst:\n        if item not in seen:\n            seen.add(item)\n            result.append(item)\n    return result\n```"
+    },
+    "usage": {
+      "prompt_tokens": 30,
+      "completion_tokens": 52,
+      "total_tokens": 82,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 30
+      }
+    },
+    "finish": "stop",
+    "wall_s": 1.6177615000000003,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-code"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "The lighthouse stood as a solitary sentinel against the churning fury of the ocean, its stone walls groaning under the relentless assault of wind and rain. Each time the beam swept across the dark, churning waters, it carved a temporary path through the chaos, a defiant pulse of amber light that pierced the heavy, rain-lashed night. Waves crashed against the base with thunderous violence, sending plumes of white foam high into the air, yet the structure remained unyield"
+    },
+    "usage": {
+      "prompt_tokens": 24,
+      "completion_tokens": 96,
+      "total_tokens": 120,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 24
+      }
+    },
+    "finish": "length",
+    "wall_s": 5.450459458000012,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-prose"
+  },
+  {
+    "message": {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_70a7dbe0cff9a514aa4fa945bf3377bf",
+          "type": "function",
+          "function": {
+            "name": "read_file",
+            "arguments": "{\"path\":\"package.json\"}"
+          }
+        }
+      ]
+    },
+    "usage": {
+      "prompt_tokens": 276,
+      "completion_tokens": 25,
+      "total_tokens": 301,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "cache_write_tokens": 276
+      }
+    },
+    "finish": "tool_calls",
+    "wall_s": 2.706485541999996,
+    "arm": "baseline",
+    "repeat": 1,
+    "case": "control-single"
+  }
+]

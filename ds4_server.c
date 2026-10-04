@@ -5980,6 +5980,104 @@ static void observe_tool_markers(const char *scan, bool *saw_start,
     }
 }
 
+/* PR #1140: Qwen/GLM wrap EACH call, not the whole turn. Keep decoding
+ * between wrappers until EOS or non-tool text. This recognizer is separate
+ * from DSML's sampling tracker so our existing temperature/MTP policy stays
+ * unchanged. In particular, quoted control markers inside values are data. */
+typedef enum {
+    WRAPPED_TOOL_SEARCH, WRAPPED_TOOL_CALL, WRAPPED_TOOL_VALUE,
+    WRAPPED_TOOL_BETWEEN, WRAPPED_TOOL_DONE
+} wrapped_tool_mode;
+
+typedef struct {
+    server_model_syntax syntax;
+    wrapped_tool_mode mode;
+    size_t pos, calls_end;
+    bool started;
+} wrapped_tool_tracker;
+
+static bool uses_wrapped_tool_calls(server_model_syntax syntax) {
+    return syntax == SERVER_MODEL_SYNTAX_QWEN || syntax == SERVER_MODEL_SYNTAX_GLM;
+}
+
+/* 0=mismatch, 1=partial, 2=complete; never inspect unreceived bytes. */
+static int wrapped_tool_lit(const char *raw, size_t len, size_t pos, const char *lit) {
+    size_t n = strlen(lit), available = len - pos;
+    size_t compare = available < n ? available : n;
+    if (memcmp(raw + pos, lit, compare)) return 0;
+    return available < n ? 1 : 2;
+}
+
+static void wrapped_tool_update(wrapped_tool_tracker *t, const char *raw,
+                                 size_t len, bool first_only) {
+    const char *value_start = t->syntax == SERVER_MODEL_SYNTAX_QWEN ?
+        "<parameter=" : "<arg_value>";
+    const char *value_end = t->syntax == SERVER_MODEL_SYNTAX_QWEN ?
+        "</parameter>" : "</arg_value>";
+    while (t->pos < len && t->mode != WRAPPED_TOOL_DONE) {
+        if (t->mode == WRAPPED_TOOL_SEARCH || t->mode == WRAPPED_TOOL_BETWEEN) {
+            if (isspace((unsigned char)raw[t->pos])) { t->pos++; continue; }
+            int match = wrapped_tool_lit(raw, len, t->pos, "<tool_call>");
+            if (match == 1) return;
+            if (match == 2) {
+                t->pos += strlen("<tool_call>");
+                t->mode = WRAPPED_TOOL_CALL;
+                t->started = true;
+            } else if (t->mode == WRAPPED_TOOL_BETWEEN) {
+                t->mode = WRAPPED_TOOL_DONE;
+            } else t->pos++;
+            continue;
+        }
+        if (t->mode == WRAPPED_TOOL_VALUE) {
+            int match = wrapped_tool_lit(raw, len, t->pos, value_end);
+            if (match == 1) return;
+            if (match == 2) {
+                t->pos += strlen(value_end);
+                t->mode = WRAPPED_TOOL_CALL;
+            } else t->pos++;
+            continue;
+        }
+        int end = wrapped_tool_lit(raw, len, t->pos, "</tool_call>");
+        if (end == 1) return;
+        if (end == 2) {
+            t->pos += strlen("</tool_call>");
+            t->calls_end = t->pos;
+            t->mode = WRAPPED_TOOL_BETWEEN;
+            if (first_only) return;
+            continue;
+        }
+        int value = wrapped_tool_lit(raw, len, t->pos, value_start);
+        if (value == 1) return;
+        if (value == 2) {
+            const char *tag_end = memchr(raw + t->pos, '>', len - t->pos);
+            if (!tag_end) return;
+            t->pos = (size_t)(tag_end - raw) + 1;
+            t->mode = WRAPPED_TOOL_VALUE;
+        } else t->pos++;
+    }
+}
+
+static const char *wrapped_tool_close(const char *body, server_model_syntax syntax) {
+    wrapped_tool_tracker t = {.syntax = syntax, .mode = WRAPPED_TOOL_CALL};
+    wrapped_tool_update(&t, body, strlen(body), true);
+    return t.calls_end ? body + t.calls_end - strlen("</tool_call>") : NULL;
+}
+
+/* Retain whitespace (it is replayable), but never publish a partial second
+ * call or trailing prose as a completed tool. A discarded suffix must not be
+ * associated with a visible-text/live-KV shortcut. */
+static bool wrapped_tool_finish(const wrapped_tool_tracker *t, buf *text,
+                                 const char **finish, bool *discarded) {
+    if (!t->calls_end || t->calls_end > text->len || !strcmp(*finish, "error")) return false;
+    size_t keep = t->calls_end;
+    while (keep < text->len && isspace((unsigned char)text->ptr[keep])) keep++;
+    *discarded = keep < text->len;
+    text->len = keep;
+    text->ptr[keep] = '\0';
+    *finish = "tool_calls";
+    return true;
+}
+
 static size_t trim_tool_separator_ws(const char *raw, size_t start, size_t limit) {
     while (limit > start && isspace((unsigned char)raw[limit - 1])) limit--;
     return limit;
@@ -6456,7 +6554,7 @@ static bool parse_glm_generated_message_ex(const char *text,
         if (strncmp(p, tool_start, strlen(tool_start)) != 0) break;
         p += strlen(tool_start);
 
-        const char *close = strstr(p, tool_end);
+        const char *close = wrapped_tool_close(p, SERVER_MODEL_SYNTAX_GLM);
         if (!close) return false;
         const char *arg = strstr(p, arg_key_start);
         if (arg && arg > close) arg = NULL;
@@ -6635,7 +6733,7 @@ static bool parse_qwen_generated_message_ex(const char *text,
         p = skip_ascii_ws(p);
         if (strncmp(p, tool_start, strlen(tool_start)) != 0) break;
         p += strlen(tool_start);
-        const char *close = strstr(p, tool_end);
+        const char *close = wrapped_tool_close(p, SERVER_MODEL_SYNTAX_QWEN);
         if (!close) return false;
         p = skip_ascii_ws(p);
         if (strncmp(p, fn_start, strlen(fn_start)) != 0) return false;
@@ -12045,6 +12143,8 @@ static bool server_glm_prompt_lookup_sampling_enabled(float temperature) {
 typedef struct {
     ds4_engine *engine;
     dsml_decode_tracker tracker;
+    wrapped_tool_tracker wrapped;
+    bool wrapped_enabled;
     buf text;
     bool sampled;
     bool request_sampled;
@@ -12055,6 +12155,10 @@ static bool server_qwen_tool_stop_after_piece(server_qwen_tool_boundary *b,
                                               const char *piece, size_t len) {
     buf_append(&b->text, piece, len);
     dsml_decode_tracker_update(&b->tracker, b->text.ptr, b->text.len);
+    if (b->wrapped_enabled) {
+        wrapped_tool_update(&b->wrapped, b->text.ptr, b->text.len, false);
+        if (b->wrapped.mode == WRAPPED_TOOL_DONE) return true;
+    }
     const dsml_decode_state state = b->tracker.decode;
     const bool sampled_next = b->request_sampled &&
         (!dsml_decode_state_is_tool(state) ||
@@ -12878,9 +12982,8 @@ static void remember_thinking_checkpoint(server *s, server_slot *slot,
     free(visible);
 }
 
-/* Match clients that omit reasoning, while keeping the exact sampled KV.
- * Tool decoding stops at </tool_call>, BEFORE the assistant end token. Leave
- * <|im_end|> out of the visible key so the next suffix actually evaluates it. */
+/* Match clients that omit reasoning. The caller checks whether the sampled
+ * frontier ends at the raw calls or has also committed the assistant EOS. */
 static char *build_qwen_tool_turn_visible_text(const request *r,
                                                const char *finish,
                                                bool inside_thinking,
@@ -12912,6 +13015,29 @@ static bool remember_qwen_tool_turn_visible_checkpoint(server *s, server_slot *s
     char *visible = build_qwen_tool_turn_visible_text(&j->req, finish,
                                                      inside_thinking, content, calls);
     if (!visible) return false;
+    /* A verifier may commit EOS; conversely, trailing text/partial calls may
+     * have been dropped from the response. Never bind those different live
+     * frontiers to the same visible key. Only detokenize the bounded tail. */
+    const ds4_tokens *tokens = ds4_session_tokens(slot->session);
+    size_t want = strlen(calls->raw_tool_text) + strlen("<|im_end|>");
+    int count = tokens->len;
+    if ((size_t)count > want) count = (int)want;
+    ds4_tokens tail = {.v = tokens->v + tokens->len - count, .len = count};
+    size_t tail_len = 0;
+    char *live_tail = render_tokens_text(s->engine, &tail, &tail_len);
+    size_t raw_len = strlen(calls->raw_tool_text), eos_len = strlen("<|im_end|>");
+    bool eos = tail_len >= eos_len && !memcmp(live_tail + tail_len - eos_len, "<|im_end|>", eos_len);
+    size_t end = eos ? tail_len - eos_len : tail_len;
+    bool matches = end >= raw_len && !memcmp(live_tail + end - raw_len, calls->raw_tool_text, raw_len);
+    free(live_tail);
+    if (!matches) { free(visible); return false; }
+    if (eos) {
+        buf with_eos = {0};
+        buf_puts(&with_eos, visible);
+        buf_puts(&with_eos, "<|im_end|>");
+        free(visible);
+        visible = buf_take(&with_eos);
+    }
     thinking_live_remember(s, slot, visible);
     server_log(DS4_LOG_KVCACHE,
                "ds4-server: qwen tool-turn visible checkpoint remembered ctx=%s live=%d visible=%zu",
@@ -13861,6 +13987,10 @@ decode_again:
     bool saw_tool_start = false;
     bool saw_tool_end = false;
     bool saw_orphan_tool_end = false;
+    bool tool_tail_discarded = false;
+    const bool wrapped_tools = j->req.kind == REQ_CHAT && j->req.has_tools &&
+        uses_wrapped_tool_calls(j->req.model_syntax);
+    wrapped_tool_tracker wrapped = {.syntax = j->req.model_syntax};
     size_t tool_scan_from = 0;
     int next_tool_progress = 128;
     int next_decode_log = 50;
@@ -14075,6 +14205,9 @@ hybrid_chain_again:
             if (qwen_serial && j->req.kind == REQ_CHAT && j->req.has_tools) {
                 boundary.engine = s->engine;
                 boundary.tracker = dsml_tracker;
+                boundary.wrapped = wrapped;
+                boundary.wrapped_enabled = wrapped_tools &&
+                    !(thinking_gates_tool_markers && thinking.inside);
                 boundary.sampled = temperature > 0.0f;
                 boundary.request_sampled = request_sampled;
                 boundary.think_mode = j->req.think_mode;
@@ -14248,13 +14381,20 @@ hybrid_chain_again:
                         tool_scan_from = think_end ? (size_t)((think_end + 8) - text.ptr) : text.len;
                         if (tool_scan_from > text.len) tool_scan_from = text.len;
                         tool_scan_waiting_for_think_close = false;
+                        if (wrapped_tools) wrapped.pos = tool_scan_from;
                     }
                     if (tool_scan_from > text.len) tool_scan_from = text.len;
                     const char *tool_scan = text.ptr ? text.ptr + tool_scan_from : "";
                     bool orphan_end = false;
                     bool old_start = saw_tool_start;
                     bool old_end = saw_tool_end;
-                    observe_tool_markers(tool_scan, &saw_tool_start, &saw_tool_end, &orphan_end);
+                    if (wrapped_tools) {
+                        wrapped_tool_update(&wrapped, text.ptr, text.len, false);
+                        saw_tool_start = wrapped.started;
+                        saw_tool_end = wrapped.mode == WRAPPED_TOOL_DONE;
+                    } else {
+                        observe_tool_markers(tool_scan, &saw_tool_start, &saw_tool_end, &orphan_end);
+                    }
                     if (orphan_end && !saw_orphan_tool_end) {
                         saw_orphan_tool_end = true;
                         server_log(DS4_LOG_WARNING,
@@ -14346,6 +14486,16 @@ hybrid_chain_again:
     if (g_stop_requested && strcmp(finish, "error") != 0) {
         finish = "error";
         snprintf(err, sizeof(err), "shutdown requested");
+    }
+
+    if (wrapped_tools && wrapped_tool_finish(&wrapped, &text, &finish, &tool_tail_discarded)) {
+        saw_tool_end = true;
+        if (tool_tail_discarded) {
+            pthread_mutex_lock(&s->inference_mu);
+            ds4_session_invalidate(slot->session);
+            pthread_mutex_unlock(&s->inference_mu);
+            request_live_state_clear(s, slot);
+        }
     }
 
     if (j->req.kind == REQ_CHAT && j->req.has_tools &&
@@ -14607,7 +14757,7 @@ hybrid_chain_again:
                  parsed_reasoning, &parsed_calls, now_sec() - t0);
 
     if (j->req.api == API_RESPONSES) {
-        if (strcmp(final_finish, "error") && strcmp(final_finish, "length")) {
+        if (!tool_tail_discarded && strcmp(final_finish, "error") && strcmp(final_finish, "length")) {
             /* Store the post-turn visible transcript plus the live token
              * frontier.  The next Responses request may replay only this
              * visible surface, while the real session also contains hidden
@@ -14629,7 +14779,7 @@ hybrid_chain_again:
         }
     }
     if (j->req.api == API_ANTHROPIC) {
-        if (parsed_calls.len && strcmp(final_finish, "error") &&
+        if (!tool_tail_discarded && parsed_calls.len && strcmp(final_finish, "error") &&
             strcmp(final_finish, "length"))
         {
             anthropic_live_remember(s, slot, &parsed_calls);
@@ -14638,7 +14788,7 @@ hybrid_chain_again:
         }
     }
 
-    if (j->req.kind == REQ_CHAT && parsed_calls.len &&
+    if (!tool_tail_discarded && j->req.kind == REQ_CHAT && parsed_calls.len &&
         j->req.api != API_RESPONSES &&
         should_canonicalize_tool_checkpoint(s, &parsed_calls))
     {
@@ -14652,7 +14802,7 @@ hybrid_chain_again:
                                      parsed_content ? parsed_content : "",
                                      parsed_reasoning, &parsed_calls);
         thinking_live_clear(s, slot);
-    } else if (parsed_calls.len) {
+    } else if (parsed_calls.len && !tool_tail_discarded) {
         if (!remember_qwen_tool_turn_visible_checkpoint(
                 s, slot, j, ctx_span, finish, thinking.inside,
                 parsed_content ? parsed_content : "",
@@ -18964,6 +19114,165 @@ static void test_qwen_parallel_tool_calls_parse_and_replay(void) {
     tool_calls_free(&calls);
 }
 
+static void test_wrapped_parallel_tool_turns(void) {
+    for (int qwen = 0; qwen < 2; qwen++) {
+        server_model_syntax syntax = qwen ? SERVER_MODEL_SYNTAX_QWEN : SERVER_MODEL_SYNTAX_GLM;
+        const char *one = qwen ?
+            "<tool_call><function=read_file><parameter=path>part1.txt</parameter></function></tool_call>" :
+            "<tool_call>read_file<arg_key>path</arg_key><arg_value>part1.txt</arg_value></tool_call>";
+        const char *two = qwen ?
+            "<tool_call><function=write><parameter=content>literal </tool_call> <tool_call> </think></parameter></function></tool_call>" :
+            "<tool_call>write<arg_key>content</arg_key><arg_value>literal </tool_call> <tool_call> </think></arg_value></tool_call>";
+        buf raw = {0}; buf_puts(&raw, one); size_t first = raw.len;
+        buf_puts(&raw, "\n \t"); buf_puts(&raw, two); size_t second = raw.len;
+        buf_puts(&raw, "\n");
+        /* Every byte split and larger arbitrary chunks must retain the same
+         * two structural closes, ignoring literal markers inside the value. */
+        for (size_t chunk = 1; chunk <= raw.len; chunk++) {
+            wrapped_tool_tracker t = {.syntax = syntax};
+            for (size_t end = 0; end < raw.len;) {
+                end = end + chunk < raw.len ? end + chunk : raw.len;
+                wrapped_tool_update(&t, raw.ptr, end, false);
+                TEST_ASSERT(t.mode != WRAPPED_TOOL_DONE);
+                TEST_ASSERT(t.calls_end == (end >= second ? second : end >= first ? first : 0));
+            }
+            TEST_ASSERT(t.mode == WRAPPED_TOOL_BETWEEN && t.started);
+            for (int length = 0; length < 2; length++) {
+                buf final = {0}; buf_puts(&final, raw.ptr);
+                const char *finish = length ? "length" : "stop"; bool discarded = true;
+                TEST_ASSERT(wrapped_tool_finish(&t, &final, &finish, &discarded));
+                TEST_ASSERT(!strcmp(finish, "tool_calls") && !discarded && final.len == raw.len);
+                buf_free(&final);
+            }
+        }
+        char *content = NULL, *reasoning = NULL; tool_calls calls = {0};
+        TEST_ASSERT(parse_generated_message_ex_for_syntax(syntax, raw.ptr, false, &content, &reasoning, &calls));
+        TEST_ASSERT(calls.len == 2);
+        TEST_ASSERT(calls.len == 2 && strstr(calls.v[1].arguments, "literal </tool_call> <tool_call> </think>"));
+        buf replay = {0}; append_tool_calls_text_for_syntax(&replay, syntax, &calls, NULL);
+        TEST_ASSERT(replay.ptr && !strcmp(replay.ptr, raw.ptr));
+        buf_free(&replay); free(content); free(reasoning); tool_calls_free(&calls);
+
+        const char *tails[] = {"<", "<tool_call>", "<tool_call><function=unfinished>", "trailing prose"};
+        for (size_t i = 0; i < sizeof(tails)/sizeof(tails[0]); i++) {
+            wrapped_tool_tracker t = {.syntax = syntax};
+            buf final = {0}; buf_puts(&final, raw.ptr); buf_puts(&final, tails[i]);
+            wrapped_tool_update(&t, final.ptr, final.len, false);
+            const char *finish = "length"; bool discarded = false;
+            TEST_ASSERT(wrapped_tool_finish(&t, &final, &finish, &discarded));
+            TEST_ASSERT(discarded && final.len == raw.len && !strcmp(final.ptr, raw.ptr));
+            buf_free(&final);
+        }
+        wrapped_tool_tracker t = {.syntax = syntax};
+        wrapped_tool_update(&t, raw.ptr, raw.len, false);
+        const char *error = "error"; bool discarded = false;
+        TEST_ASSERT(!wrapped_tool_finish(&t, &raw, &error, &discarded));
+        TEST_ASSERT(!strcmp(error, "error"));
+        buf_free(&raw);
+    }
+    TEST_ASSERT(!uses_wrapped_tool_calls(SERVER_MODEL_SYNTAX_DEEPSEEK));
+    TEST_ASSERT(!uses_wrapped_tool_calls(SERVER_MODEL_SYNTAX_DEEPSEEK41));
+}
+
+static void test_wrapped_parallel_openai_stream(void) {
+    for (int qwen = 0; qwen < 2; qwen++) {
+        int sv[2]; TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+        request r; request_init(&r, REQ_CHAT, 256);
+        r.api = API_OPENAI; r.stream = true; r.has_tools = true;
+        r.think_mode = DS4_THINK_NONE;
+        r.model_syntax = qwen ? SERVER_MODEL_SYNTAX_QWEN : SERVER_MODEL_SYNTAX_GLM;
+        const char *raw = qwen ?
+            "<tool_call><function=first></function></tool_call>\n<tool_call><function=second></function></tool_call>" :
+            "<tool_call>first</tool_call>\n<tool_call>second</tool_call>";
+        openai_stream st; openai_stream_start(&r, &st);
+        for (size_t n = 1; n <= strlen(raw); n++)
+            TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "parallel", &st, raw, n, false));
+        tool_calls calls = {0}; char *content = NULL, *reasoning = NULL;
+        TEST_ASSERT(parse_generated_message_ex_for_syntax(r.model_syntax, raw, false, &content, &reasoning, &calls));
+        TEST_ASSERT(calls.len == 2 && !st.tool.emitted_any);
+        TEST_ASSERT(openai_sse_finish_live(sv[0], NULL, &r, "parallel", &st, raw, strlen(raw), &calls, "tool_calls", 10, 30));
+        shutdown(sv[0], SHUT_WR); char *out = read_socket_text(sv[1]);
+        TEST_ASSERT(strstr(out, "\"name\":\"first\"") && strstr(out, "\"name\":\"second\""));
+        TEST_ASSERT(strstr(out, "\"index\":1") && strstr(out, "parallel_tool_1"));
+        TEST_ASSERT(strstr(out, "\"finish_reason\":\"tool_calls\"") && !strstr(out, "<tool_call>"));
+        const char *first = strstr(out, "\"name\":\"first\"");
+        TEST_ASSERT(first && !strstr(first + 1, "\"name\":\"first\""));
+        free(out); free(content); free(reasoning); tool_calls_free(&calls);
+        openai_stream_free(&st); request_free(&r); close(sv[0]); close(sv[1]);
+    }
+}
+
+static void test_wrapped_parallel_other_streams(void) {
+    for (int qwen = 0; qwen < 2; qwen++) {
+        for (int responses = 0; responses < 2; responses++) {
+            int sv[2]; TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+            request r; request_init(&r, REQ_CHAT, 256);
+            r.api = responses ? API_RESPONSES : API_ANTHROPIC;
+            r.stream = true; r.has_tools = true; r.think_mode = DS4_THINK_NONE;
+            r.model_syntax = qwen ? SERVER_MODEL_SYNTAX_QWEN : SERVER_MODEL_SYNTAX_GLM;
+            const char *raw = qwen ?
+                "<tool_call><function=first></function></tool_call>\n<tool_call><function=second></function></tool_call>" :
+                "<tool_call>first</tool_call>\n<tool_call>second</tool_call>";
+            tool_calls calls = {0}; char *content = NULL, *reasoning = NULL;
+            TEST_ASSERT(parse_generated_message_ex_for_syntax(r.model_syntax, raw, false, &content, &reasoning, &calls));
+            TEST_ASSERT(calls.len == 2);
+            calls.v[0].id = xstrdup("call_first"); calls.v[1].id = xstrdup("call_second");
+            if (responses) {
+                responses_stream st; responses_stream_init(&r, &st);
+                for (size_t n = 1; n <= strlen(raw); n++)
+                    TEST_ASSERT(responses_sse_stream_update(sv[0], &r, &st, raw, n, false));
+                TEST_ASSERT(responses_sse_finish_live(sv[0], &r, &st, raw, strlen(raw),
+                    NULL, &calls, "tool_calls", 10, 30, 1234));
+                responses_stream_free(&st);
+            } else {
+                anthropic_stream st;
+                TEST_ASSERT(anthropic_sse_start_live(sv[0], &r, "parallel", 10, &st));
+                for (size_t n = 1; n <= strlen(raw); n++)
+                    TEST_ASSERT(anthropic_sse_stream_update(sv[0], NULL, &r, "parallel", &st, raw, n, false));
+                TEST_ASSERT(anthropic_sse_finish_live(sv[0], NULL, &r, "parallel", &st,
+                    raw, strlen(raw), &calls, "tool_calls", 30));
+                anthropic_stream_free(&st);
+            }
+            shutdown(sv[0], SHUT_WR); char *out = read_socket_text(sv[1]);
+            TEST_ASSERT(strstr(out, "\"name\":\"first\"") && strstr(out, "\"name\":\"second\""));
+            TEST_ASSERT(strstr(out, "call_first") && strstr(out, "call_second"));
+            TEST_ASSERT(!strstr(out, "<tool_call>"));
+            TEST_ASSERT(strstr(out, responses ? "response.completed" : "message_stop"));
+            TEST_ASSERT(strstr(out, responses ? "\"output_index\":1" : "\"stop_reason\":\"tool_use\""));
+            free(out); free(content); free(reasoning); tool_calls_free(&calls);
+            request_free(&r); close(sv[0]); close(sv[1]);
+        }
+    }
+}
+
+static void test_wrapped_tool_partial_and_reasoning(void) {
+    for (int qwen = 0; qwen < 2; qwen++) {
+        server_model_syntax syntax = qwen ? SERVER_MODEL_SYNTAX_QWEN : SERVER_MODEL_SYNTAX_GLM;
+        const char *partial[] = {"plain answer", "<tool_call>", "<tool_call><arg_value>x", "<tool_cal"};
+        for (size_t i = 0; i < sizeof(partial)/sizeof(partial[0]); i++) {
+            buf raw = {0}; buf_puts(&raw, partial[i]);
+            wrapped_tool_tracker t = {.syntax = syntax};
+            wrapped_tool_update(&t, raw.ptr, raw.len, false);
+            const char *finish = "length"; bool discarded = false;
+            TEST_ASSERT(!wrapped_tool_finish(&t, &raw, &finish, &discarded));
+            TEST_ASSERT(!strcmp(raw.ptr, partial[i]) && !strcmp(finish, "length") && !discarded);
+            buf_free(&raw);
+        }
+        const char *call = qwen ? "<tool_call><function=read></function></tool_call>" :
+                                  "<tool_call>read</tool_call>";
+        buf raw = {0}; buf_puts(&raw, "<think>Example <tool_call>not a call</tool_call></think>");
+        /* Generation advances the recognizer past reasoning before feeding it. */
+        wrapped_tool_tracker t = {.syntax = syntax, .pos = raw.len};
+        buf_puts(&raw, call); buf_puts(&raw, call); buf_puts(&raw, call);
+        wrapped_tool_update(&t, raw.ptr, raw.len, false);
+        TEST_ASSERT(t.calls_end == raw.len && t.mode == WRAPPED_TOOL_BETWEEN);
+        char *content = NULL, *reasoning = NULL; tool_calls calls = {0};
+        TEST_ASSERT(parse_generated_message_ex_for_syntax(syntax, raw.ptr, true, &content, &reasoning, &calls));
+        TEST_ASSERT(calls.len == 3 && reasoning && strstr(reasoning, "not a call"));
+        free(content); free(reasoning); tool_calls_free(&calls); buf_free(&raw);
+    }
+}
+
 static void test_qwen_plain_answer_keeps_trailing_whitespace(void) {
     chat_msg plain = {0};
     plain.role = xstrdup("assistant");
@@ -22385,6 +22694,10 @@ static void ds4_server_unit_tests_run(void) {
     test_qwen_tool_checkpoint_round_trip();
     test_qwen_sampled_tool_text_after_think_renders_exactly();
     test_qwen_parallel_tool_calls_parse_and_replay();
+    test_wrapped_parallel_tool_turns();
+    test_wrapped_parallel_openai_stream();
+    test_wrapped_parallel_other_streams();
+    test_wrapped_tool_partial_and_reasoning();
     test_qwen_plain_answer_keeps_trailing_whitespace();
     test_qwen_checkpoint_suffix_matches_render();
     test_qwen_thinking_visible_text_matches_render();

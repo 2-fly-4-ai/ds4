@@ -1,0 +1,308 @@
+{
+  "recorded_unix": 1791098722.1288478,
+  "head": "6db18d5d3676aadcfc6fcab63f3e1a41029f6b86",
+  "main_tracked_diff": "",
+  "profiles": {
+    "deepseek-v4": {
+      "model_id": "deepseek-v4-flash",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AOutQ4K-L27-42-chat-v2-imatrix-0731.gguf",
+      "extra": [],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "deepseek-v4-vision": {
+      "model_id": "deepseek-v4-flash",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf",
+      "extra": [
+        "--vision",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4-Flash-Vision-Encoder.gguf"
+      ],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "deepseek-v41": {
+      "model_id": "deepseek-v4.1-flash",
+      "context": 16384,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4.1-Flash-IQ2XXS-w2Q2K.gguf",
+      "extra": [
+        "--engram",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4.1-Flash-Engram.gguf",
+        "--vision",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4.1-Flash-Vision-Encoder.gguf",
+        "--ssd-streaming",
+        "--ssd-streaming-cold",
+        "--ssd-streaming-cache-experts",
+        "16GB"
+      ],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "glm53": {
+      "model_id": "glm-5.3-flash",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf",
+      "extra": [
+        "--mtp",
+        "--mtp-exact-sampling"
+      ],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "glm53-vision": {
+      "model_id": "glm-5.3-flash",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf",
+      "extra": [
+        "--mtp",
+        "--mtp-exact-sampling",
+        "--vision",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Vision-Encoder.gguf"
+      ],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "qwen-next": {
+      "model_id": "qwen3.8-flash-next",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf",
+      "extra": [
+        "--ple",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+        "--mtp",
+        "--mtp-exact-sampling"
+      ],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "qwen-next-vision": {
+      "model_id": "qwen3.8-flash-next",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf",
+      "extra": [
+        "--ple",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+        "--mtp",
+        "--mtp-exact-sampling",
+        "--vision",
+        "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/mmproj-Qwen3.8-Flash-Next-F16.gguf"
+      ],
+      "disk_kv": true,
+      "mtp_head": null
+    },
+    "qwen35": {
+      "model_id": "qwen",
+      "context": 262144,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/35b-mtp/Qwen3.6-35B-A3B-Q8_0.gguf",
+      "extra": [],
+      "disk_kv": false,
+      "mtp_head": null
+    },
+    "qwen27-q8": {
+      "model_id": "qwen",
+      "context": 131072,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+      "extra": [],
+      "disk_kv": false,
+      "mtp_head": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf"
+    },
+    "qwen27-q4": {
+      "model_id": "qwen",
+      "context": 131072,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q4_64A.gguf",
+      "extra": [],
+      "disk_kv": false,
+      "mtp_head": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf"
+    },
+    "darkstar-qwen27": {
+      "model_id": "qwen",
+      "context": 131072,
+      "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+      "extra": [],
+      "disk_kv": false,
+      "mtp_head": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf"
+    }
+  },
+  "artifacts": {
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AOutQ4K-L27-42-chat-v2-imatrix-0731.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/DeepSeek-V4-Flash-IQ2XXS-w2Q2K-AOutQ4K-L27-42-chat-v2-imatrix-0731.gguf",
+      "size": 86183240576,
+      "mtime_ns": 1788186843964284956,
+      "inode": 10445911,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf",
+      "size": 86183240864,
+      "mtime_ns": 1788272760501237403,
+      "inode": 10929100,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4-Flash-Vision-Encoder.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/DeepSeek-V4-Flash-Vision-Encoder.gguf",
+      "size": 932857760,
+      "mtime_ns": 1788272306787937839,
+      "inode": 10925276,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4.1-Flash-IQ2XXS-w2Q2K.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/DeepSeek-V4.1-Flash-IQ2XXS-w2Q2K.gguf",
+      "size": 162072752384,
+      "mtime_ns": 1789053854659865277,
+      "inode": 16508519,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4.1-Flash-Engram.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/DeepSeek-V4.1-Flash-Engram.gguf",
+      "size": 202758032960,
+      "mtime_ns": 1789053916539656437,
+      "inode": 16547516,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/DeepSeek-V4.1-Flash-Vision-Encoder.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/DeepSeek-V4.1-Flash-Vision-Encoder.gguf",
+      "size": 970555232,
+      "mtime_ns": 1789044434999222880,
+      "inode": 16492320,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf",
+      "size": 94612874560,
+      "mtime_ns": 1788188105451914853,
+      "inode": 10456045,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/GLM-5.3-Flash-Vision-Encoder.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/GLM-5.3-Flash-Vision-Encoder.gguf",
+      "size": 1127280960,
+      "mtime_ns": 1788077999748283888,
+      "inode": 9752403,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf",
+      "size": 74879771648,
+      "mtime_ns": 1789203298619271253,
+      "inode": 17260204,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen38-q4k-tensor/Qwen3.8-Flash-Next-PLE-Q4_1.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/qwen38-iq2-test/Qwen3.8-Flash-Next-PLE-Q4_1.gguf",
+      "size": 32000157440,
+      "mtime_ns": 1788760543811366597,
+      "inode": 14537619,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/mmproj-Qwen3.8-Flash-Next-F16.gguf": {
+      "path": "/Users/brianfarley/.cache/huggingface/hub/models--unsloth--Qwen3.8-Flash-Next-GGUF/blobs/1f7b7f0b984cf065c604360c29c8098362ed61b290db0ff12c6f360bb1a8a980",
+      "size": 904004000,
+      "mtime_ns": 1787811757136576006,
+      "inode": 8009862,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/35b-mtp/Qwen3.6-35B-A3B-Q8_0.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/qwen-small-quality/35b-mtp/Qwen3.6-35B-A3B-Q8_0.gguf",
+      "size": 37801097504,
+      "mtime_ns": 1788866097819976609,
+      "inode": 15229585,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+      "size": 29047086048,
+      "mtime_ns": 1788792680878581364,
+      "inode": 14759341,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+      "size": 249929568,
+      "mtime_ns": 1788966374449359726,
+      "inode": 15960341,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q4_64A.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/qwen-small-quality/Qwen3.8-27B-Q4_64A.gguf",
+      "size": 15388072928,
+      "mtime_ns": 1788964529463465841,
+      "inode": 15945858,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/darkstar-qwen27/Darkstar-Qwen3.8-27B-NVFP4-BF16-DS4.gguf",
+      "size": 27381071264,
+      "mtime_ns": 1790450036779771466,
+      "inode": 18497110,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf": {
+      "path": "/Users/brianfarley/Developer/github-projects/models/ds4-gguf/darkstar-qwen27/mtp-Darkstar-Qwen3.8-27B-BF16-DS4.gguf",
+      "size": 860396352,
+      "mtime_ns": 1790450017885501468,
+      "inode": 18497105,
+      "device": 16777233
+    },
+    "/Users/brianfarley/Desktop/ds4/ds4-server": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-server",
+      "size": 3247352,
+      "mtime_ns": 1791038260645710777,
+      "inode": 18913058,
+      "device": 16777233,
+      "sha256": "db1cc4ce1e265c27df4420a0eeb5ab3a307f3714e50bc0f52d2442f4312ebb02"
+    },
+    "/Users/brianfarley/Desktop/ds4/ds4": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4",
+      "size": 2881232,
+      "mtime_ns": 1791038258347876374,
+      "inode": 18913055,
+      "device": 16777233,
+      "sha256": "7893e430426a863142339ffc3a70111907c472125ea26b6b419248781d142fd2"
+    },
+    "/Users/brianfarley/Desktop/ds4/ds4-bench": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4-bench",
+      "size": 2820872,
+      "mtime_ns": 1790614609786022842,
+      "inode": 18639832,
+      "device": 16777233,
+      "sha256": "451f989f846717018cf353b0a6d033cecaf600e1126ceb5603edf0723e6837c2"
+    },
+    "/Users/brianfarley/Desktop/ds4/ds4.c": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4.c",
+      "size": 4098176,
+      "mtime_ns": 1791038248194156590,
+      "inode": 18912818,
+      "device": 16777233,
+      "sha256": "1dc8a051e6b522ebb9989ce0a145b557e89ea124754b4f32d2cb1a31dee760c0"
+    },
+    "/Users/brianfarley/Desktop/ds4/ds4_metal.m": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4_metal.m",
+      "size": 2389404,
+      "mtime_ns": 1790928491887702783,
+      "inode": 18858883,
+      "device": 16777233,
+      "sha256": "5386addd1aff767a6fd0d8cd9ea1e2fe675b8c04a2ee1359eb313a28f84b7ee2"
+    },
+    "/Users/brianfarley/Desktop/ds4/ds4_server.c": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/ds4_server.c",
+      "size": 883778,
+      "mtime_ns": 1791038248195826713,
+      "inode": 18912820,
+      "device": 16777233,
+      "sha256": "11d224ff0774b7e7b26daa69188b6fb5f218c2cda75fcce9330018b4ce1fd1b5"
+    },
+    "/Users/brianfarley/Desktop/ds4/scripts/ds4_model_supervisor.py": {
+      "path": "/Users/brianfarley/Developer/github-projects/projects/ds4/scripts/ds4_model_supervisor.py",
+      "size": 13144,
+      "mtime_ns": 1790451613121103174,
+      "inode": 18498751,
+      "device": 16777233,
+      "sha256": "92f23584ebd84e013966eee3e4002cafae0344a8d9933b8d79b6cc440c483f62"
+    }
+  },
+  "missing": [],
+  "weight_validation": "size, nanosecond mtime, inode, device; weights are never opened writable",
+  "power_settings": "Battery Power:\n Sleep On Power Button 1\n powermode            0\n standby              1\n ttyskeepawake        1\n hibernatemode        3\n powernap             1\n hibernatefile        /var/vm/sleepimage\n displaysleep         10\n womp                 0\n networkoversleep     0\n sleep                1\n lessbright           1\n tcpkeepalive         1\n disksleep            10\nAC Power:\n Sleep On Power Button 1\n powermode            0\n standby              1\n ttyskeepawake        1\n hibernatemode        3\n powernap             1\n hibernatefile        /var/vm/sleepimage\n displaysleep         0\n womp                 1\n networkoversleep     0\n sleep                1\n tcpkeepalive         1\n disksleep            10\n",
+  "hardware": "137438953472\nApple M5 Max\n"
+}

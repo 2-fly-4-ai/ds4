@@ -1,0 +1,34 @@
+{
+  "job": "qwen27",
+  "command": [
+    "python3",
+    "tests/bench_parallel_tools.py",
+    "speed-bench/pr1140-20261004",
+    "qwen27-q8",
+    "speed-bench/pr1140-20261004/api/qwen27"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/pr1140-tools",
+  "started_unix": 1791111945.610361,
+  "deadline_unix": 1791113745.610361,
+  "job_seconds": 1800.0,
+  "requested_seconds": 1800.0,
+  "initial_memory": {
+    "swap_mib": 5147.44,
+    "nonfile_gib": 13.930755615234375
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 9193,
+  "pgid": 9193,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791112046.785384,
+  "peak_memory": {
+    "swap_mib": 5147.44,
+    "nonfile_gib": 48.1146240234375
+  },
+  "gpu_fault_logs": []
+}

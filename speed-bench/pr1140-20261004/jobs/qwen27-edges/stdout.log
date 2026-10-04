@@ -1,0 +1,6 @@
+{"arm": "candidate", "repeat": 0, "case": "truncated-s0", "finish": "tool_calls", "calls": 1, "wall_s": 2.398445541}
+{"arm": "candidate", "repeat": 0, "case": "after-truncation-s0", "finish": "tool_calls", "calls": 2, "wall_s": 2.7089887909999995}
+{"arm": "candidate", "repeat": 0, "case": "truncated-s1", "finish": "tool_calls", "calls": 1, "wall_s": 1.8685368750000002}
+{"arm": "candidate", "repeat": 0, "case": "after-truncation-s1", "finish": "tool_calls", "calls": 2, "wall_s": 2.957893792}
+{"arm": "candidate", "repeat": 0, "case": "thinking-parallel", "finish": "tool_calls", "calls": 2, "wall_s": 5.051361207999999}
+{"status": "passed", "edge_requests": 5}

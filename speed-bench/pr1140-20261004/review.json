@@ -1,0 +1,196 @@
+{
+  "upstream_pr": "https://github.com/antirez/ds4/pull/1140",
+  "upstream_head": "480f2ae4c17e784fd6e1c0f8273f1e7380df6714",
+  "baseline_commit": "c3cdd29768599627151083c0e04ee332a8a6cf78",
+  "decision": "Promote focused server-only port. No broad upstream merge.",
+  "feature": "Qwen and GLM per-call wrappers no longer end the entire assistant turn at the first call.",
+  "adaptations": [
+    "Keep existing temperature and speculative-router policy; do not import upstream forced-greedy tracker prerequisites.",
+    "Incremental recognizer ignores tool-close markers inside native parameter values.",
+    "Drop unfinished subsequent calls and invalidate their live session/cache aliases.",
+    "Validate Qwen visible-cache frontier with and without committed EOS.",
+    "Native Qwen/GLM OpenAI tool calls remain buffered until finalization as before."
+  ],
+  "preserved": [
+    "ds4.c",
+    "ds4_metal.m",
+    "metal/",
+    "ds4_ssd.c",
+    "CUDA and distributed sources",
+    "weights and sidecars",
+    "supervisor and production profiles"
+  ],
+  "model_free_tests": [
+    "make -j2 (all five frontends): passed",
+    "ds4_test --server: passed, includes new Qwen/GLM chunk-boundary, literal-marker, truncation, thinking, and OpenAI/Responses/Anthropic stream coverage",
+    "ds4_agent_test: passed",
+    "test_campaign_power_guard.py: 7 passed",
+    "git diff --check: passed"
+  ],
+  "limitations": [
+    "GLM live loading excluded by existing campaign safety block. Native GLM parser/stream unit tests pass; no live GLM certification.",
+    "No new DeepSeek, SSD, CUDA or distributed runtime benchmark: their inference sources were not changed.",
+    "No raw decode speedup claim. This reduces tool-round-trip opportunities, not model compute per token.",
+    "parallel_tool_calls:false / disable_parallel_tool_use options were already unsupported and remain unsupported; this focused PR port does not implement those API controls.",
+    "Live tests used context capacity8192, small synthetic tools, automatic MTP settings, temperature0 and0.7, seeds42 and43. Not an exhaustive all-context/all-workload certification.",
+    "Benchmark ran initial server build; later changes only added model-free tests under DS4_SERVER_TEST. Edge checks ran final rebuilt server."
+  ],
+  "artifacts": {
+    "ds4.c": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
+    "ds4_server.c": "2ef1b99c7ad851f5cff2a3a7af7af55218fd6944e9e6824989c01f99cd2b20b1",
+    "ds4-server": "407ad967e0b5232451f36896ea631ee1a9bbd13f30af1fa6991605546f7f9244",
+    "tests/bench_parallel_tools.py": "d018ff441478b79fb537046b5861d1f24d5b87e10e865cb9896d3dcc6b8d71f4"
+  },
+  "models": {
+    "qwen27": {
+      "matched_run_requests": 36,
+      "parallel_baseline_call_counts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "parallel_candidate_call_counts": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "followups_passed": 8,
+      "followup_cached_tokens": [
+        384,
+        384,
+        383,
+        383,
+        384,
+        384,
+        383,
+        383
+      ],
+      "unchanged_output_control_pairs": 6,
+      "all_controls_equal": true,
+      "control_wall_total_baseline_s": 17.134839126000006,
+      "control_wall_total_candidate_s": 16.58207041700001,
+      "timing_interpretation": "Short noisy controls, not a proven speed gain; retain individual runs.",
+      "edge_requests_passed": 5
+    },
+    "qwen-next": {
+      "matched_run_requests": 36,
+      "parallel_baseline_call_counts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "parallel_candidate_call_counts": [
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2,
+        2
+      ],
+      "followups_passed": 8,
+      "followup_cached_tokens": [
+        375,
+        375,
+        375,
+        375,
+        375,
+        375,
+        375,
+        375
+      ],
+      "unchanged_output_control_pairs": 6,
+      "all_controls_equal": true,
+      "control_wall_total_baseline_s": 9.288360123999992,
+      "control_wall_total_candidate_s": 9.316618668000007,
+      "timing_interpretation": "Short noisy controls, not a proven speed gain; retain individual runs.",
+      "edge_requests_passed": 5
+    }
+  },
+  "safety": {
+    "qwen27": {
+      "status": "passed",
+      "initial_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 13.930755615234375
+      },
+      "peak_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 48.1146240234375
+      },
+      "initial_power": {
+        "ac": true,
+        "charge_percent": 100
+      },
+      "reason": null,
+      "gpu_fault_logs": []
+    },
+    "qwen27-edges": {
+      "status": "passed",
+      "initial_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 13.713714599609375
+      },
+      "peak_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 47.537841796875
+      },
+      "initial_power": {
+        "ac": true,
+        "charge_percent": 100
+      },
+      "reason": null,
+      "gpu_fault_logs": []
+    },
+    "qwen-next": {
+      "status": "passed",
+      "initial_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 13.711944580078125
+      },
+      "peak_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 89.85963439941406
+      },
+      "initial_power": {
+        "ac": true,
+        "charge_percent": 100
+      },
+      "reason": null,
+      "gpu_fault_logs": []
+    },
+    "qwen-next-edges": {
+      "status": "passed",
+      "initial_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 13.517730712890625
+      },
+      "peak_memory": {
+        "swap_mib": 5147.44,
+        "nonfile_gib": 89.82148742675781
+      },
+      "initial_power": {
+        "ac": true,
+        "charge_percent": 100
+      },
+      "reason": null,
+      "gpu_fault_logs": []
+    }
+  }
+}

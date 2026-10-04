@@ -1,0 +1,69 @@
+ds4: Metal device Apple M5 Max, 128.00 GiB RAM
+ds4: Metal 4 tensor API enabled for Tensor kernels
+ds4: drift-patch flags hc_stable=on norm_unify=on kv_raw_f32=off rope_exp2_log2=off math_safe=off tensor_matmul=on
+ds4: Metal model views created in 1.056 ms, residency requested in 2513.516 ms, warmup 3.285 ms (mapped 27690.98 MiB from offset 10.49 MiB)
+ds4: Metal mapped mmaped model as 1 overlapping shared buffers
+ds4: metal backend initialized for graph diagnostics
+ds4: memory: KV 0.27 GiB (raw 0.27 + compressed 0.00) + buffers 0.00 GiB + resident model 27.04 GiB + dense Qwen KV pool 4.06 GiB = 31.37 GiB planned
+ds4: memory detail: ctx=8192 prefill_cap=4096 raw_kv_rows=4352 compressed_kv_rows=3 backend=metal
+1004 23:10:27 ds4-server: context buffers 272.10 MiB (ctx=8192, backend=metal, prefill_chunk=4096, raw_kv_rows=4352, compressed_kv_rows=3)
+1004 23:10:27 ds4-server: listening on http://127.0.0.1:58425
+1004 23:10:27 ds4-server: chat ctx=0..15:15 prompt start
+ds4: dense Qwen Metal KV pool ctx=8192 K+V=4.00 GiB
+ds4: dense Qwen MTP KV pool ctx=8192 K+V=0.06 GiB
+ds4: n-row n=15 encode=1.3 wait=255.8 ms ok=1 fail=- il=0
+1004 23:10:27 ds4-server: chat ctx=0..15:15 prefill chunk 15/15 (100.0%) chunk=55.08 t/s avg=55.08 t/s 0.272s
+1004 23:10:27 ds4-server: chat ctx=0..15:15 prompt done 0.285s
+ds4: using MTP head sidecar /Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf
+ds4: n-row n=5 encode=0.8 wait=68.6 ms ok=1 fail=- il=0
+ds4: n-row n=3 encode=0.9 wait=60.3 ms ok=1 fail=- il=0
+1004 23:10:27 ds4-server: chat ctx=15..23:8 gen=8 decoding chunk=38.60 t/s avg=38.60 t/s 0.207s
+1004 23:10:27 ds4-server: chat ctx=0..15:15 gen=8 finish=length 0.492s
+1004 23:10:27 ds4-server: live kv cache miss live=23 prompt=296 common=1 vision=match reason=token-mismatch
+1004 23:10:27 ds4-server: chat ctx=0..296:296 TOOLS prompt start
+ds4: n-row n=256 encode=0.9 wait=404.7 ms ok=1 fail=- il=0
+1004 23:10:28 ds4-server: chat ctx=0..296:296 TOOLS prefill chunk 256/296 (86.5%) chunk=626.60 t/s avg=626.60 t/s 0.409s
+ds4: n-row n=40 encode=0.8 wait=292.2 ms ok=1 fail=- il=0
+1004 23:10:28 ds4-server: chat ctx=0..296:296 TOOLS prefill chunk 296/296 (100.0%) chunk=136.43 t/s avg=421.81 t/s 0.702s
+1004 23:10:28 ds4-server: chat ctx=0..296:296 TOOLS prompt done 0.710s
+ds4: n-row n=5 encode=0.9 wait=112.1 ms ok=1 fail=- il=0
+1004 23:10:30 ds4-server: chat ctx=296..336:40 gen=40 TOOLS DSML_START DSML_END decoding chunk=23.70 t/s avg=23.70 t/s 1.688s
+1004 23:10:30 ds4-server: tool calls ctx=0..296:296 n=1 raw_tool_text=1 ids=[call_975435dd58ac39fbaf3524c9ffc37454] names=[read_file]
+1004 23:10:30 ds4-server: chat ctx=0..296:296 gen=40 TOOLS DSML_START DSML_END finish=tool_calls 2.398s
+1004 23:10:30 ds4-server: chat ctx=0..296:296 TOOLS prompt start
+1004 23:10:30 ds4-server: chat ctx=0..296:296 TOOLS prefill chunk 256/296 (86.5%) chunk=626.74 t/s avg=626.74 t/s 0.408s
+1004 23:10:31 ds4-server: chat ctx=0..296:296 TOOLS prefill chunk 296/296 (100.0%) chunk=138.75 t/s avg=424.83 t/s 0.697s
+1004 23:10:31 ds4-server: chat ctx=0..296:296 TOOLS prompt done 0.701s
+1004 23:10:33 ds4-server: chat ctx=296..346:50 gen=50 TOOLS DSML_START decoding chunk=24.91 t/s avg=24.91 t/s 2.007s
+1004 23:10:33 ds4-server: chat ctx=346..349:3 gen=53 TOOLS DSML_START DSML_END decoding chunk=37036.97 t/s avg=26.40 t/s 2.007s
+1004 23:10:33 ds4-server: tool calls ctx=0..296:296 n=2 raw_tool_text=1 ids=[call_d70728243e70ab8357e9d09ec77192ea,call_7532375e14dca9fd7ab07af6f920f807] names=[read_file,read_file]
+1004 23:10:33 ds4-server: qwen tool-turn visible checkpoint remembered ctx=0..296:296 live=349 visible=1526
+1004 23:10:33 ds4-server: chat ctx=0..296:296 gen=53 TOOLS DSML_START DSML_END finish=tool_calls 2.708s
+1004 23:10:33 ds4-server: live kv cache rewind-hit live=349 prompt=296 common=296 reused=296
+1004 23:10:33 ds4-server: chat ctx=296..296:0 TOOLS prompt start
+1004 23:10:33 ds4-server: chat ctx=296..296:0 TOOLS prompt done 0.004s
+1004 23:10:34 ds4-server: chat ctx=296..336:40 gen=40 TOOLS DSML_START DSML_END decoding chunk=21.53 t/s avg=21.53 t/s 1.858s
+1004 23:10:34 ds4-server: tool calls ctx=296..296:0 n=1 raw_tool_text=1 ids=[call_c58a441126202f329153fd6c70c88d5f] names=[read_file]
+1004 23:10:34 ds4-server: chat ctx=296..296:0 gen=40 TOOLS DSML_START DSML_END finish=tool_calls 1.862s
+1004 23:10:34 ds4-server: chat ctx=0..296:296 TOOLS prompt start
+1004 23:10:35 ds4-server: chat ctx=0..296:296 TOOLS prefill chunk 256/296 (86.5%) chunk=582.04 t/s avg=582.04 t/s 0.440s
+1004 23:10:35 ds4-server: chat ctx=0..296:296 TOOLS prefill chunk 296/296 (100.0%) chunk=133.27 t/s avg=400.02 t/s 0.740s
+1004 23:10:35 ds4-server: chat ctx=0..296:296 TOOLS prompt done 0.744s
+1004 23:10:37 ds4-server: chat ctx=296..346:50 gen=50 TOOLS DSML_START decoding chunk=22.60 t/s avg=22.60 t/s 2.213s
+1004 23:10:37 ds4-server: chat ctx=346..349:3 gen=53 TOOLS DSML_START DSML_END decoding chunk=35294.14 t/s avg=23.95 t/s 2.213s
+1004 23:10:37 ds4-server: tool calls ctx=0..296:296 n=2 raw_tool_text=1 ids=[call_d7f0993c38021569278fd5a98b31160d,call_accad33109b744064a95d888bdbb3714] names=[read_file,read_file]
+1004 23:10:37 ds4-server: qwen tool-turn visible checkpoint remembered ctx=0..296:296 live=349 visible=1526
+1004 23:10:37 ds4-server: chat ctx=0..296:296 gen=53 TOOLS DSML_START DSML_END finish=tool_calls 2.957s
+1004 23:10:37 ds4-server: live kv cache miss live=349 prompt=332 common=3 vision=match reason=token-mismatch
+1004 23:10:37 ds4-server: chat ctx=0..332:332 TOOLS prompt start
+1004 23:10:38 ds4-server: chat ctx=0..332:332 TOOLS prefill chunk 256/332 (77.1%) chunk=562.32 t/s avg=562.32 t/s 0.455s
+1004 23:10:38 ds4-server: chat ctx=0..332:332 TOOLS prefill chunk 332/332 (100.0%) chunk=170.74 t/s avg=368.73 t/s 0.900s
+1004 23:10:38 ds4-server: chat ctx=0..332:332 TOOLS prompt done 0.922s
+1004 23:10:41 ds4-server: chat ctx=332..382:50 gen=50 TOOLS DSML_START decoding chunk=20.06 t/s avg=20.06 t/s 2.492s
+1004 23:10:42 ds4-server: chat ctx=382..432:50 gen=100 TOOLS DSML_START decoding chunk=31.79 t/s avg=24.60 t/s 4.065s
+1004 23:10:42 ds4-server: chat ctx=432..433:1 gen=101 TOOLS DSML_START DSML_END decoding chunk=15.97 t/s avg=24.47 t/s 4.128s
+1004 23:10:42 ds4-server: tool calls ctx=0..332:332 n=2 raw_tool_text=1 ids=[call_da6ac40be5f5c7d9bc25003279baaa44,call_6db86817a3f9d478eb932e904a6bc134] names=[read_file,read_file]
+1004 23:10:42 ds4-server: qwen tool-turn visible checkpoint remembered ctx=0..332:332 live=434 visible=1747
+1004 23:10:42 ds4-server: chat ctx=0..332:332 gen=101 TOOLS DSML_START DSML_END finish=tool_calls 5.050s
+1004 23:10:42 ds4-server: shutdown requested, draining requests
+ds4: Qwen NextN session drafted=357 accepted=204 (57.1%)
