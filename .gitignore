@@ -69,6 +69,8 @@ __pycache__/
 /tests/test_darkstar_prefill_caps
 /tests/test_darkstar_prefill_caps_v2
 /tests/test_qwen_policy
+/tests/test_qwen_owner_prefix
+/tests/test_dense_prefix_frontier
 /tests/test_qwen35_moe_port
 /tests/qwen_fixed_token_probe
 /tests/qwen_attn_tile_bench
