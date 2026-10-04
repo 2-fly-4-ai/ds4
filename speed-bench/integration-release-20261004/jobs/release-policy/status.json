@@ -1,0 +1,27 @@
+{
+  "job": "release-policy",
+  "command": [
+    "./tests/test_qwen_policy"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791109978.9773,
+  "deadline_unix": 1791110038.9773,
+  "job_seconds": 60.0,
+  "requested_seconds": 60.0,
+  "initial_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.899612426757812
+  },
+  "initial_power": null,
+  "status": "passed",
+  "pid": 6747,
+  "pgid": 6747,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791109981.007982,
+  "peak_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.899703979492188
+  },
+  "gpu_fault_logs": []
+}

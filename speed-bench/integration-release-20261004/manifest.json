@@ -1,0 +1,21 @@
+{
+  "id": "small-qwen-main-release-20261004",
+  "status": "closed_release_verified",
+  "baseline_commit": "79f60c3deddcd7741d5fd651dbdaa312d47ffcd8",
+  "main_root": "/Users/brianfarley/Desktop/ds4",
+  "started_unix": 1791109904,
+  "deadline_unix": 1791113504,
+  "boot_session_uuid": "4BE64D17-751F-4D34-80BF-96FB975B83F6",
+  "blocked_model_arguments": ["glm53", "glm53-vision", "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf", "deepseek-v41"],
+  "safety": {
+    "swap_growth_limit_mib": 1024,
+    "nonfile_memory_limit_gib": 112,
+    "pressure_consecutive_polls": 3,
+    "poll_seconds": 2,
+    "cleanup_reserve_seconds": 120,
+    "require_ac_power": true,
+    "minimum_battery_percent": 20,
+    "monitor_gap_limit_seconds": 30
+  },
+  "scope": "Post-fast-forward release rebuild only. Check rebuilt artifacts against frozen selected build, model-free groups, bounded Q8 owner recapture with production MTP head, and original API fixture with both rebuilt and frozen selected servers. No new experimental source or weights; no push."
+}

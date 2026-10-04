@@ -1,0 +1,62 @@
+{
+  "job": "release-q8-api",
+  "command": [
+    "python3",
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/tests/darkstar_api_bench.py",
+    "--model",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+    "--mtp",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+    "--model-id",
+    "qwen",
+    "--output",
+    "/Users/brianfarley/Desktop/ds4/speed-bench/integration-release-20261004/api/release-q8-api",
+    "--standalone",
+    "--binary",
+    "/Users/brianfarley/Desktop/ds4/ds4-server",
+    "--baseline-binary",
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/campaign-small-qwen-integration/ds4-server",
+    "--arms",
+    "baseline",
+    "auto",
+    "--context",
+    "8192",
+    "--tokens",
+    "256",
+    "--repeats",
+    "2",
+    "--interleave",
+    "--vary-seed",
+    "--stream",
+    "--background-lines",
+    "250",
+    "--cases",
+    "code",
+    "sampled-story",
+    "sampled-edit"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791110074.523703,
+  "deadline_unix": 1791110974.523703,
+  "job_seconds": 900.0,
+  "requested_seconds": 900.0,
+  "initial_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.81329345703125
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 6903,
+  "pgid": 6903,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791110347.300677,
+  "peak_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 52.73321533203125
+  },
+  "gpu_fault_logs": []
+}

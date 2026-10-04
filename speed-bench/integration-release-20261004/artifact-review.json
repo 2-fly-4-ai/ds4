@@ -1,0 +1,21 @@
+{
+  "commit": "79f60c3deddcd7741d5fd651dbdaa312d47ffcd8",
+  "build": "make -j2 completed for ds4, ds4-server, ds4-bench, ds4-eval, ds4-agent; separate scoped test targets also built. Existing unused-variable/function warnings remain; not a warning-free build.",
+  "source_sha256": "933c883c6f320660c1e761918ee73b9e27fa275b67a1e5ecd0fa55abdeb18a94",
+  "source_matches_frozen_selected_build": true,
+  "mach_o_comparison": "Parsed 64-bit Mach-O LC_SEGMENT_64 section records and compared all __TEXT section bytes against frozen selected build. All matched for CLI, server and owner-prefix correctness executable. Whole-file hashes differ; executable code/constants/strings do not.",
+  "identical_text_code_sha256": {
+    "ds4": "18a74fd2a1102ad84f2a74bdd32e75c6c7edf5dfda739a26dbfce09152d20d45",
+    "ds4-server": "e8aac34af9fd79a6bda38f364de92ebcfab3c80b51ab3d8a88723e7bedcdf88b",
+    "tests/test_qwen_owner_prefix": "fa4ff5e77b34651231484482fd93b3117f55e9decb1797816d8cfa44a27cdccf"
+  },
+  "release_binary_sha256": {
+    "ds4": "58b2e3853e7270801e35f2265c51d9853d32aa827d8a9e7256781109f4ff3abc",
+    "ds4-server": "720dd30cff21eca5cc903d6e24a70a5b3218fed591f93baa93ec63c1130d0447",
+    "ds4-bench": "150aabc51ef1fe45714330d9973d590f389cf16cd7cf8d329073357c8a539927",
+    "ds4-eval": "9cb46e6f63a5731fdf6e40e1ad7b40d68fa15de924fb88290b0559ad69eadfce",
+    "ds4-agent": "dc0c5f4a85212519c56bf6fa2dc4f557640d03c68f9050db23dbe8f538c05a70",
+    "tests/test_qwen_owner_prefix": "cda8fa260846df2fd874ff6d2d4b913afc7a2cb05d0e72c588e5a453c71b1df5"
+  },
+  "limitations": "No new kernel, SSD, CUDA or distributed-source changes. This is selective landing validation, not all-model/full make-test runtime certification. Bounded live SSD compatibility evidence is retained in the parent phase."
+}

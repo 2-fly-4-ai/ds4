@@ -1,0 +1,38 @@
+{
+  "job": "release-q8-recapture",
+  "command": [
+    "env",
+    "DS4_QWEN_MTP_HEAD=/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+    "OWNER_LINES=150",
+    "OWNER_RECAPTURE=1",
+    "OWNER_SERVER_REWIND=1",
+    "OWNER_RECAPTURE_ONLY=1",
+    "OWNER_REQUIRE_DRAFTS=1",
+    "./tests/test_qwen_owner_prefix",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791110010.421348,
+  "deadline_unix": 1791110310.421348,
+  "job_seconds": 300.0,
+  "requested_seconds": 300.0,
+  "initial_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.92828369140625
+  },
+  "initial_power": {
+    "ac": true,
+    "charge_percent": 100
+  },
+  "status": "passed",
+  "pid": 6806,
+  "pgid": 6806,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791110046.8611782,
+  "peak_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 53.42460632324219
+  },
+  "gpu_fault_logs": []
+}

@@ -1,0 +1,2 @@
+{"time": 1791109974.918575, "swap_mib": 5163.44, "nonfile_gib": 16.881729125976562, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 0.003712892532348633}
+{"time": 1791109976.928997, "swap_mib": 5163.44, "nonfile_gib": 17.0001220703125, "power": {"ac": true, "charge_percent": 100}, "poll_gap_seconds": 2.0104219913482666}

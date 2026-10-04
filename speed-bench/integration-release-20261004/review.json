@@ -1,0 +1,23 @@
+{
+  "status": "Selected small-Qwen source landed on main and rebuilt; scoped correctness checks passed. No push.",
+  "release_commit": "79f60c3deddcd7741d5fd651dbdaa312d47ffcd8",
+  "completed_jobs": 8,
+  "model_free": ["snapshot bytes", "sampling", "Qwen policy", "SSD cache", "server unit tests"],
+  "guard_unit_tests": 7,
+  "live_restore": {"model": "Qwen27 Q8 with production Q4_64A MTP head", "prompt_tokens": 3030, "context_capacity": 8192, "anchor": 2816, "continuation_tokens": 32, "drafts": 22, "full_state_logits_rng_exact": true},
+  "api": {
+    "reference": "Frozen selected integration server, not pre-change main",
+    "cases": ["code", "sampled-story", "sampled-edit"],
+    "capacity": 8192,
+    "prompt_tokens": [5029, 5035, 5073],
+    "output_cap": 256,
+    "paired_outputs_exact": 12,
+    "cache_hits_match": true,
+    "first_screen": {"reference_wall_seconds": 125.735362209, "release_wall_seconds": 141.218241791, "release_slower_percent": 12.3138624727, "repeat_slower_percent": [25.2554934195, 2.0545015727]},
+    "symmetric_long_warmup_control": {"reference_wall_seconds": 92.525157626, "release_wall_seconds": 95.301165292, "release_slower_percent": 3.0002733713, "repeat_slower_percent": [10.2916210075, -2.6013334271]},
+    "timing_interpretation": "Do not claim a new speedup or exact zero release regression. The initial gap shrank with symmetric representative warmups and changed sign in the reversed pass. Identical CPU executable sections and unchanged Metal source, plus matching output/cache behavior, support artifact equivalence; these short runs do not isolate the physical cause of timing variation. Earlier AC matched pre-change comparisons remain the cache-gain evidence."
+  },
+  "safety": {"peak_nonfile_gib": 53.42460632324219, "swap_growth_mib": 0, "gpu_faults": 0, "AC": true},
+  "held": "Qwen Next target-logit audit and DeepSeek miss controls remain separate; no GLM or V4.1 experimental source landed.",
+  "limitations": "No full make test, CUDA, distributed, live images or all-model re-certification. No production server left running. Parent evidence includes bounded SSD compatibility."
+}

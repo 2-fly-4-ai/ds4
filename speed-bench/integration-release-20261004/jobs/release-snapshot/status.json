@@ -1,0 +1,27 @@
+{
+  "job": "release-snapshot",
+  "command": [
+    "./tests/test_snapshot_bytes"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791109972.833598,
+  "deadline_unix": 1791110032.833598,
+  "job_seconds": 60.0,
+  "requested_seconds": 60.0,
+  "initial_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.8631591796875
+  },
+  "initial_power": null,
+  "status": "passed",
+  "pid": 6720,
+  "pgid": 6720,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791109974.8663712,
+  "peak_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.863250732421875
+  },
+  "gpu_fault_logs": []
+}

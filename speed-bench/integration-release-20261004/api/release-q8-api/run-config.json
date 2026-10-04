@@ -1,0 +1,36 @@
+{
+  "model": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+  "mtp": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf",
+  "model_id": "qwen",
+  "server_arg": [],
+  "output": "/Users/brianfarley/Desktop/ds4/speed-bench/integration-release-20261004/api/release-q8-api",
+  "context": 8192,
+  "tokens": 256,
+  "repeats": 2,
+  "binary": "/Users/brianfarley/Desktop/ds4/ds4-server",
+  "baseline_binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/campaign-small-qwen-integration/ds4-server",
+  "standalone": true,
+  "candidate_env": [],
+  "baseline_env": [],
+  "interleave": true,
+  "stream": true,
+  "vary_seed": true,
+  "temperature": null,
+  "background_lines": 250,
+  "force_prefix_miss": false,
+  "warmup_background_lines": 0,
+  "validate_state": false,
+  "state_only": false,
+  "state_prompt_tokens": 0,
+  "state_binary": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/qwen-adaptive-depth/tests/test_qwen_small_runtime",
+  "boundary_only": false,
+  "cases": [
+    "code",
+    "sampled-story",
+    "sampled-edit"
+  ],
+  "arms": [
+    "baseline",
+    "auto"
+  ]
+}

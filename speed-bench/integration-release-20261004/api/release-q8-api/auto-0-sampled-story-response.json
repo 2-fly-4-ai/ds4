@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The silence of the greenhouse was not empty; it was heavy, a physical weight of cold glass and dormant breath. Elara pulled her wool scarf tighter, the fabric scratching against her chin as she checked the humidity sensors on the north wall. It was February, the deep belly of winter, and the world outside was a gray smear of sleet and bare branches.\n\nInside, the air was still, but the temperature was a steady 15 degrees Celsius. The orchids were sleeping, their pseudobulbs tight and unyielding. The ferns were a muted, dusty green, holding their shape in stasis. Elara moved through the aisles with the slow, deliberate grace of a woman who had spent thirty years listening to plants that didn\u2019t speak. She was looking for rot. In the cold, rot was the only thing that moved.\n\nShe found it in the back corner, behind a rack of ancient, dried-out *Agave* specimens that she had kept for their skeletal beauty.\n\nIt wasn\u2019t rot.\n\nElara froze. Her breath hitched in her throat, a small, sharp sound in the vast quiet.\n\nThere, nestled in the dark, loamy soil of a cracked terracotta pot, was a seed",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5029,
+    "completion_tokens": 256,
+    "total_tokens": 5285,
+    "prompt_tokens_details": {
+      "cached_tokens": 0,
+      "cache_write_tokens": 5029
+    }
+  }
+}

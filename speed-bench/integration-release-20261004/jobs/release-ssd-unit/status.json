@@ -1,0 +1,27 @@
+{
+  "job": "release-ssd-unit",
+  "command": [
+    "./tests/test_ssd_cache"
+  ],
+  "cwd": "/Users/brianfarley/Developer/github-projects/projects/ds4",
+  "started_unix": 1791109981.042611,
+  "deadline_unix": 1791110041.042611,
+  "job_seconds": 60.0,
+  "requested_seconds": 60.0,
+  "initial_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.845993041992188
+  },
+  "initial_power": null,
+  "status": "passed",
+  "pid": 6757,
+  "pgid": 6757,
+  "exit_code": 0,
+  "reason": null,
+  "ended_unix": 1791109983.0722308,
+  "peak_memory": {
+    "swap_mib": 5163.44,
+    "nonfile_gib": 16.845993041992188
+  },
+  "gpu_fault_logs": []
+}

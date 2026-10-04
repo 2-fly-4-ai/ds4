@@ -1,0 +1,20 @@
+{
+  "command": [
+    "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/campaign-small-qwen-integration/ds4-server",
+    "--metal",
+    "-m",
+    "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/Qwen3.8-27B-Q8_0.gguf",
+    "--ctx",
+    "8192",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "57974"
+  ],
+  "cwd": "/Users/brianfarley/Documents/Codex/2026-08-18/let/work/campaign-small-qwen-integration",
+  "binary_sha256": "86b3cc7c24d60e1497d895c82d5717d757b34b58a5d5ad7a436c6b6098a21567",
+  "env": {
+    "DS4_QWEN_MTP_PROFILE": "1",
+    "DS4_QWEN_MTP_HEAD": "/Users/brianfarley/Developer/github-projects/projects/ds4/gguf/qwen-small-quality/mtp-Qwen3.8-27B-Q4_64A.gguf"
+  }
+}

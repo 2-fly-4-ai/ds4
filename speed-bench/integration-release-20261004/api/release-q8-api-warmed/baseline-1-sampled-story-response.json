@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "message": {
+        "content": "The wind in the Alpine foothills didn\u2019t just blow; it scoured. It stripped the last stubborn leaves from the birches and turned the sky into a sheet of hammered lead. Dr. Aris Thorne pulled his wool collar tighter, his breath pluming in white ghosts that vanished instantly in the sub-zero air. He was here for the *Saxifraga*, a rare alpine primrose that should have been dormant, buried deep under a foot of compacted snow. Instead, he was kneeling in the dirt, his fingers numb and clumsy, digging through the frozen crust near the base of a granite outcrop.\n\nAris was a man of data, of checksums and versioned records. His life was an archive of committed transactions: every specimen logged, every observation verified, every anomaly flagged for review. He believed in the integrity of the record. What was written was true; what was not, was noise.\n\nHis trowel struck something hard. Not stone, which rang, but something with a dull, organic thud. He brushed away the ice, his heart hammering a frantic rhythm against his ribs.\n\nThere, nestled in the dark, wet earth, was a seed.\n\nIt was impossible. Not just rare\u2014*",
+        "tool_calls": []
+      },
+      "finish_reason": "length"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 5029,
+    "completion_tokens": 256,
+    "total_tokens": 5285,
+    "prompt_tokens_details": {
+      "cached_tokens": 4864,
+      "cache_write_tokens": 165
+    }
+  }
+}
