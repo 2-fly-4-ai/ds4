@@ -354,6 +354,15 @@ else
 	$(DS4_LINK) -o $@ $^ $(DS4_LINK_LIBS)
 endif
 
+ifeq ($(UNAME_S),Darwin)
+tests/test_glm_vision_norm: tests/test_glm_vision_norm.m metal/glm53_vision.metal
+	$(CC) $(OBJCFLAGS) -fno-finite-math-only -o $@ $< -framework Foundation -framework Metal
+.PHONY: test-glm-vision-norm
+test-glm-vision-norm: tests/test_glm_vision_norm
+	./tests/test_glm_vision_norm
+test: test-glm-vision-norm
+endif
+
 tests/test_glm53_vision_prompt.o: tests/test_glm53_vision_prompt.c ds4.h
 	$(CC) $(CFLAGS) -I. -c -o $@ tests/test_glm53_vision_prompt.c
 
