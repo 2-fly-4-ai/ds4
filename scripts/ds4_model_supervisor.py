@@ -74,9 +74,10 @@ def model_profiles() -> Dict[str, Profile]:
             cache_namespace="glm53-uncensored"),
         "glm53-uncensored-vision": Profile(
             "glm-5.3-flash", 4096, str(glm_uncensored),
-            # Vision facts pass, but one greedy MTP answer ended before the
-            # ordinary path. Withhold speculative routes pending an oracle.
-            ["--vision",
+            # Vision merger scratch race fixed; image-conditioned target
+            # oracle and rebuilt streaming ABBA pass at4K/512. Lookup remains
+            # withheld: these image fixtures exercise MTP, not lookup blocks.
+            ["--mtp", "--mtp-exact-sampling", "--vision",
              str(GGUF / "GLM-5.3-Flash-Uncensored-Vision-Encoder.gguf")],
             prefill_chunk=512, cache_namespace="glm53-uncensored-vision",
             disable_prompt_lookup=True),
