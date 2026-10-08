@@ -63,7 +63,12 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
             self.assertIn("Uncensored", profile.model)
             self.assertIn("Provisional", profile.model)
             self.assertIsNone(profile.mtp_head)  # Embedded modified-source head.
-            self.assertIn("--mtp-exact-sampling", command)
+            if name == "glm53-uncensored":
+                self.assertIn("--mtp-exact-sampling", command)
+            else:
+                self.assertNotIn("--mtp", command)
+                self.assertNotIn("--mtp-exact-sampling", command)
+                self.assertEqual(self.supervisor._worker_environment(profile)["DS4_PROMPT_LOOKUP_DISABLE"], "1")
             self.assertEqual(Path(command[command.index("--kv-disk-dir") + 1]).name, name)
             self.assertTrue(all("Uncensored" in p for p in self.supervisor._dependencies(profile)))
         self.assertIn("--vision", self.profiles["glm53-uncensored-vision"].extra)

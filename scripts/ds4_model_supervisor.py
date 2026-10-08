@@ -25,6 +25,7 @@ class Profile:
     mtp_head: Optional[str] = None
     prefill_chunk: Optional[int] = None
     cache_namespace: Optional[str] = None
+    disable_prompt_lookup: bool = False
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -73,9 +74,12 @@ def model_profiles() -> Dict[str, Profile]:
             cache_namespace="glm53-uncensored"),
         "glm53-uncensored-vision": Profile(
             "glm-5.3-flash", 4096, str(glm_uncensored),
-            ["--mtp", "--mtp-exact-sampling", "--vision",
+            # Vision facts pass, but one greedy MTP answer ended before the
+            # ordinary path. Withhold speculative routes pending an oracle.
+            ["--vision",
              str(GGUF / "GLM-5.3-Flash-Uncensored-Vision-Encoder.gguf")],
-            prefill_chunk=512, cache_namespace="glm53-uncensored-vision"),
+            prefill_chunk=512, cache_namespace="glm53-uncensored-vision",
+            disable_prompt_lookup=True),
         "qwen-next": Profile(
             "qwen3.8-flash-next", 262144, str(qwen_next),
             ["--ple", str(qwen_ple), "--mtp", "--mtp-exact-sampling"]),
@@ -151,6 +155,8 @@ class ModelSupervisor:
             env["DS4_QWEN_MTP_HEAD"] = profile.mtp_head
         if profile.prefill_chunk is not None:
             env["DS4_GLM53_PREFILL_CHUNK"] = str(profile.prefill_chunk)
+        if profile.disable_prompt_lookup:
+            env["DS4_PROMPT_LOOKUP_DISABLE"] = "1"
         return env
 
     def _models(self) -> Optional[dict]:
