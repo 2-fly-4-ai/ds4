@@ -23,6 +23,8 @@ class Profile:
     extra: List[str]
     disk_kv: bool = True
     mtp_head: Optional[str] = None
+    prefill_chunk: Optional[int] = None
+    cache_namespace: Optional[str] = None
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,6 +41,7 @@ def model_profiles() -> Dict[str, Profile]:
     qwen_vision = GGUF / "mmproj-Qwen3.8-Flash-Next-F16.gguf"
     qwen_mtp = GGUF / "qwen-small-quality" / "mtp-Qwen3.8-27B-Q4_64A.gguf"
     glm = GGUF / "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"
+    glm_uncensored = GGUF / "GLM-5.3-Flash-Uncensored-Q2-Q4K-Attention-SharedDownQ4K-Provisional.gguf"
     return {
         "deepseek-v4": Profile(
             "deepseek-v4-flash", 262144,
@@ -61,6 +64,18 @@ def model_profiles() -> Dict[str, Profile]:
             "glm-5.3-flash", 262144, str(glm),
             ["--mtp", "--mtp-exact-sampling", "--vision",
              str(GGUF / "GLM-5.3-Flash-Vision-Encoder.gguf")]),
+        # Experimental source-derived weights, including their own MTP head.
+        # Qualification is bounded to4K/512; importance remains provisional,
+        # and raw JSON/code formatting is not reliable. See uncensored reports.
+        "glm53-uncensored": Profile(
+            "glm-5.3-flash", 4096, str(glm_uncensored),
+            ["--mtp", "--mtp-exact-sampling"], prefill_chunk=512,
+            cache_namespace="glm53-uncensored"),
+        "glm53-uncensored-vision": Profile(
+            "glm-5.3-flash", 4096, str(glm_uncensored),
+            ["--mtp", "--mtp-exact-sampling", "--vision",
+             str(GGUF / "GLM-5.3-Flash-Uncensored-Vision-Encoder.gguf")],
+            prefill_chunk=512, cache_namespace="glm53-uncensored-vision"),
         "qwen-next": Profile(
             "qwen3.8-flash-next", 262144, str(qwen_next),
             ["--ple", str(qwen_ple), "--mtp", "--mtp-exact-sampling"]),
@@ -124,9 +139,19 @@ class ModelSupervisor:
                    "--ctx", str(profile.context), "--host", self.host,
                    "--port", str(self.api_port)]
         if profile.disk_kv:
-            command += ["--kv-disk-dir", str(self.cache_dir),
+            cache = self.cache_dir / profile.cache_namespace if profile.cache_namespace else self.cache_dir
+            command += ["--kv-disk-dir", str(cache),
                         "--kv-disk-space-mb", "8192"]
         return command + profile.extra
+
+    def _worker_environment(self, profile: Profile) -> dict:
+        env = dict(os.environ)
+        env.pop("DS4_QWEN_MTP_HEAD", None)
+        if profile.mtp_head:
+            env["DS4_QWEN_MTP_HEAD"] = profile.mtp_head
+        if profile.prefill_chunk is not None:
+            env["DS4_GLM53_PREFILL_CHUNK"] = str(profile.prefill_chunk)
+        return env
 
     def _models(self) -> Optional[dict]:
         try:
@@ -168,12 +193,8 @@ class ModelSupervisor:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         log_path = self.log_dir / "{}.log".format(profile_name)
         self.worker_log = log_path.open("ab", buffering=0)
-        env = dict(os.environ)
-        env.pop("DS4_QWEN_MTP_HEAD", None)
-        if profile.mtp_head:
-            env["DS4_QWEN_MTP_HEAD"] = profile.mtp_head
         self.worker = subprocess.Popen(
-            self._worker_command(profile), cwd=str(ROOT), env=env,
+            self._worker_command(profile), cwd=str(ROOT), env=self._worker_environment(profile),
             stdout=self.worker_log, stderr=subprocess.STDOUT,
         )
         deadline = time.monotonic() + self.ready_timeout

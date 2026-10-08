@@ -2,6 +2,7 @@
 
 import importlib.util
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -23,6 +24,7 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
             "deepseek-v4", "deepseek-v4-vision", "deepseek-v41",
             "glm53", "glm53-vision", "qwen-next", "qwen-next-vision",
             "qwen35", "qwen27-q8", "qwen27-q4", "darkstar-qwen27",
+            "glm53-uncensored", "glm53-uncensored-vision",
         })
         self.assertEqual(self.profiles["deepseek-v4"].context, 262144)
         self.assertEqual(self.profiles["glm53"].context, 262144)
@@ -51,6 +53,32 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         command = self.supervisor._worker_command(self.profiles["qwen27-q4"])
         self.assertNotIn("--kv-disk-dir", command)
         self.assertIsNotNone(self.profiles["qwen27-q4"].mtp_head)
+
+    def test_uncensored_profiles_are_bounded_source_matched_and_isolated(self):
+        for name in ("glm53-uncensored", "glm53-uncensored-vision"):
+            profile = self.profiles[name]
+            command = self.supervisor._worker_command(profile)
+            self.assertEqual(profile.context, 4096)
+            self.assertEqual(profile.prefill_chunk, 512)
+            self.assertIn("Uncensored", profile.model)
+            self.assertIn("Provisional", profile.model)
+            self.assertIsNone(profile.mtp_head)  # Embedded modified-source head.
+            self.assertIn("--mtp-exact-sampling", command)
+            self.assertEqual(Path(command[command.index("--kv-disk-dir") + 1]).name, name)
+            self.assertTrue(all("Uncensored" in p for p in self.supervisor._dependencies(profile)))
+        self.assertIn("--vision", self.profiles["glm53-uncensored-vision"].extra)
+
+    def test_new_resource_policy_does_not_change_existing_profiles(self):
+        with patch.dict(MODULE.os.environ, {"DS4_GLM53_PREFILL_CHUNK": "999", "DS4_QWEN_MTP_HEAD": "inherited"}):
+            old = self.supervisor._worker_environment(self.profiles["glm53"])
+            new = self.supervisor._worker_environment(self.profiles["glm53-uncensored"])
+            self.assertEqual(old["DS4_GLM53_PREFILL_CHUNK"], "999")
+            self.assertEqual(new["DS4_GLM53_PREFILL_CHUNK"], "512")
+            self.assertNotIn("DS4_QWEN_MTP_HEAD", old)
+            self.assertNotIn("DS4_QWEN_MTP_HEAD", new)
+        old_command = self.supervisor._worker_command(self.profiles["glm53"])
+        self.assertEqual(old_command[old_command.index("--kv-disk-dir") + 1], str(self.supervisor.cache_dir))
+        self.assertEqual(self.profiles["glm53"].context, 262144)
 
     def test_every_required_artifact_is_installed(self):
         for name, profile in self.profiles.items():
