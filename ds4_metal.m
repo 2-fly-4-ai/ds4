@@ -49309,6 +49309,9 @@ static int glm53_vision_dispatch_attention(
             ds4_gpu_get_pipeline("kernel_glm53_vision_attention");
     if (!pipeline) return 0;
     glm53_vision_attention_args args = { rows, 0.125f };
+    // Two independent queries per group improve occupancy/cache reuse on the
+    // larger image grids without changing the per-query reduction order.
+    const uint32_t simdgroups = rows >= 512u ? 2u : 1u;
     int owned = 0;
     id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
     id<MTLComputeCommandEncoder> enc = cb ? ds4_gpu_compute_encoder(cb) : nil;
@@ -49323,8 +49326,8 @@ static int glm53_vision_dispatch_attention(
             offset:ds4_gpu_tensor_offset(v) atIndex:3];
     [enc setBuffer:ds4_gpu_tensor_buffer(out)
             offset:ds4_gpu_tensor_offset(out) atIndex:4];
-    [enc dispatchThreadgroups:MTLSizeMake(rows, 16u, 1)
-         threadsPerThreadgroup:MTLSizeMake(32u, 1, 1)];
+    [enc dispatchThreadgroups:MTLSizeMake((rows + simdgroups - 1u) / simdgroups, 16u, 1)
+         threadsPerThreadgroup:MTLSizeMake(32u * simdgroups, 1, 1)];
     ds4_gpu_end_compute_encoder(cb, enc);
     return ds4_gpu_finish_command_buffer(cb, owned, "GLM-5.3 vision attention");
 }

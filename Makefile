@@ -357,6 +357,12 @@ endif
 ifeq ($(UNAME_S),Darwin)
 tests/test_glm_vision_norm: tests/test_glm_vision_norm.m metal/glm53_vision.metal
 	$(CC) $(OBJCFLAGS) -fno-finite-math-only -o $@ $< -framework Foundation -framework Metal
+tests/test_glm_vision_attention: tests/test_glm_vision_attention.m metal/glm53_vision.metal
+	$(CC) $(OBJCFLAGS) -fno-finite-math-only -o $@ $< -framework Foundation -framework Metal
+.PHONY: test-glm-vision-attention
+test-glm-vision-attention: tests/test_glm_vision_attention
+	./tests/test_glm_vision_attention
+test: test-glm-vision-attention
 .PHONY: test-glm-vision-norm
 test-glm-vision-norm: tests/test_glm_vision_norm
 	./tests/test_glm_vision_norm

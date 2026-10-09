@@ -140,8 +140,12 @@ kernel void kernel_glm53_vision_attention(
         device const float                   *v,
         device float                         *out,
         uint2 group [[threadgroup_position_in_grid]],
-        ushort lane [[thread_index_in_simdgroup]]) {
-    const uint row = group.x;
+        ushort lane [[thread_index_in_simdgroup]],
+        ushort sg [[simdgroup_index_in_threadgroup]],
+        ushort nsg [[simdgroups_per_threadgroup]]) {
+    // Independent queries share a threadgroup; each retains its original
+    // SIMD reduction and sequential online-softmax arithmetic order.
+    const uint row = group.x * nsg + sg;
     const uint head = group.y;
     if (row >= args.rows || head >= 16u) return;
     const ulong base = (ulong)row * 1024u + (ulong)head * 64u;
