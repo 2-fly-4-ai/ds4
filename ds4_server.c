@@ -731,6 +731,7 @@ typedef struct {
     /* Distinguish the Responses hosted tool from a normal function that
      * happens to be named "tool_search". */
     bool responses_tool_search;
+    char *parameters;
     char **prop;
     int len;
     int cap;
@@ -912,6 +913,7 @@ static void chat_msgs_push(chat_msgs *msgs, chat_msg msg) {
 }
 
 static void tool_schema_order_free(tool_schema_order *o) {
+    free(o->parameters);
     free(o->name);
     free(o->wire_name);
     free(o->namespace);
@@ -1827,7 +1829,8 @@ static void tool_schema_orders_add_json_wire(tool_schema_orders *orders,
                 goto done;
             }
             parse_schema_properties(schema, &order);
-            free(schema);
+            free(order.parameters);
+            order.parameters = schema;
         } else if (!json_skip_value(&p)) {
             free(key);
             goto done;
@@ -2715,6 +2718,98 @@ bad:
         return false;
     }
     return true;
+}
+
+static char *json_object_member_copy(const char *json, const char *key) {
+    json_args members = {0};
+    char *value = NULL;
+    if (json_args_parse(json, &members)) {
+        int i = json_args_find_unused(&members, key);
+        if (i >= 0) value = xstrdup(members.v[i].value);
+    }
+    json_args_free(&members);
+    return value;
+}
+
+/* GLM's XML argument bodies have no type tag. Decode non-string JSON only
+ * when the caller's schema explicitly requests it; a string such as "123"
+ * must not silently become a number. Invalid/unknown values stay strings so
+ * the client's normal schema validation can report the model's mistake. */
+static bool glm_arg_is_typed_json(const char *value, const char *schema) {
+    char *type = json_object_member_copy(schema, "type");
+    if (!type) return false;
+    const char *p = value;
+    json_ws(&p);
+    const char *start = p;
+    bool valid = json_skip_value(&p);
+    json_ws(&p);
+    valid = valid && !*p;
+    bool match = false;
+    if (valid) {
+        if (!strcmp(type, "boolean")) match = !strncmp(start, "true", 4) || !strncmp(start, "false", 5);
+        else if (!strcmp(type, "null")) match = !strncmp(start, "null", 4);
+        else if (!strcmp(type, "object")) match = *start == '{';
+        else if (!strcmp(type, "array")) match = *start == '[';
+        else if (!strcmp(type, "number") || !strcmp(type, "integer")) {
+            /* strtod accepts C forms (01, 0x10, 1.) that JSON does not. */
+            const char *n = start;
+            if (*n == '-') n++;
+            if (*n == '0') n++;
+            else if (*n >= '1' && *n <= '9') while (isdigit((unsigned char)*n)) n++;
+            else goto number_done;
+            if (*n == '.') {
+                n++;
+                if (!isdigit((unsigned char)*n)) goto number_done;
+                while (isdigit((unsigned char)*n)) n++;
+            }
+            if (*n == 'e' || *n == 'E') {
+                n++;
+                if (*n == '+' || *n == '-') n++;
+                if (!isdigit((unsigned char)*n)) goto number_done;
+                while (isdigit((unsigned char)*n)) n++;
+            }
+            json_ws(&n);
+            match = !*n;
+            if (match && !strcmp(type, "integer")) {
+                double n = strtod(start, NULL);
+                match = isfinite(n) && trunc(n) == n;
+            }
+number_done:;
+        }
+    }
+    free(type);
+    return match;
+}
+
+static void glm_type_tool_arguments(const request *r, tool_calls *calls) {
+    if (r->model_syntax != SERVER_MODEL_SYNTAX_GLM) return;
+    for (int i = 0; i < calls->len; i++) {
+        tool_call *call = &calls->v[i];
+        const tool_schema_order *order = tool_schema_orders_find(&r->tool_orders, call->name);
+        if (!order || !order->parameters) continue;
+        char *properties = json_object_member_copy(order->parameters, "properties");
+        json_args args = {0};
+        if (properties && json_args_parse(call->arguments, &args)) {
+            buf typed = {0};
+            buf_putc(&typed, '{');
+            for (int j = 0; j < args.len; j++) {
+                json_arg *arg = &args.v[j];
+                char *schema = json_object_member_copy(properties, arg->key);
+                bool raw = !arg->is_string || (schema && glm_arg_is_typed_json(arg->value, schema));
+                if (j) buf_puts(&typed, ", ");
+                json_escape(&typed, arg->key);
+                buf_puts(&typed, ": ");
+                if (raw) buf_puts(&typed, arg->value);
+                else json_escape(&typed, arg->value);
+                free(schema);
+            }
+            buf_putc(&typed, '}');
+            free(call->arguments);
+            call->arguments = buf_take(&typed);
+        }
+        json_args_free(&args);
+        free(properties);
+    }
 }
 
 static bool append_glm_tool_schema_json(buf *b, const char *json,
@@ -14749,6 +14844,7 @@ hybrid_chain_again:
             return;
         }
         if (parsed_calls.len) {
+            glm_type_tool_arguments(&j->req, &parsed_calls);
             if (openai_live_chat) apply_openai_stream_tool_ids(&parsed_calls, &openai_live);
             if (j->req.api == API_ANTHROPIC && j->req.stream)
                 apply_anthropic_stream_tool_ids(&parsed_calls, &anthropic_live);
@@ -17856,6 +17952,9 @@ static void test_openai_glm_tool_stream_suppresses_raw_tool_call(void) {
     r.has_tools = true;
     r.model_syntax = SERVER_MODEL_SYNTAX_GLM;
     r.tool_orders = make_bash_order();
+    tool_schema_orders_add_json(&r.tool_orders,
+        "{\"name\":\"bash\",\"parameters\":{\"type\":\"object\",\"properties\":{"
+        "\"command\":{\"type\":\"string\"},\"verbose\":{\"type\":\"boolean\"}}}}");
 
     TEST_ASSERT(sse_chunk(sv[0], &r, "chatcmpl_glm_tool", NULL, NULL));
 
@@ -17865,6 +17964,7 @@ static void test_openai_glm_tool_stream_suppresses_raw_tool_call(void) {
         "Before.\n\n"
         "<tool_call>bash"
         "<arg_key>command</arg_key><arg_value>pwd</arg_value>"
+        "<arg_key>verbose</arg_key><arg_value>true</arg_value>"
         "</tool_call>";
     TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "chatcmpl_glm_tool", &st,
                                          raw, strlen(raw), false));
@@ -17876,6 +17976,7 @@ static void test_openai_glm_tool_stream_suppresses_raw_tool_call(void) {
         SERVER_MODEL_SYNTAX_GLM, raw, false,
         &parsed_content, &parsed_reasoning, &calls));
     TEST_ASSERT(calls.len == 1);
+    glm_type_tool_arguments(&r, &calls);
     TEST_ASSERT(openai_sse_finish_live(sv[0], NULL, &r, "chatcmpl_glm_tool", &st,
                                        raw, strlen(raw), &calls,
                                        "tool_calls", 10, 4));
@@ -17888,6 +17989,8 @@ static void test_openai_glm_tool_stream_suppresses_raw_tool_call(void) {
     TEST_ASSERT(strstr(out, "\"name\":\"bash\"") != NULL);
     TEST_ASSERT(strstr(out, "\\\"command\\\":") != NULL);
     TEST_ASSERT(strstr(out, "\\\"pwd\\\"") != NULL);
+    TEST_ASSERT(strstr(out, "\\\"verbose\\\":true") != NULL);
+    TEST_ASSERT(strstr(out, "\\\"verbose\\\":\\\"true\\\"") == NULL);
     TEST_ASSERT(strstr(out, "<tool_call>") == NULL);
     TEST_ASSERT(strstr(out, "<arg_key>") == NULL);
 
@@ -19606,6 +19709,49 @@ static void test_parse_glm_tool_call_message(void) {
     free(content);
     free(reasoning);
     tool_calls_free(&calls);
+}
+
+static void test_glm_schema_argument_types(void) {
+    request r;
+    request_init(&r, REQ_CHAT, 128);
+    r.model_syntax = SERVER_MODEL_SYNTAX_GLM;
+    tool_schema_orders_add_json(&r.tool_orders,
+        "{\"name\":\"check\",\"parameters\":{\"type\":\"object\",\"properties\":{"
+        "\"verbose\":{\"type\":\"boolean\"},\"count\":{\"type\":\"integer\"},"
+        "\"ratio\":{\"type\":\"number\"},\"data\":{\"type\":\"object\"},"
+        "\"items\":{\"type\":\"array\"},\"label\":{\"type\":\"string\"},"
+        "\"bad\":{\"type\":\"boolean\"},\"fraction\":{\"type\":\"integer\"}}}}");
+    const char *raw = "<tool_call>check"
+        "<arg_key>verbose</arg_key><arg_value>true</arg_value>"
+        "<arg_key>count</arg_key><arg_value>7</arg_value>"
+        "<arg_key>ratio</arg_key><arg_value>1.5</arg_value>"
+        "<arg_key>data</arg_key><arg_value>{\"ok\":false}</arg_value>"
+        "<arg_key>items</arg_key><arg_value>[1,true]</arg_value>"
+        "<arg_key>label</arg_key><arg_value>123</arg_value>"
+        "<arg_key>bad</arg_key><arg_value>true garbage</arg_value>"
+        "<arg_key>fraction</arg_key><arg_value>1.5</arg_value>"
+        "<arg_key>unknown</arg_key><arg_value>true</arg_value></tool_call>";
+    char *content = NULL, *reasoning = NULL;
+    tool_calls calls = {0};
+    TEST_ASSERT(parse_generated_message_ex_for_syntax(r.model_syntax, raw, false,
+                                                    &content, &reasoning, &calls));
+    glm_type_tool_arguments(&r, &calls);
+    const char *expected = "{\"verbose\": true, \"count\": 7, \"ratio\": 1.5, "
+        "\"data\": {\"ok\":false}, \"items\": [1,true], \"label\": \"123\", "
+        "\"bad\": \"true garbage\", \"fraction\": \"1.5\", \"unknown\": \"true\"}";
+    TEST_ASSERT(calls.len == 1 && !strcmp(calls.v[0].arguments, expected));
+    glm_type_tool_arguments(&r, &calls);
+    TEST_ASSERT(!strcmp(calls.v[0].arguments, expected));
+    TEST_ASSERT(!glm_arg_is_typed_json("falsehood", "{\"type\":\"boolean\"}"));
+    TEST_ASSERT(glm_arg_is_typed_json("false", "{\"type\":\"boolean\"}"));
+    TEST_ASSERT(glm_arg_is_typed_json("null", "{\"type\":\"null\"}"));
+    TEST_ASSERT(!glm_arg_is_typed_json("01", "{\"type\":\"number\"}"));
+    TEST_ASSERT(!glm_arg_is_typed_json("0x10", "{\"type\":\"number\"}"));
+    TEST_ASSERT(!glm_arg_is_typed_json("1.", "{\"type\":\"number\"}"));
+    free(content);
+    free(reasoning);
+    tool_calls_free(&calls);
+    request_free(&r);
 }
 
 static void test_dsml_parser_recovers_loose_nested_parameters(void) {
@@ -22765,6 +22911,7 @@ static void ds4_server_unit_tests_run(void) {
     test_streaming_holds_partial_utf8();
     test_parse_short_dsml_and_canonical_suffix();
     test_parse_glm_tool_call_message();
+    test_glm_schema_argument_types();
     test_dsml_parser_recovers_loose_nested_parameters();
     test_dsml_repair_produces_parseable_calls();
     test_tool_parse_failure_returns_recoverable_finish();
