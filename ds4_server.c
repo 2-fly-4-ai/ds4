@@ -3,6 +3,7 @@
 #include "ds4_gpu_args.h"
 #include "ds4_help.h"
 #include "ds4_kvstore.h"
+#include "ds4_vision_cache.h"
 #include "ds4_tp.h"
 #include "rax.h"
 
@@ -699,6 +700,9 @@ static void random_tool_id(char *dst, size_t dstlen, api_style api) {
 typedef struct server server;
 static void server_inference_lock(server *s);
 static void server_inference_unlock(server *s);
+static bool server_vision_encode_cached(server *s, ds4_engine *e,
+                                       const void *encoded, size_t bytes,
+                                       ds4_vision_embedding *out, char *err, size_t errlen);
 
 typedef struct {
     char *id;
@@ -3757,7 +3761,7 @@ static bool request_tokenize_multimodal_prompt(ds4_engine *e, server *s,
     bool ok = true;
     server_inference_lock(s);
     for (size_t i = 0; i < count; i++) {
-        if (!ds4_engine_vision_encode_memory(e, inputs[i]->encoded,
+        if (!server_vision_encode_cached(s, e, inputs[i]->encoded,
                                              inputs[i]->encoded_len,
                                              &embeddings[i], err, errlen)) {
             ok = false;
@@ -10100,6 +10104,7 @@ static void id_list_push_unique(stop_list *ids, const char *id);
 
 struct server {
     ds4_engine *engine;
+    ds4_vision_cache vision_cache;
     ds4_tp *tp_leader;
     server_slot *slots;
     int slot_count;
@@ -10142,6 +10147,25 @@ static void server_inference_lock(server *s) {
 
 static void server_inference_unlock(server *s) {
     pthread_mutex_unlock(&s->inference_mu);
+}
+
+/* Called under inference_mu, including the encode on a miss. The server owns
+ * one engine for its lifetime; closing it also clears retained image data. */
+static bool server_vision_encode_cached(server *s, ds4_engine *e,
+                                       const void *encoded, size_t bytes,
+                                       ds4_vision_embedding *out, char *err, size_t errlen) {
+    const uint32_t width = (uint32_t)ds4_engine_embd_dim(e);
+    // Qualify other model families separately; their current path is unchanged.
+    const bool disabled = !ds4_engine_is_glm53(e) ||
+                          getenv("DS4_VISION_CACHE_DISABLE") != NULL; /* diagnostic control */
+    const bool hit = !disabled && ds4_vision_cache_get(&s->vision_cache, e, width, encoded, bytes, out);
+    if (!hit && !ds4_engine_vision_encode_memory(e, encoded, bytes, out, err, errlen)) return false;
+    if (!hit && !disabled) ds4_vision_cache_put(&s->vision_cache, e, width, encoded, bytes, out);
+    if (getenv("DS4_VISION_CACHE_AUDIT"))
+        fprintf(stderr, "VISION_CACHE %s tokens=%u entries=%zu bytes=%zu\n",
+                disabled ? "disabled" : hit ? "hit" : "miss", out->token_count,
+                s->vision_cache.count, s->vision_cache.bytes);
+    return true;
 }
 
 /* Jobs are stack-owned by the client thread.  A resident-slot worker signals
@@ -15717,6 +15741,7 @@ static void server_close_resources(server *s) {
     }
     kv_cache_close(&s->kv);
     tool_memory_free(&s->tool_mem);
+    ds4_vision_cache_clear(&s->vision_cache);
     for (int i = 0; i < s->slot_count; i++) {
         server_slot *slot = &s->slots[i];
         live_tool_state_free(&slot->responses_live);
