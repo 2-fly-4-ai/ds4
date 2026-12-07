@@ -34,6 +34,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #if defined(__APPLE__)
+#include <dispatch/dispatch.h>
 #include <sys/sysctl.h>
 #endif
 #include <stdarg.h>
@@ -49962,22 +49963,216 @@ static void sample_heap_sift_down(sample_candidate *heap, uint32_t n, uint32_t i
     }
 }
 
-/* Materialize the exact distribution represented by the public sampling
- * knobs. Speculative decoding needs probabilities, rather than only a sampled
- * token, for the p/q acceptance test and the corrected rejection sample. */
-static bool sample_build_probabilities(
-        const float *logits,
-        uint32_t     n_vocab,
-        float        temperature,
-        int          top_k,
-        float        top_p,
-        float        min_p,
-        float       *probs) {
-    if (!logits || !probs || n_vocab == 0) return false;
-    memset(probs, 0, (size_t)n_vocab * sizeof(probs[0]));
+static int sample_candidate_cmp_id_asc(const void *a, const void *b) {
+    const sample_candidate *ca = a;
+    const sample_candidate *cb = b;
+    return (ca->id > cb->id) - (ca->id < cb->id);
+}
+
+#if defined(__aarch64__)
+/* 4-wide NEON expf accurate to ~1 ULP on [-87.3, 0]; returns 0 below -87.3365. */
+static inline float32x4_t sample_exp_f32x4(float32x4_t x) {
+    const float32x4_t lo = vdupq_n_f32(-87.33654475f);
+    const float32x4_t hi = vdupq_n_f32(0.0f);
+    const uint32x4_t valid = vcgeq_f32(x, lo);
+    x = vmaxq_f32(vminq_f32(x, hi), lo);
+    const float32x4_t inv_ln2 = vdupq_n_f32(1.44269504088896341f);
+    const float32x4_t ln2_hi  = vdupq_n_f32(0.693359375f);
+    const float32x4_t ln2_lo  = vdupq_n_f32(-2.12194440e-4f);
+    float32x4_t n = vrndnq_f32(vmulq_f32(x, inv_ln2));
+    float32x4_t r = vmlsq_f32(vmlsq_f32(x, n, ln2_hi), n, ln2_lo);
+    float32x4_t p = vdupq_n_f32(1.9875691500e-4f);
+    p = vmlaq_f32(vdupq_n_f32(1.3981999507e-3f), p, r);
+    p = vmlaq_f32(vdupq_n_f32(8.3334519073e-3f), p, r);
+    p = vmlaq_f32(vdupq_n_f32(4.1665795894e-2f), p, r);
+    p = vmlaq_f32(vdupq_n_f32(1.6666665459e-1f), p, r);
+    p = vmlaq_f32(vdupq_n_f32(5.0000001201e-1f), p, r);
+    p = vmlaq_f32(r, vmulq_f32(r, r), p);
+    p = vaddq_f32(p, vdupq_n_f32(1.0f));
+    int32x4_t ni = vcvtq_s32_f32(n);
+    int32x4_t pow2n = vshlq_n_s32(vaddq_s32(ni, vdupq_n_s32(127)), 23);
+    float32x4_t res = vmulq_f32(p, vreinterpretq_f32_s32(pow2n));
+    return vreinterpretq_f32_u32(vandq_u32(vreinterpretq_u32_f32(res), valid));
+}
+
+/* Fast NEON scan for finite logits: finds max_logit (unless have_max),
+ * full_sum, and top-heap_cap candidates. Returns false if any NaN/Inf is
+ * present or NEON is disabled, letting the caller fall back to scalar. */
+static bool sample_scan_logits_neon(
+        const float      *logits,
+        uint32_t          n_vocab,
+        float             temperature,
+        bool              need_full_sum,
+        bool              have_max,
+        uint32_t          heap_cap,
+        sample_candidate *heap,
+        uint32_t         *heap_n_out,
+        float            *max_logit_out,
+        uint32_t         *finite_out,
+        float            *full_sum_out,
+        float            *heap_sum_out) {
+    static int neon_en = -1;
+    if (neon_en < 0) neon_en = getenv("DS4_SAMPLE_NO_NEON") == NULL ? 1 : 0;
+    if (!neon_en || n_vocab < 64u || heap_cap == 0u) return false;
+
+    float max_logit = *max_logit_out;
+    uint32_t i = 0;
+    if (!have_max) {
+        const uint32x4_t exp_mask = vdupq_n_u32(0x7f800000u);
+        uint32x4_t nonfin_any = vdupq_n_u32(0u);
+        float32x4_t vmx0 = vdupq_n_f32(-FLT_MAX);
+        float32x4_t vmx1 = vdupq_n_f32(-FLT_MAX);
+        for (; i + 8u <= n_vocab; i += 8u) {
+            float32x4_t a = vld1q_f32(logits + i);
+            float32x4_t b = vld1q_f32(logits + i + 4u);
+            nonfin_any = vorrq_u32(nonfin_any, vceqq_u32(vandq_u32(vreinterpretq_u32_f32(a), exp_mask), exp_mask));
+            nonfin_any = vorrq_u32(nonfin_any, vceqq_u32(vandq_u32(vreinterpretq_u32_f32(b), exp_mask), exp_mask));
+            vmx0 = vmaxq_f32(vmx0, a);
+            vmx1 = vmaxq_f32(vmx1, b);
+        }
+        if (vmaxvq_u32(nonfin_any) != 0u) return false;
+        max_logit = vmaxvq_f32(vmaxq_f32(vmx0, vmx1));
+        for (; i < n_vocab; i++) {
+            uint32_t bits;
+            memcpy(&bits, logits + i, sizeof(bits));
+            if ((bits & 0x7f800000u) == 0x7f800000u) return false;
+            if (logits[i] > max_logit) max_logit = logits[i];
+        }
+    }
+
+    const float inv_temp = 1.0f / temperature;
+    uint32_t heap_n = 0;
+    float heap_sum = 0.0f;
+    float full_sum = 0.0f;
+
+    /* Fill initial heap up to min(heap_cap, n_vocab). */
+    const uint32_t init_n = heap_cap < n_vocab ? heap_cap : n_vocab;
+    for (i = 0; i < init_n; i++) {
+        const float v = logits[i];
+        const float raw = expf((v - max_logit) * inv_temp);
+        full_sum += raw;
+        heap[heap_n] = (sample_candidate){.id = (int)i, .logit = v, .prob = raw};
+        heap_sum += raw;
+        sample_heap_sift_up(heap, heap_n);
+        heap_n++;
+    }
+
+    if (i < n_vocab) {
+        const float32x4_t vmx = vdupq_n_f32(max_logit);
+        const float32x4_t vit = vdupq_n_f32(inv_temp);
+        float32x4_t vsum0 = vdupq_n_f32(0.0f);
+        float32x4_t vsum1 = vdupq_n_f32(0.0f);
+        float32x4_t vheap_min = vdupq_n_f32(heap[0].logit);
+        if (need_full_sum) {
+            for (; i + 8u <= n_vocab; i += 8u) {
+                float32x4_t a = vld1q_f32(logits + i);
+                float32x4_t b = vld1q_f32(logits + i + 4u);
+                float32x4_t ea = sample_exp_f32x4(vmulq_f32(vsubq_f32(a, vmx), vit));
+                float32x4_t eb = sample_exp_f32x4(vmulq_f32(vsubq_f32(b, vmx), vit));
+                vsum0 = vaddq_f32(vsum0, ea);
+                vsum1 = vaddq_f32(vsum1, eb);
+                uint32x4_t gta = vcgeq_f32(a, vheap_min);
+                uint32x4_t gtb = vcgeq_f32(b, vheap_min);
+                if (__builtin_expect(vmaxvq_u32(vorrq_u32(gta, gtb)) != 0u, 0)) {
+                    float ev[8];
+                    vst1q_f32(ev, ea);
+                    vst1q_f32(ev + 4u, eb);
+                    for (uint32_t k = 0; k < 8u; k++) {
+                        sample_candidate cand = {.id = (int)(i + k), .logit = logits[i + k], .prob = ev[k]};
+                        if (sample_candidate_gt(cand, heap[0])) {
+                            heap_sum -= heap[0].prob;
+                            heap[0] = cand;
+                            heap_sum += ev[k];
+                            sample_heap_sift_down(heap, heap_n, 0);
+                            vheap_min = vdupq_n_f32(heap[0].logit);
+                        }
+                    }
+                }
+            }
+            full_sum += vaddvq_f32(vaddq_f32(vsum0, vsum1));
+        } else {
+            /* top_k > 0: only need top-heap_cap logits; skip expf on rejected elements! */
+            for (; i + 8u <= n_vocab; i += 8u) {
+                float32x4_t a = vld1q_f32(logits + i);
+                float32x4_t b = vld1q_f32(logits + i + 4u);
+                uint32x4_t gta = vcgeq_f32(a, vheap_min);
+                uint32x4_t gtb = vcgeq_f32(b, vheap_min);
+                if (__builtin_expect(vmaxvq_u32(vorrq_u32(gta, gtb)) != 0u, 0)) {
+                    for (uint32_t k = 0; k < 8u; k++) {
+                        const float v = logits[i + k];
+                        sample_candidate cand = {.id = (int)(i + k), .logit = v, .prob = 0.0f};
+                        if (sample_candidate_gt(cand, heap[0])) {
+                            cand.prob = expf((v - max_logit) * inv_temp);
+                            heap_sum -= heap[0].prob;
+                            heap[0] = cand;
+                            heap_sum += cand.prob;
+                            sample_heap_sift_down(heap, heap_n, 0);
+                            vheap_min = vdupq_n_f32(heap[0].logit);
+                        }
+                    }
+                }
+            }
+            full_sum = heap_sum;
+        }
+        for (; i < n_vocab; i++) {
+            const float v = logits[i];
+            if (need_full_sum) {
+                const float raw = expf((v - max_logit) * inv_temp);
+                full_sum += raw;
+                sample_candidate cand = {.id = (int)i, .logit = v, .prob = raw};
+                if (sample_candidate_gt(cand, heap[0])) {
+                    heap_sum -= heap[0].prob;
+                    heap[0] = cand;
+                    heap_sum += raw;
+                    sample_heap_sift_down(heap, heap_n, 0);
+                }
+            } else {
+                sample_candidate cand = {.id = (int)i, .logit = v, .prob = 0.0f};
+                if (sample_candidate_gt(cand, heap[0])) {
+                    cand.prob = expf((v - max_logit) * inv_temp);
+                    heap_sum -= heap[0].prob;
+                    heap[0] = cand;
+                    heap_sum += cand.prob;
+                    sample_heap_sift_down(heap, heap_n, 0);
+                    full_sum = heap_sum;
+                }
+            }
+        }
+    }
+
+    *heap_n_out = heap_n;
+    *max_logit_out = max_logit;
+    *finite_out = n_vocab;
+    *full_sum_out = full_sum;
+    *heap_sum_out = heap_sum;
+    return true;
+}
+#endif
+
+/* Extract the normalized sparse candidate distribution without zeroing a full
+ * n_vocab probability buffer. On return, `*out_cand` points either to `stack_heap`
+ * (`*out_owned == false`) or a malloc'd array (`*out_owned == true`) containing
+ * `*out_filtered` entries with normalized `.prob` summing to 1. */
+static bool sample_extract_filtered(
+        const float       *logits,
+        uint32_t           n_vocab,
+        float              temperature,
+        int                top_k,
+        float              top_p,
+        float              min_p,
+        sample_candidate  *stack_heap,
+        sample_candidate **out_cand,
+        uint32_t          *out_filtered,
+        bool              *out_owned) {
+    if (!logits || !stack_heap || !out_cand || !out_filtered || !out_owned || n_vocab == 0) {
+        return false;
+    }
+    *out_cand = stack_heap;
+    *out_owned = false;
 
     if (temperature <= 0.0f) {
-        probs[sample_argmax(logits, n_vocab)] = 1.0f;
+        stack_heap[0] = (sample_candidate){.id = sample_argmax(logits, n_vocab), .logit = 0.0f, .prob = 1.0f};
+        *out_filtered = 1u;
         return true;
     }
     if (top_p <= 0.0f || top_p > 1.0f) top_p = 1.0f;
@@ -49987,60 +50182,68 @@ static bool sample_build_probabilities(
     if ((uint32_t)top_k > n_vocab) top_k = (int)n_vocab;
 
     enum { SAMPLE_PROB_FAST_CAP = 512 };
-    sample_candidate heap[1024];
-    const uint32_t heap_cap = top_k > 0 ? (uint32_t)top_k :
-        (uint32_t)SAMPLE_PROB_FAST_CAP;
+    const uint32_t heap_cap = top_k > 0 ? (uint32_t)top_k : (uint32_t)SAMPLE_PROB_FAST_CAP;
     uint32_t finite = 0;
     uint32_t heap_n = 0;
     float max_logit = DS4_NEG_INF;
-    for (uint32_t i = 0; i < n_vocab; i++) {
-        if (!isfinite(logits[i])) continue;
-        finite++;
-        if (logits[i] > max_logit) max_logit = logits[i];
-    }
-    if (finite == 0) {
-        probs[sample_argmax(logits, n_vocab)] = 1.0f;
-        return true;
-    }
-
     float full_sum = 0.0f;
     float heap_sum = 0.0f;
-    for (uint32_t i = 0; i < n_vocab; i++) {
-        const float v = logits[i];
-        if (!isfinite(v)) continue;
-        const float raw = expf((v - max_logit) / temperature);
-        full_sum += raw;
-        sample_candidate cand = {.id = (int)i, .logit = v, .prob = raw};
-        if (heap_n < heap_cap) {
-            heap[heap_n] = cand;
-            heap_sum += raw;
-            sample_heap_sift_up(heap, heap_n);
-            heap_n++;
-        } else if (sample_candidate_gt(cand, heap[0])) {
-            heap_sum -= heap[0].prob;
-            heap[0] = cand;
-            heap_sum += raw;
-            sample_heap_sift_down(heap, heap_n, 0);
+    bool scanned = false;
+
+#if defined(__aarch64__)
+    scanned = sample_scan_logits_neon(logits, n_vocab, temperature, top_k == 0, false,
+                                      heap_cap, stack_heap, &heap_n, &max_logit,
+                                      &finite, &full_sum, &heap_sum);
+#endif
+    if (!scanned) {
+        for (uint32_t i = 0; i < n_vocab; i++) {
+            if (!isfinite(logits[i])) continue;
+            finite++;
+            if (logits[i] > max_logit) max_logit = logits[i];
+        }
+        if (finite == 0) {
+            stack_heap[0] = (sample_candidate){.id = sample_argmax(logits, n_vocab), .logit = 0.0f, .prob = 1.0f};
+            *out_filtered = 1u;
+            return true;
+        }
+        for (uint32_t i = 0; i < n_vocab; i++) {
+            const float v = logits[i];
+            if (!isfinite(v)) continue;
+            const float raw = expf((v - max_logit) / temperature);
+            full_sum += raw;
+            sample_candidate cand = {.id = (int)i, .logit = v, .prob = raw};
+            if (heap_n < heap_cap) {
+                stack_heap[heap_n] = cand;
+                heap_sum += raw;
+                sample_heap_sift_up(stack_heap, heap_n);
+                heap_n++;
+            } else if (sample_candidate_gt(cand, stack_heap[0])) {
+                heap_sum -= stack_heap[0].prob;
+                stack_heap[0] = cand;
+                heap_sum += raw;
+                sample_heap_sift_down(stack_heap, heap_n, 0);
+            }
         }
     }
     if (full_sum <= 0.0f || !isfinite(full_sum) || heap_n == 0) {
-        probs[sample_argmax(logits, n_vocab)] = 1.0f;
+        stack_heap[0] = (sample_candidate){.id = sample_argmax(logits, n_vocab), .logit = 0.0f, .prob = 1.0f};
+        *out_filtered = 1u;
         return true;
     }
 
-    qsort(heap, heap_n, sizeof(heap[0]), sample_candidate_cmp_desc);
+    qsort(stack_heap, heap_n, sizeof(stack_heap[0]), sample_candidate_cmp_desc);
     float base_sum = top_k > 0 ? heap_sum : full_sum;
     float filtered_sum = 0.0f;
     uint32_t filtered = 0;
     bool stopped_by_min_p = false;
     bool reached_top_p = false;
-    const float min_raw = heap[0].prob * min_p;
+    const float min_raw = stack_heap[0].prob * min_p;
     for (uint32_t i = 0; i < heap_n; i++) {
-        if (i > 0 && heap[i].prob < min_raw) {
+        if (i > 0 && stack_heap[i].prob < min_raw) {
             stopped_by_min_p = true;
             break;
         }
-        filtered_sum += heap[i].prob;
+        filtered_sum += stack_heap[i].prob;
         filtered++;
         if (filtered_sum / base_sum >= top_p) {
             reached_top_p = true;
@@ -50050,11 +50253,11 @@ static bool sample_build_probabilities(
 
     const bool heap_has_all = heap_n == finite;
     const bool min_p_proves_tail_filtered =
-        stopped_by_min_p && heap[heap_n - 1u].prob < min_raw;
+        stopped_by_min_p && stack_heap[heap_n - 1u].prob < min_raw;
     const bool fast_complete = top_k > 0 || heap_has_all || reached_top_p ||
         min_p_proves_tail_filtered;
 
-    sample_candidate *cand = heap;
+    sample_candidate *cand = stack_heap;
     uint32_t cand_n = heap_n;
     bool owned = false;
     if (!fast_complete) {
@@ -50084,12 +50287,134 @@ static bool sample_build_probabilities(
     }
 
     if (filtered == 0 || filtered_sum <= 0.0f || !isfinite(filtered_sum)) {
-        probs[cand[0].id] = 1.0f;
+        cand[0].prob = 1.0f;
+        filtered = 1u;
     } else {
         const float inv_sum = 1.0f / filtered_sum;
         for (uint32_t i = 0; i < filtered; i++) {
-            probs[cand[i].id] = cand[i].prob * inv_sum;
+            cand[i].prob *= inv_sum;
         }
+    }
+    *out_cand = cand;
+    *out_filtered = filtered;
+    *out_owned = owned;
+    return true;
+}
+
+/* Materialize the exact distribution represented by the public sampling
+ * knobs. Speculative decoding needs probabilities, rather than only a sampled
+ * token, for the p/q acceptance test and the corrected rejection sample. */
+static bool sample_build_probabilities(
+        const float *logits,
+        uint32_t     n_vocab,
+        float        temperature,
+        int          top_k,
+        float        top_p,
+        float        min_p,
+        float       *probs) {
+    if (!logits || !probs || n_vocab == 0) return false;
+    memset(probs, 0, (size_t)n_vocab * sizeof(probs[0]));
+
+    sample_candidate heap[1024];
+    sample_candidate *cand = heap;
+    uint32_t filtered = 0;
+    bool owned = false;
+    if (!sample_extract_filtered(logits, n_vocab, temperature, top_k, top_p, min_p,
+                                 heap, &cand, &filtered, &owned)) {
+        return false;
+    }
+    for (uint32_t i = 0; i < filtered; i++) {
+        probs[cand[i].id] = cand[i].prob;
+    }
+    if (owned) free(cand);
+    return true;
+}
+
+/* Sparse exact point-mass speculative accept + replacement sample: avoids the
+ * 1 MB memset and full-vocab replacement scans while matching sample_build_probabilities
+ * + speculative_point_accept + speculative_point_replacement semantics. */
+static bool sample_spec_point_eval(
+        const float *logits,
+        uint32_t     n_vocab,
+        float        temperature,
+        int          top_k,
+        float        top_p,
+        float        min_p,
+        int          draft_token,
+        uint64_t    *rng,
+        bool        *accepted_out,
+        int         *replacement_out) {
+    if (!logits || !rng || !accepted_out || !replacement_out || n_vocab == 0 ||
+        draft_token < 0 || (uint32_t)draft_token >= n_vocab) {
+        return false;
+    }
+    sample_candidate heap[1024];
+    sample_candidate *cand = heap;
+    uint32_t filtered = 0;
+    bool owned = false;
+    if (!sample_extract_filtered(logits, n_vocab, temperature, top_k, top_p, min_p,
+                                 heap, &cand, &filtered, &owned)) {
+        return false;
+    }
+    float target_p = 0.0f;
+    int draft_idx = -1;
+    for (uint32_t i = 0; i < filtered; i++) {
+        if (cand[i].id == draft_token) {
+            target_p = cand[i].prob;
+            draft_idx = (int)i;
+            break;
+        }
+    }
+    bool accepted = false;
+    if (target_p >= 1.0f) {
+        accepted = true;
+    } else if (target_p > 0.0f && isfinite(target_p)) {
+        accepted = sample_rng_f32(rng) <= target_p;
+    }
+    *accepted_out = accepted;
+    *replacement_out = -1;
+    if (!accepted) {
+        if (draft_idx >= 0) cand[draft_idx].prob = 0.0f;
+        /* Sort surviving sparse entries by token id ascending so RNG mapping
+         * matches sample_probabilities() on the dense buffer. */
+        if (filtered <= 32u) {
+            for (uint32_t i = 1; i < filtered; i++) {
+                sample_candidate key = cand[i];
+                uint32_t j = i;
+                while (j > 0 && cand[j - 1u].id > key.id) {
+                    cand[j] = cand[j - 1u];
+                    j--;
+                }
+                cand[j] = key;
+            }
+        } else {
+            qsort(cand, filtered, sizeof(cand[0]), sample_candidate_cmp_id_asc);
+        }
+        float sum = 0.0f;
+        int best = cand[0].id;
+        float best_p = cand[0].prob;
+        for (uint32_t i = 0; i < filtered; i++) {
+            const float p = cand[i].prob;
+            if (p > 0.0f && isfinite(p)) sum += p;
+            if (p > best_p) {
+                best_p = p;
+                best = cand[i].id;
+            }
+        }
+        int chosen = best;
+        if (sum > 0.0f && isfinite(sum)) {
+            float r = sample_rng_f32(rng) * sum;
+            for (uint32_t i = 0; i < filtered; i++) {
+                const float p = cand[i].prob;
+                if (p <= 0.0f || !isfinite(p)) continue;
+                r -= p;
+                if (r <= 0.0f) {
+                    chosen = cand[i].id;
+                    break;
+                }
+            }
+        }
+        *replacement_out = chosen;
     }
     if (owned) free(cand);
     return true;
@@ -50168,23 +50493,35 @@ static bool sample_fast_top_p(
     uint32_t n = 0;
     float sum = 0.0f;
     float heap_sum = 0.0f;
+    bool scanned = false;
 
-    for (uint32_t i = 0; i < n_vocab; i++) {
-        const float v = logits[i];
-        if (!isfinite(v)) continue;
-        const float p = expf((v - max_logit) / temperature);
-        sum += p;
-        sample_candidate cand = {.id = (int)i, .logit = v, .prob = p};
-        if (n < cap) {
-            heap[n] = cand;
-            heap_sum += p;
-            sample_heap_sift_up(heap, n);
-            n++;
-        } else if (sample_candidate_gt(cand, heap[0])) {
-            heap_sum -= heap[0].prob;
-            heap[0] = cand;
-            heap_sum += p;
-            sample_heap_sift_down(heap, n, 0);
+#if defined(__aarch64__)
+    if (finite == n_vocab) {
+        float scanned_max = max_logit;
+        uint32_t scanned_fin = finite;
+        scanned = sample_scan_logits_neon(logits, n_vocab, temperature, true, true,
+                                          cap, heap, &n, &scanned_max,
+                                          &scanned_fin, &sum, &heap_sum);
+    }
+#endif
+    if (!scanned) {
+        for (uint32_t i = 0; i < n_vocab; i++) {
+            const float v = logits[i];
+            if (!isfinite(v)) continue;
+            const float p = expf((v - max_logit) / temperature);
+            sum += p;
+            sample_candidate cand = {.id = (int)i, .logit = v, .prob = p};
+            if (n < cap) {
+                heap[n] = cand;
+                heap_sum += p;
+                sample_heap_sift_up(heap, n);
+                n++;
+            } else if (sample_candidate_gt(cand, heap[0])) {
+                heap_sum -= heap[0].prob;
+                heap[0] = cand;
+                heap_sum += p;
+                sample_heap_sift_down(heap, n, 0);
+            }
         }
     }
     if (sum <= 0.0f || !isfinite(sum)) {
@@ -50246,13 +50583,53 @@ static int sample_full_vocab(
     float max_logit = DS4_NEG_INF;
     int best = 0;
     uint32_t finite = 0;
-    for (uint32_t i = 0; i < n_vocab; i++) {
-        const float v = logits[i];
-        if (!isfinite(v)) continue;
-        finite++;
-        if (v > max_logit) {
-            max_logit = v;
-            best = (int)i;
+    bool neon_max_ok = false;
+#if defined(__aarch64__)
+    static int fv_neon_en = -1;
+    if (fv_neon_en < 0) fv_neon_en = getenv("DS4_SAMPLE_NO_NEON") == NULL ? 1 : 0;
+    if (fv_neon_en && n_vocab >= 64u) {
+        const uint32x4_t exp_mask = vdupq_n_u32(0x7f800000u);
+        uint32x4_t nonfin_any = vdupq_n_u32(0u);
+        float32x4_t vmx0 = vdupq_n_f32(-FLT_MAX);
+        float32x4_t vmx1 = vdupq_n_f32(-FLT_MAX);
+        uint32_t i = 0;
+        for (; i + 8u <= n_vocab; i += 8u) {
+            float32x4_t a = vld1q_f32(logits + i);
+            float32x4_t b = vld1q_f32(logits + i + 4u);
+            nonfin_any = vorrq_u32(nonfin_any, vceqq_u32(vandq_u32(vreinterpretq_u32_f32(a), exp_mask), exp_mask));
+            nonfin_any = vorrq_u32(nonfin_any, vceqq_u32(vandq_u32(vreinterpretq_u32_f32(b), exp_mask), exp_mask));
+            vmx0 = vmaxq_f32(vmx0, a);
+            vmx1 = vmaxq_f32(vmx1, b);
+        }
+        if (vmaxvq_u32(nonfin_any) == 0u) {
+            float mx = vmaxvq_f32(vmaxq_f32(vmx0, vmx1));
+            bool tail_ok = true;
+            for (; i < n_vocab; i++) {
+                uint32_t bits;
+                memcpy(&bits, logits + i, sizeof(bits));
+                if ((bits & 0x7f800000u) == 0x7f800000u) { tail_ok = false; break; }
+                if (logits[i] > mx) mx = logits[i];
+            }
+            if (tail_ok) {
+                max_logit = mx;
+                finite = n_vocab;
+                for (uint32_t k = 0; k < n_vocab; k++) {
+                    if (logits[k] == mx) { best = (int)k; break; }
+                }
+                neon_max_ok = true;
+            }
+        }
+    }
+#endif
+    if (!neon_max_ok) {
+        for (uint32_t i = 0; i < n_vocab; i++) {
+            const float v = logits[i];
+            if (!isfinite(v)) continue;
+            finite++;
+            if (v > max_logit) {
+                max_logit = v;
+                best = (int)i;
+            }
         }
     }
     if (finite == 0) return sample_argmax(logits, n_vocab);
@@ -63993,6 +64370,9 @@ typedef struct {
     float *host_row;
     float *host_logits;
     bool exact_verify_rows;
+#ifdef __APPLE__
+    dispatch_group_t ple_prefetch_group;
+#endif
 } ds4_qwen4_gpu_graph;
 
 /* prefill chunk: DS4_QWEN4_PREFILL_CHUNK overrides the 8192-token default
@@ -64094,6 +64474,13 @@ static bool qwen4_graph_weights_supported(const ds4_weights *w) {
 
 static void qwen4_graph_free(ds4_qwen4_gpu_graph *g) {
     if (!g) return;
+#ifdef __APPLE__
+    if (g->ple_prefetch_group) {
+        dispatch_group_wait(g->ple_prefetch_group, DISPATCH_TIME_FOREVER);
+        dispatch_release(g->ple_prefetch_group);
+        g->ple_prefetch_group = NULL;
+    }
+#endif
     ds4_gpu_tensor **all[] = {
         &g->R, &g->xn, &g->lo, &g->inj, &g->inj_alt, &g->mixed, &g->blk, &g->qkv, &g->z, &g->ga, &g->gb, &g->lin_o,
         &g->ple_emb, &g->ple_key, &g->ple_val, &g->ple_gated, &g->ple_normed, &g->ple_hist,
@@ -64150,6 +64537,9 @@ static bool qwen4_graph_alloc(ds4_qwen4_gpu_graph *g, const ds4_weights *w, uint
     const uint64_t iq_dim = (uint64_t)DS4_N_INDEXER_HEAD * DS4_N_INDEXER_HEAD_DIM;
     g->ctx_cap = ctx_cap;
     g->cap_tokens = cap_tokens;
+#ifdef __APPLE__
+    g->ple_prefetch_group = dispatch_group_create();
+#endif
     g->k_blocks = DS4_N_INDEXER_TOP_K / 4u;
     g->n_block_cap = ctx_cap / 4u + 1u;
     static bool warned_ctx = false;
@@ -64227,11 +64617,12 @@ static bool qwen4_graph_alloc(ds4_qwen4_gpu_graph *g, const ds4_weights *w, uint
     QWEN4_ALLOC(hc_lo_act, T * DS4_N_HC_LOWRANK);
     QWEN4_ALLOC(logits, (uint64_t)g->n_logit_rows * DS4_N_VOCAB);
     if (mtp) {
-        /* Up to 4 accepted predictor steps stage their embeddings before encoding. */
+        /* Up to 4 accepted predictor steps stage their embeddings before encoding;
+         * up to 3 catch-up rows can batch through mtp_project/hc_mix/attn_cache. */
         QWEN4_ALLOC(mtp_e, 4u * E);
-        QWEN4_ALLOC(mtp_cat, (hc + 1u) * 2u * E);
-        QWEN4_ALLOC(mtp_proj, (hc + 1u) * E);
-        QWEN4_ALLOC(mtp_R, hc_dim);
+        QWEN4_ALLOC(mtp_cat, 3u * (hc + 1u) * 2u * E);
+        QWEN4_ALLOC(mtp_proj, 3u * (hc + 1u) * E);
+        QWEN4_ALLOC(mtp_R, 3u * hc_dim);
         QWEN4_ALLOC(mtp_argmax, 1u);
         QWEN4_ALLOC(mtp_argmax_tmp, ((DS4_N_VOCAB + 4095u) / 4096u) * 2u);
     }
@@ -64826,19 +65217,103 @@ static void qwen4_graph_stage_embeddings(ds4_qwen4_gpu_graph *g, const ds4_model
     ds4_gpu_tensor_write(g->pos3, (uint64_t)g->pos * 16u, g->host_pos3, (uint64_t)T * 16u);
 }
 
+#ifdef __APPLE__
+typedef struct {
+    const ds4_model  *ple_m;
+    const ds4_tensor *ple_embd;
+    const uint32_t   *rows;
+    float            *dst;
+    uint32_t          E;
+    uint32_t          n_heads;
+    uint32_t          hd;
+    size_t            total;
+    size_t            n_chunks;
+} qwen4_ple_gather_ctx;
+
+static void qwen4_ple_gather_worker(void *vctx, size_t chunk) {
+    const qwen4_ple_gather_ctx *c = (const qwen4_ple_gather_ctx *)vctx;
+    for (size_t idx = chunk; idx < c->total; idx += c->n_chunks) {
+        const uint32_t t = (uint32_t)(idx / c->n_heads);
+        const uint32_t h = (uint32_t)(idx % c->n_heads);
+        qwen4_ref_row(c->ple_m, c->ple_embd, c->rows[idx],
+                      c->dst + (uint64_t)t * c->E + (uint64_t)h * c->hd);
+    }
+}
+
+typedef struct {
+    const uint8_t *base;
+    uint64_t       row_bytes;
+    uint32_t       n_heads;
+    uint32_t       rows[DS4_MAX_PLE_HEADS];
+} qwen4_ple_prefetch_job;
+
+static uint64_t qwen4_ple_row_bytes(const ds4_tensor *t) {
+    if (!t) return 0;
+    const uint64_t n = t->dim[0];
+    switch (t->type) {
+    case DS4_TENSOR_F32:   return n * 4u;
+    case DS4_TENSOR_F16:
+    case DS4_TENSOR_BF16:  return n * 2u;
+    case DS4_TENSOR_Q8_0:  return (n / 32u) * 34u;
+    case DS4_TENSOR_Q4_0:  return (n / 32u) * 18u;
+    case DS4_TENSOR_Q4_1:  return (n / 32u) * 20u;
+    case DS4_TENSOR_MXFP4: return (n / 32u) * 17u;
+    default:               return 0;
+    }
+}
+
+static void qwen4_ple_touch_worker(void *vctx, size_t h) {
+    const qwen4_ple_prefetch_job *j = (const qwen4_ple_prefetch_job *)vctx;
+    const uint8_t *p = j->base + (uint64_t)j->rows[h] * j->row_bytes;
+    volatile uint8_t sink = p[0];
+    if (j->row_bytes > 1u) sink ^= p[j->row_bytes - 1u];
+    (void)sink;
+}
+
+static void qwen4_ple_prefetch_worker(void *vctx) {
+    qwen4_ple_prefetch_job *j = (qwen4_ple_prefetch_job *)vctx;
+    dispatch_apply_f(j->n_heads, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+                     j, qwen4_ple_touch_worker);
+    free(j);
+}
+
+/* Non-blocking background fault-in of the 16 PLE n-gram rows for `token`
+ * using a caller-owned copy `pred_prev` (never mutates g->ple_prev). */
+static void qwen4_ple_prefetch_async(ds4_qwen4_gpu_graph *g, const ds4_model *m,
+                                     const ds4_weights *w, int *pred_prev, int token) {
+    static int prefetch_en = -1;
+    if (prefetch_en < 0) prefetch_en = getenv("DS4_QWEN4_NO_PLE_PREFETCH") == NULL ? 1 : 0;
+    if (!prefetch_en || !g || !g->ple_prefetch_group || !m || !w || !w->ple_embd ||
+        !pred_prev || token < 0 || token >= (int)DS4_N_VOCAB) return;
+    const ds4_model *ple_m = m->ple_model ? m->ple_model : m;
+    const uint64_t row_bytes = qwen4_ple_row_bytes(w->ple_embd);
+    if (!row_bytes) return;
+    qwen4_ple_prefetch_job *job = (qwen4_ple_prefetch_job *)malloc(sizeof(*job));
+    if (!job) return;
+    job->base = (const uint8_t *)tensor_data(ple_m, w->ple_embd);
+    job->row_bytes = row_bytes;
+    job->n_heads = DS4_N_PLE_HEADS;
+    qwen4_ple_step(token, pred_prev, job->rows);
+    dispatch_group_async_f(g->ple_prefetch_group,
+                           dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+                           job, qwen4_ple_prefetch_worker);
+}
+#endif
+
 /* host side: the PLE n-gram gather.  Only layer DS4_N_PLE_LAYER reads it, so
  * the caller commits the layers before it first and the GPU runs them while
  * the rows come from disk. */
 static void qwen4_graph_stage_ple(ds4_qwen4_gpu_graph *g, const ds4_model *m, const ds4_weights *w,
                                   const int *tokens, uint32_t T) {
     const uint32_t E = DS4_N_EMBD;
+    const uint32_t n_heads = DS4_N_PLE_HEADS;
+    const uint32_t hd = DS4_N_PLE_HEAD_DIM;
+    const ds4_model *ple_m = m->ple_model ? m->ple_model : m;
     float *row = g->host_row;
+    uint32_t stack_rows[64u * DS4_MAX_PLE_HEADS];
+    uint32_t *all_rows = T <= 64u ? stack_rows : (uint32_t *)xmalloc((size_t)T * n_heads * sizeof(uint32_t));
     for (uint32_t t = 0; t < T; t++) {
-        uint32_t rows[DS4_MAX_PLE_HEADS];
-        qwen4_ple_step(tokens[t], g->ple_prev, rows);
-        for (uint32_t h = 0; h < DS4_N_PLE_HEADS; h++) {
-            qwen4_ref_row(m->ple_model ? m->ple_model : m, w->ple_embd, rows[h], row + (uint64_t)t * E + (uint64_t)h * DS4_N_PLE_HEAD_DIM);
-        }
+        qwen4_ple_step(tokens[t], g->ple_prev, all_rows + (size_t)t * n_heads);
         if (t == 0 && g->snap_after_first) {
             memcpy(g->snap_ple_prev, g->ple_prev, sizeof(g->ple_prev));
             g->snap_pos = g->pos + 1u;
@@ -64852,6 +65327,36 @@ static void qwen4_graph_stage_ple(ds4_qwen4_gpu_graph *g, const ds4_model *m, co
             g->snap3_pos = g->pos + 3u;
         }
     }
+#ifdef __APPLE__
+    static int ple_parallel = -1;
+    if (ple_parallel < 0) ple_parallel = getenv("DS4_QWEN4_NO_PLE_PARALLEL") == NULL ? 1 : 0;
+    const size_t total = (size_t)T * n_heads;
+    if (ple_parallel && total > 1u) {
+        const size_t n_chunks = total <= 64u ? total : 64u;
+        qwen4_ple_gather_ctx ctx = {
+            .ple_m = ple_m,
+            .ple_embd = w->ple_embd,
+            .rows = all_rows,
+            .dst = row,
+            .E = E,
+            .n_heads = n_heads,
+            .hd = hd,
+            .total = total,
+            .n_chunks = n_chunks,
+        };
+        dispatch_apply_f(n_chunks, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+                         &ctx, qwen4_ple_gather_worker);
+    } else
+#endif
+    {
+        for (uint32_t t = 0; t < T; t++) {
+            const uint32_t *rows = all_rows + (size_t)t * n_heads;
+            for (uint32_t h = 0; h < n_heads; h++) {
+                qwen4_ref_row(ple_m, w->ple_embd, rows[h], row + (uint64_t)t * E + (uint64_t)h * hd);
+            }
+        }
+    }
+    if (all_rows != stack_rows) free(all_rows);
     ds4_gpu_tensor_write(g->ple_emb, 0, row, (uint64_t)T * E * sizeof(float));
 }
 
@@ -64898,7 +65403,9 @@ static bool qwen4_graph_forward_tokens(ds4_qwen4_gpu_graph *g, const ds4_model *
     const double t0 = timing ? now_sec() : 0.0;
     if (g->ssd_streaming && !qwen4_stream_static_map(m, w, g->mtp_R != NULL)) return false;
 #ifdef __APPLE__
-    const bool ple_overlap = T == 1 && !getenv("DS4_QWEN4_NO_PLE_OVERLAP");
+    static int ple_overlap_en = -1;
+    if (ple_overlap_en < 0) ple_overlap_en = getenv("DS4_QWEN4_NO_PLE_OVERLAP") == NULL ? 1 : 0;
+    const bool ple_overlap = ple_overlap_en && T <= 4u && !g->ssd_streaming;
 #else
     const bool ple_overlap = false;
 #endif
@@ -65298,7 +65805,85 @@ static bool qwen4_graph_mtp_steps_serial(ds4_qwen4_gpu_graph *g, const ds4_model
     bool ok = true;
     const bool gpu_argmax = qwen4_mtp_use_gpu_argmax(g, NULL, draft_out);
     const uint32_t head_rows = gpu_argmax ? qwen4_mtp_draft_rows() : DS4_N_VOCAB;
-    for (uint32_t t = 0; t < T && ok; t++) {
+    static int catchup_batch_en = -1;
+    if (catchup_batch_en < 0) catchup_batch_en = getenv("DS4_QWEN4_NO_MTP_CATCHUP_BATCH") == NULL ? 1 : 0;
+    const uint64_t cat_stride = (uint64_t)(hc + 1u) * 2u * E * sizeof(float);
+    const uint64_t proj_stride = (uint64_t)(hc + 1u) * E * sizeof(float);
+    const uint64_t r_stride = (uint64_t)hc_dim * sizeof(float);
+    uint32_t start_t = 0u;
+    if (catchup_batch_en && T >= 3u) {
+        /* Batch all (T - 1) catch-up rows (2 for T=3, 3 for T=4) through a
+         * single nextn_eh_proj, hc_attn_mix, and attention_cache pass. */
+        const uint32_t n_catch = T - 1u;
+        for (uint32_t t = 0; t < n_catch && ok; t++) {
+            ds4_gpu_tensor *e_row = ds4_gpu_tensor_view(g->mtp_e, (uint64_t)t * emb_bytes, emb_bytes);
+            ds4_gpu_tensor *R_row = ds4_gpu_tensor_view(R_save, (uint64_t)(row + t) * r_stride, r_stride);
+            ds4_gpu_tensor *cat_row = ds4_gpu_tensor_view(g->mtp_cat, (uint64_t)t * cat_stride, cat_stride);
+            ok = e_row && R_row && cat_row &&
+                 ds4_gpu_qwen4_mtp_stage_tensor(cat_row, e_row, R_row, m->map, m->size,
+                     l->nextn_enorm->abs_offset, l->nextn_hnorm->abs_offset, E, hc, DS4_RMS_EPS);
+            ds4_gpu_tensor_free(e_row);
+            ds4_gpu_tensor_free(R_row);
+            ds4_gpu_tensor_free(cat_row);
+        }
+        if (ok) ok = qwen4_graph_mtp_project(g, m, l, n_catch);
+        for (uint32_t t = 0; t < n_catch && ok; t++) {
+            ds4_gpu_tensor *proj_row = ds4_gpu_tensor_view(g->mtp_proj, (uint64_t)t * proj_stride, proj_stride);
+            ds4_gpu_tensor *mtp_r_row = ds4_gpu_tensor_view(g->mtp_R, (uint64_t)t * r_stride, r_stride);
+            ok = proj_row && mtp_r_row &&
+                 ds4_gpu_qwen4_mtp_combine_tensor(mtp_r_row, proj_row, E, hc);
+            ds4_gpu_tensor_free(proj_row);
+            ds4_gpu_tensor_free(mtp_r_row);
+        }
+        g->R = g->mtp_R;
+        if (ok) ok = qwen4_graph_hc_mix(g, m, l->hc_attn_norm, l->hc_attn_down, l->hc_attn_up, NULL, n_catch);
+        if (ok) ok = qwen4_graph_attention_cache(g, m, l, il, idx, n_catch);
+        g->R = R_save;
+        start_t = n_catch;
+    } else if (catchup_batch_en && T == 2u) {
+        /* Batch both rows through one nextn_eh_proj read (2x -> 1x). Place
+         * catch-up row 0 in mtp_R[1] and final row 1 in mtp_R[0] so mtp_R[0]
+         * remains the last step's residual for chained d2/d3 drafting. */
+        for (uint32_t t = 0; t < 2u && ok; t++) {
+            ds4_gpu_tensor *e_row = ds4_gpu_tensor_view(g->mtp_e, (uint64_t)t * emb_bytes, emb_bytes);
+            ds4_gpu_tensor *R_row = ds4_gpu_tensor_view(R_save, (uint64_t)(row + t) * r_stride, r_stride);
+            ds4_gpu_tensor *cat_row = ds4_gpu_tensor_view(g->mtp_cat, (uint64_t)t * cat_stride, cat_stride);
+            ok = e_row && R_row && cat_row &&
+                 ds4_gpu_qwen4_mtp_stage_tensor(cat_row, e_row, R_row, m->map, m->size,
+                     l->nextn_enorm->abs_offset, l->nextn_hnorm->abs_offset, E, hc, DS4_RMS_EPS);
+            ds4_gpu_tensor_free(e_row);
+            ds4_gpu_tensor_free(R_row);
+            ds4_gpu_tensor_free(cat_row);
+        }
+        if (ok) ok = qwen4_graph_mtp_project(g, m, l, 2u);
+        ds4_gpu_tensor *proj0 = ds4_gpu_tensor_view(g->mtp_proj, 0, proj_stride);
+        ds4_gpu_tensor *proj1 = ds4_gpu_tensor_view(g->mtp_proj, proj_stride, proj_stride);
+        ds4_gpu_tensor *mtp_r0 = ds4_gpu_tensor_view(g->mtp_R, 0, r_stride);
+        ds4_gpu_tensor *mtp_r1 = ds4_gpu_tensor_view(g->mtp_R, r_stride, r_stride);
+        ok = ok && proj0 && proj1 && mtp_r0 && mtp_r1 &&
+             ds4_gpu_qwen4_mtp_combine_tensor(mtp_r1, proj0, E, hc) &&
+             ds4_gpu_qwen4_mtp_combine_tensor(mtp_r0, proj1, E, hc);
+        /* Catch-up row 0 (at idx) */
+        g->R = mtp_r1;
+        if (ok) ok = qwen4_graph_hc_mix(g, m, l->hc_attn_norm, l->hc_attn_down, l->hc_attn_up, NULL, 1) &&
+                     qwen4_graph_attention_cache(g, m, l, il, idx, 1);
+        /* Final draft row 1 (at idx + 1) */
+        g->R = g->mtp_R;
+        if (ok) ok = qwen4_graph_hc_mix(g, m, l->hc_attn_norm, l->hc_attn_down, l->hc_attn_up, l->hc_attn_inject, 1) &&
+                     qwen4_graph_attention(g, m, l, il, idx + 1u, 1) &&
+                     ds4_gpu_qwen4_hc_combine_tensor(g->R, g->blk, g->inj, 1, E, hc) != 0 &&
+                     qwen4_graph_hc_mix(g, m, l->hc_ffn_norm, l->hc_ffn_down, l->hc_ffn_up, l->hc_ffn_inject, 1) &&
+                     qwen4_graph_moe(g, m, l, 1, il) &&
+                     qwen4_graph_hc_mix(g, m, l->nextn_hc_head_norm, l->nextn_hc_head_down, l->nextn_hc_head_up, NULL, 1) &&
+                     qwen4_gemv_rows(g, g->logits, m, w->output, g->mixed, 1, head_rows);
+        g->R = R_save;
+        ds4_gpu_tensor_free(proj0);
+        ds4_gpu_tensor_free(proj1);
+        ds4_gpu_tensor_free(mtp_r0);
+        ds4_gpu_tensor_free(mtp_r1);
+        start_t = T;
+    }
+    for (uint32_t t = start_t; t < T && ok; t++) {
         const bool last_step = (t + 1u == T);
         ds4_gpu_tensor *e_row = ds4_gpu_tensor_view(g->mtp_e, (uint64_t)t * emb_bytes, emb_bytes);
         ds4_gpu_tensor *R_row = ds4_gpu_tensor_view(R_save, (uint64_t)(row + t) * hc_dim * sizeof(float),
@@ -80635,19 +81220,30 @@ static bool qwen4_spec_force_accept(void) {
 /* Chain optional d2 (depth>=3) and d3 (depth>=4) speculative drafts after d1. */
 static void qwen4_session_chain_extra_drafts(
         ds4_session *s, ds4_qwen4_gpu_graph *g, const ds4_model *m, const ds4_weights *w,
-        int d1, uint32_t next_idx, int depth) {
+        int d1, uint32_t next_idx, int depth, int *pred_prev) {
     s->glm_mtp_have2 = false;
     s->glm_mtp_have3 = false;
+#ifdef __APPLE__
+    if (pred_prev) qwen4_ple_prefetch_async(g, m, w, pred_prev, d1);
+#else
+    (void)pred_prev;
+#endif
     if (depth >= 3 && next_idx + 1u <= g->ctx_cap) {
         int d2 = -1;
         if (qwen4_graph_mtp_chain_step(g, m, w, d1, next_idx, &d2)) {
             s->glm_mtp_draft2 = d2;
             s->glm_mtp_have2 = true;
+#ifdef __APPLE__
+            if (pred_prev) qwen4_ple_prefetch_async(g, m, w, pred_prev, d2);
+#endif
             if (depth >= 4 && next_idx + 2u <= g->ctx_cap) {
                 int d3 = -1;
                 if (qwen4_graph_mtp_chain_step(g, m, w, d2, next_idx + 1u, &d3)) {
                     s->glm_mtp_draft3 = d3;
                     s->glm_mtp_have3 = true;
+#ifdef __APPLE__
+                    if (pred_prev) qwen4_ple_prefetch_async(g, m, w, pred_prev, d3);
+#endif
                 }
             }
         }
@@ -80661,13 +81257,18 @@ static void qwen4_session_draft(ds4_session *s, uint32_t row, int parent, uint32
     s->glm_mtp_have2 = false;
     s->glm_mtp_have3 = false;
     ds4_qwen4_gpu_graph *g = &s->qwen4_graph;
+    int pred_prev[DS4_MAX_PLE_NGRAM];
+    memcpy(pred_prev, g->ple_prev, sizeof(pred_prev));
+#ifdef __APPLE__
+    qwen4_ple_prefetch_async(g, &s->engine->model, &s->engine->weights, pred_prev, parent);
+#endif
     if (qwen4_graph_mtp_step(g, &s->engine->model, &s->engine->weights,
                              row, parent, idx, true, NULL, &d)) {
         s->glm_mtp_draft = d;
         s->glm_mtp_parent = parent;
         s->glm_mtp_have = 1;
         qwen4_session_chain_extra_drafts(s, g, &s->engine->model, &s->engine->weights,
-                                         d, idx + 1u, depth);
+                                         d, idx + 1u, depth, pred_prev);
     }
 }
 
@@ -80883,24 +81484,22 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
     token_vec_push(&s->checkpoint, first_token);
     s->checkpoint_valid = true;
     s->mtp_draft_valid = false;
-    bool accept1 = sample_argmax(rows, V) == d1 || qwen4_spec_force_accept();
+    bool accept1 = false;
     int replacement1 = -1;
     if (exact) {
-        if (!s->sample_probs) s->sample_probs = xmalloc((size_t)V * sizeof(s->sample_probs[0]));
-        if (!rng || !sample_build_probabilities(rows, V, temperature, top_k, top_p, min_p, s->sample_probs)) {
+        if (!rng || !sample_spec_point_eval(rows, V, temperature, top_k, top_p, min_p,
+                                            d1, rng, &accept1, &replacement1)) {
             if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: target distribution failed");
             s->checkpoint_valid = false;
             return -1;
         }
-        accept1 = speculative_point_accept(s->sample_probs[d1], 1.0f, rng);
-        if (!accept1) {
-            replacement1 = speculative_point_replacement(s, d1, rng);
-            if (replacement1 < 0) {
-                if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: replacement sampling failed");
-                s->checkpoint_valid = false;
-                return -1;
-            }
+        if (!accept1 && replacement1 < 0) {
+            if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: replacement sampling failed");
+            s->checkpoint_valid = false;
+            return -1;
         }
+    } else {
+        accept1 = sample_argmax(rows, V) == d1 || qwen4_spec_force_accept();
     }
     qwen4_spec_note_first_draft(s, accept1);
     if (!accept1) {
@@ -80935,22 +81534,20 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
     if (deep3) {
         s->qwen4_spec_draft2_trials++;
         const float *row1 = rows + V;
-        accept2 = sample_argmax(row1, V) == d2 || qwen4_spec_force_accept();
         if (exact) {
-            if (!sample_build_probabilities(row1, V, temperature, top_k, top_p, min_p, s->sample_probs)) {
+            if (!sample_spec_point_eval(row1, V, temperature, top_k, top_p, min_p,
+                                        d2, rng, &accept2, &replacement2)) {
                 if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: target distribution (row 1) failed");
                 s->checkpoint_valid = false;
                 return -1;
             }
-            accept2 = speculative_point_accept(s->sample_probs[d2], 1.0f, rng);
-            if (!accept2) {
-                replacement2 = speculative_point_replacement(s, d2, rng);
-                if (replacement2 < 0) {
-                    if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: replacement sampling (row 1) failed");
-                    s->checkpoint_valid = false;
-                    return -1;
-                }
+            if (!accept2 && replacement2 < 0) {
+                if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: replacement sampling (row 1) failed");
+                s->checkpoint_valid = false;
+                return -1;
             }
+        } else {
+            accept2 = sample_argmax(row1, V) == d2 || qwen4_spec_force_accept();
         }
         if (accept2) {
             s->qwen4_spec_draft2_accepted++;
@@ -80968,22 +81565,20 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
     if (deep4 && accept2) {
         s->qwen4_spec_draft3_trials++;
         const float *row2 = rows + 2u * V;
-        accept3 = sample_argmax(row2, V) == d3 || qwen4_spec_force_accept();
         if (exact) {
-            if (!sample_build_probabilities(row2, V, temperature, top_k, top_p, min_p, s->sample_probs)) {
+            if (!sample_spec_point_eval(row2, V, temperature, top_k, top_p, min_p,
+                                        d3, rng, &accept3, &replacement3)) {
                 if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: target distribution (row 2) failed");
                 s->checkpoint_valid = false;
                 return -1;
             }
-            accept3 = speculative_point_accept(s->sample_probs[d3], 1.0f, rng);
-            if (!accept3) {
-                replacement3 = speculative_point_replacement(s, d3, rng);
-                if (replacement3 < 0) {
-                    if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: replacement sampling (row 2) failed");
-                    s->checkpoint_valid = false;
-                    return -1;
-                }
+            if (!accept3 && replacement3 < 0) {
+                if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: replacement sampling (row 2) failed");
+                s->checkpoint_valid = false;
+                return -1;
             }
+        } else {
+            accept3 = sample_argmax(row2, V) == d3 || qwen4_spec_force_accept();
         }
         if (accept3) {
             s->qwen4_spec_draft3_accepted++;
@@ -81015,6 +81610,11 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
         const int next_tokens[4] = { d1, d2, d3, parent };
         int draft = -1;
         if (!s->engine->quality && !getenv("DS4_QWEN_MTP_SERIAL_DISABLE")) {
+            int pred_prev[DS4_MAX_PLE_NGRAM];
+            memcpy(pred_prev, g->ple_prev, sizeof(pred_prev));
+#ifdef __APPLE__
+            qwen4_ple_prefetch_async(g, m, w, pred_prev, parent);
+#endif
             if (!qwen4_graph_mtp_steps_serial(g, m, w, 0, next_tokens, 4u, pos, &draft)) {
                 if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: serial predictor quad failed");
                 s->checkpoint_valid = false;
@@ -81023,7 +81623,7 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
             s->glm_mtp_draft = draft;
             s->glm_mtp_parent = parent;
             s->glm_mtp_have = 1;
-            qwen4_session_chain_extra_drafts(s, g, m, w, draft, pos + 4u, next_depth);
+            qwen4_session_chain_extra_drafts(s, g, m, w, draft, pos + 4u, next_depth, pred_prev);
         } else if (qwen4_graph_mtp_step(g, m, w, 0, d1, pos, false, NULL, NULL) &&
                    qwen4_graph_mtp_step(g, m, w, 1, d2, pos + 1u, false, NULL, NULL) &&
                    qwen4_graph_mtp_step(g, m, w, 2, d3, pos + 2u, false, NULL, NULL)) {
@@ -81058,6 +81658,11 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
         const int next_tokens[3] = { d1, d2, parent };
         int draft = -1;
         if (!s->engine->quality && !getenv("DS4_QWEN_MTP_SERIAL_DISABLE")) {
+            int pred_prev[DS4_MAX_PLE_NGRAM];
+            memcpy(pred_prev, g->ple_prev, sizeof(pred_prev));
+#ifdef __APPLE__
+            qwen4_ple_prefetch_async(g, m, w, pred_prev, parent);
+#endif
             if (!qwen4_graph_mtp_steps_serial(g, m, w, 0, next_tokens, 3u, pos, &draft)) {
                 if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: serial predictor triple failed");
                 s->checkpoint_valid = false;
@@ -81066,7 +81671,7 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
             s->glm_mtp_draft = draft;
             s->glm_mtp_parent = parent;
             s->glm_mtp_have = 1;
-            qwen4_session_chain_extra_drafts(s, g, m, w, draft, pos + 3u, next_depth);
+            qwen4_session_chain_extra_drafts(s, g, m, w, draft, pos + 3u, next_depth, pred_prev);
         } else if (qwen4_graph_mtp_step(g, m, w, 0, d1, pos, false, NULL, NULL) &&
                    qwen4_graph_mtp_step(g, m, w, 1, d2, pos + 1u, false, NULL, NULL)) {
             qwen4_session_draft(s, 2, parent, pos + 2u, next_depth);
@@ -81099,6 +81704,11 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
     if (!s->engine->quality && !getenv("DS4_QWEN_MTP_SERIAL_DISABLE")) {
         const int next_tokens[2] = { d1, parent };
         int draft = -1;
+        int pred_prev[DS4_MAX_PLE_NGRAM];
+        memcpy(pred_prev, g->ple_prev, sizeof(pred_prev));
+#ifdef __APPLE__
+        qwen4_ple_prefetch_async(g, m, w, pred_prev, parent);
+#endif
         if (!qwen4_graph_mtp_steps_serial(g, m, w, 0, next_tokens, 2u, pos, &draft)) {
             if (errlen) snprintf(err, errlen, "Qwen3.8 mtp: serial predictor pair failed");
             s->checkpoint_valid = false;
@@ -81107,7 +81717,7 @@ static int ds4_session_qwen4_spec_cycle(ds4_session *s, int first_token, float t
         s->glm_mtp_draft = draft;
         s->glm_mtp_parent = parent;
         s->glm_mtp_have = 1;
-        qwen4_session_chain_extra_drafts(s, g, m, w, draft, pos + 2u, next_depth);
+        qwen4_session_chain_extra_drafts(s, g, m, w, draft, pos + 2u, next_depth, pred_prev);
     } else if (qwen4_graph_mtp_step(g, m, w, 0, d1, pos, false, NULL, NULL)) {
         qwen4_session_draft(s, 1, parent, pos + 1u, next_depth);
     }
