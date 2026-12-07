@@ -238,6 +238,11 @@ kernel void kernel_q8_exact_multi2(constant ds4_metal_args_mul_mv &a,
     uint3 tg [[threadgroup_position_in_grid]],ushort lane [[thread_index_in_simdgroup]],ushort sg [[simdgroup_index_in_threadgroup]]) {
     q8_exact_multi<2>(a,w,x,out,mem,tg,lane,sg);
 }
+kernel void kernel_q8_exact_multi3(constant ds4_metal_args_mul_mv &a,
+    device const char *w,device const char *x,device char *out,threadgroup char *mem,
+    uint3 tg [[threadgroup_position_in_grid]],ushort lane [[thread_index_in_simdgroup]],ushort sg [[simdgroup_index_in_threadgroup]]) {
+    q8_exact_multi<3>(a,w,x,out,mem,tg,lane,sg);
+}
 kernel void kernel_q8_exact_multi4(constant ds4_metal_args_mul_mv &a,
     device const char *w,device const char *x,device char *out,threadgroup char *mem,
     uint3 tg [[threadgroup_position_in_grid]],ushort lane [[thread_index_in_simdgroup]],ushort sg [[simdgroup_index_in_threadgroup]]) {

@@ -675,6 +675,22 @@ typedef enum {
     SERVER_MODEL_SYNTAX_QWEN,
 } server_model_syntax;
 
+#define TOOL_CALLS_START     "<tool_calls>"
+#define TOOL_CALLS_END       "</tool_calls>"
+#define TOOL_INVOKE_START    "<invoke"
+#define TOOL_INVOKE_END      "</invoke>"
+#define TOOL_PARAM_START     "<parameter"
+#define TOOL_PARAM_END       "</parameter>"
+#define TOOL_CALL_START      "<tool_call>"
+#define TOOL_CALL_END        "</tool_call>"
+#define TOOL_FUNCTION_START  "<function="
+#define TOOL_FUNCTION_END    "</function>"
+#define TOOL_EQ_PARAM_START  "<parameter="
+#define TOOL_ARG_KEY_START   "<arg_key>"
+#define TOOL_ARG_KEY_END     "</arg_key>"
+#define TOOL_ARG_VALUE_START "<arg_value>"
+#define TOOL_ARG_VALUE_END   "</arg_value>"
+
 static void random_tool_id(char *dst, size_t dstlen, api_style api) {
     static uint64_t fallback_ctr;
     unsigned char bytes[16];
@@ -783,6 +799,20 @@ static void id_list_free(stop_list *ids);
 static bool responses_live_has_call_id(server *s, const char *id);
 static bool anthropic_live_has_call_id(server *s, const char *id);
 
+#define SERVER_MAX_IMAGES 16
+
+/* Boundaries from the Qwen4 chat encoder. Protocol tokens and message data
+ * can spell the same text and must be tokenized separately. */
+typedef struct {
+    size_t end;
+    bool data;
+} qwen4_segment;
+
+typedef struct {
+    qwen4_segment *v;
+    size_t len, cap;
+} qwen4_segments;
+
 typedef struct {
     req_kind kind;
     api_style api;
@@ -795,6 +825,7 @@ typedef struct {
     stop_list stops;
     char *raw_body;
     char *prompt_text;
+    qwen4_segments chat_segments;
     tool_schema_orders tool_orders;
     int max_tokens;
     int top_k;
@@ -820,6 +851,7 @@ typedef struct {
     int v41_reasoning_effort_budget;
     bool has_tools;
     bool prompt_preserves_reasoning;
+    bool client_replays_reasoning;
     /* For /v1/responses: emit reasoning_summary_* events / fields only when the
      * client opted in via reasoning.summary. Other APIs leave this false; the
      * field is ignored on those code paths. */
@@ -1000,6 +1032,7 @@ static void request_free(request *r) {
     free(r->stops.v);
     free(r->raw_body);
     free(r->prompt_text);
+    free(r->chat_segments.v);
     stop_list_clear(&r->responses_live_call_ids);
     free(r->responses_live_call_ids.v);
     free(r->responses_live_suffix_text);
@@ -1017,7 +1050,7 @@ static ds4_think_mode think_mode_from_enabled(bool enabled, ds4_think_mode effor
 
 static bool parse_reasoning_effort_name(const char *s, ds4_think_mode *out) {
     if (!s) return false;
-    if (!strcmp(s, "max")) {
+    if (!strcmp(s, "max") || (ds4_model_is_qwen4_35b() && !strcmp(s, "xhigh"))) {
         *out = DS4_THINK_MAX;
         return true;
     }
@@ -1035,7 +1068,7 @@ static bool parse_reasoning_effort_name(const char *s, ds4_think_mode *out) {
         *out = DS4_THINK_LOW;
         return true;
     }
-    if (!strcmp(s, "none")) {
+    if (!strcmp(s, "none") || (ds4_model_is_qwen4_35b() && !strcmp(s, "off"))) {
         *out = DS4_THINK_NONE;
         return true;
     }
@@ -1150,7 +1183,8 @@ static bool parse_thinking_control_value(const char **p, bool *thinking_enabled)
  * and reasoning_effort are applied, other keys are ignored */
 static bool parse_chat_template_kwargs(const char **p, bool *thinking_enabled, bool *got_thinking,
                                        ds4_think_mode *effort,
-                                       server_model_syntax syntax, int *v41_budget) {
+                                       server_model_syntax syntax, int *v41_budget,
+                                       bool *preserve) {
     json_ws(p);
     if (json_lit(p, "null")) return true;
     if (**p != '{') return json_skip_value(p);
@@ -1175,6 +1209,9 @@ static bool parse_chat_template_kwargs(const char **p, bool *thinking_enabled, b
             ok = parse_reasoning_effort_value_for_syntax(
                 p, effort, syntax, v41_budget, &effort_seen);
             if (ok && effort_seen) *got_thinking = true;
+        } else if (preserve && !strcmp(key, "preserve_thinking")) {
+            if (json_lit(p, "null")) { *preserve = true; ok = true; }
+            else ok = json_bool(p, preserve);
         } else {
             ok = json_skip_value(p);
         }
@@ -1267,6 +1304,7 @@ static server_model_syntax server_model_syntax_for_engine(ds4_engine *engine) {
 }
 
 static const char *server_model_id_from_engine(ds4_engine *engine) {
+    if (ds4_model_is_qwen4_35b()) return "qwen4-35b-a3b";
     if (ds4_engine_is_qwen4(engine)) return "qwen3.8-flash-next";
     if (ds4_engine_is_qwen(engine)) return "qwen";
     if (ds4_engine_is_glm53(engine)) return "glm-5.3-flash";
@@ -1282,6 +1320,8 @@ static bool server_model_alias_known(const char *id) {
             !strcmp(id, "deepseek-v4.1-flash") ||
             !strcmp(id, "deepseek-v4.1-flash-chat") ||
             !strcmp(id, "deepseek-v4.1-flash-reasoner") ||
+            !strcmp(id, "qwen4-35b-a3b") ||
+            !strcmp(id, "qwen/qwen4-35b-a3b") ||
             !strcmp(id, "qwen3.8-flash-next") ||
             !strcmp(id, "qwen3.8-flash-next-chat") ||
             !strcmp(id, "qwen3.8-flash-next-no-think") ||
@@ -3329,6 +3369,20 @@ static bool chat_history_uses_tool_context(const chat_msgs *msgs,
     return false;
 }
 
+/* True when the latest assistant message came with reasoning: the sign of a
+ * client that sends reasoning back. Reasoning on older messages alone is not,
+ * because the client may have stopped sending it. */
+static bool chat_last_assistant_has_reasoning(const chat_msgs *msgs) {
+    for (int i = msgs->len - 1; i >= 0; i--) {
+        const chat_msg *m = &msgs->v[i];
+        if (strcmp(m->role, "assistant")) continue;
+        const char *p = m->reasoning;
+        while (p && isspace((unsigned char)*p)) p++;
+        return p && *p;
+    }
+    return false;
+}
+
 static char *render_deepseek_chat_prompt_text(const chat_msgs *msgs, const char *tool_schemas,
                                               const tool_schema_orders *tool_orders,
                                               ds4_think_mode think_mode) {
@@ -3783,6 +3837,184 @@ static char *render_qwen_chat_prompt_text(const chat_msgs *msgs,
     return buf_take(&out);
 }
 
+typedef struct {
+    const chat_msg *msg;
+    size_t order;
+    size_t position;
+} qwen4_tool_result_order;
+
+static int qwen4_compare_tool_results(const void *a, const void *b) {
+    const qwen4_tool_result_order *x = a, *y = b;
+    if (x->order != y->order) return x->order < y->order ? -1 : 1;
+    return (x->position > y->position) - (x->position < y->position);
+}
+
+static void qwen4_segment_end(qwen4_segments *segments, const buf *out, bool data) {
+    if (!segments || out->len == (segments->len ? segments->v[segments->len - 1].end : 0)) return;
+    if (segments->len == segments->cap) {
+        segments->cap = segments->cap ? segments->cap * 2 : 32;
+        segments->v = xrealloc(segments->v, segments->cap * sizeof(*segments->v));
+    }
+    segments->v[segments->len++] = (qwen4_segment){out->len, data};
+}
+
+static void qwen4_append_json(buf *out, const char *json) {
+    const char *p = json;
+    while (*p) {
+        if (*p == '"') {
+            char *value = NULL;
+            if (!json_string(&p, &value)) return;
+            json_escape(out, value);
+            free(value);
+        } else if (isspace((unsigned char)*p)) {
+            p++;
+        } else {
+            const char c = *p++;
+            buf_putc(out, c);
+            if (c == ':' || c == ',') buf_putc(out, ' ');
+        }
+    }
+}
+
+static void qwen4_append_tools(buf *out, qwen4_segments *segments, const char *schemas) {
+    buf_puts(out, "\n\n");
+    qwen4_segment_end(segments, out, false);
+    buf_puts(out, "# Tools\n\nYou may call one or more functions to assist with the user query.\n\n"
+                  "You are provided with function signatures within <tools></tools> XML tags:\n<tools>\n");
+    qwen4_segment_end(segments, out, false);
+    const char *p = schemas;
+    json_ws(&p);
+    while (*p) {
+        char *schema = NULL;
+        if (!json_raw_value(&p, &schema)) break;
+        buf_puts(out, "{\"type\": \"function\", \"function\": ");
+        qwen4_append_json(out, schema);
+        buf_putc(out, '}');
+        qwen4_segment_end(segments, out, true);
+        buf_putc(out, '\n');
+        qwen4_segment_end(segments, out, false);
+        free(schema);
+        json_ws(&p);
+    }
+    buf_puts(out, "</tools>\n\nIf you choose to call a function, use exactly this format:\n");
+    qwen4_segment_end(segments, out, false);
+    buf_puts(out, "<tool_call>\n<function={function-name}>\n<parameter={parameter-name}>\n"
+                  "{parameter-value}\n</parameter>\n</function>\n</tool_call>");
+    qwen4_segment_end(segments, out, false);
+}
+
+static void qwen4_append_calls(buf *out, qwen4_segments *segments, const tool_calls *calls) {
+    for (int i = 0; calls && i < calls->len; i++) {
+        const tool_call *tc = &calls->v[i];
+        buf_puts(out, "<tool_call>\n");
+        qwen4_segment_end(segments, out, false);
+        buf_puts(out, "<function=");
+        buf_puts(out, tc->name);
+        buf_puts(out, ">\n");
+        json_args args = {0};
+        if (json_args_parse(tc->arguments, &args)) {
+            for (int j = 0; j < args.len; j++) {
+                const json_arg *arg = &args.v[j];
+                buf_puts(out, "<parameter=");
+                buf_puts(out, arg->key);
+                buf_puts(out, ">\n");
+                if (arg->is_string) buf_puts(out, arg->value);
+                else qwen4_append_json(out, arg->value);
+                buf_puts(out, "\n</parameter>\n");
+            }
+        }
+        json_args_free(&args);
+        buf_puts(out, "</function>\n");
+        qwen4_segment_end(segments, out, true);
+        buf_puts(out, "</tool_call>");
+        qwen4_segment_end(segments, out, false);
+    }
+}
+
+static void qwen4_append_assistant_body(buf *out, qwen4_segments *segments, bool close_thinking,
+                                        const char *reasoning, const char *content, const tool_calls *calls) {
+    if (close_thinking) {
+        append_trimmed_text(out, reasoning);
+        qwen4_segment_end(segments, out, true);
+        buf_puts(out, "</think>");
+        qwen4_segment_end(segments, out, false);
+    }
+    append_trimmed_text(out, content);
+    qwen4_segment_end(segments, out, true);
+    qwen4_append_calls(out, segments, calls);
+}
+
+static const chat_msg **qwen4_order_messages(const chat_msgs *msgs) {
+    const chat_msg **ordered = xmalloc((size_t)(msgs->len + 1) * sizeof(*ordered));
+    const tool_calls *calls = NULL;
+    qwen4_tool_result_order *results = xmalloc((size_t)(msgs->len + 1) * sizeof(*results));
+    for (int i = 0; i < msgs->len;) {
+        const chat_msg *m = ordered[i] = &msgs->v[i];
+        if (!strcmp(m->role, "assistant")) calls = &m->calls;
+        if (strcmp(m->role, "tool")) { i++; continue; }
+        const int start = i;
+        bool resolved = true;
+        while (i < msgs->len && !strcmp(msgs->v[i].role, "tool")) {
+            m = ordered[i] = &msgs->v[i];
+            int rank = 0;
+            while (calls && rank < calls->len &&
+                   (!m->tool_call_id || !calls->v[rank].id || strcmp(m->tool_call_id, calls->v[rank].id))) rank++;
+            if (!calls || rank == calls->len) resolved = false;
+            results[i - start] = (qwen4_tool_result_order){m, (size_t)rank, (size_t)i};
+            i++;
+        }
+        if (resolved) {
+            qsort(results, (size_t)(i - start), sizeof(*results), qwen4_compare_tool_results);
+            for (int j = start; j < i; j++) ordered[j] = results[j - start].msg;
+        }
+    }
+    free(results);
+    return ordered;
+}
+
+static char *render_qwen4_35b_chat(const chat_msgs *msgs, int start, const char *schemas,
+                                   ds4_think_mode mode, bool tail, qwen4_segments *segments) {
+    buf out = {0};
+    if (tail) {
+        buf_puts(&out, "<|im_end|>\n");
+    } else {
+        buf_puts(&out, "<|im_start|>system\n");
+        qwen4_segment_end(segments, &out, false);
+        buf_puts(&out, ds4_qwen4_reasoning_effort_text(mode));
+        qwen4_segment_end(segments, &out, true);
+        if (schemas && *schemas) qwen4_append_tools(&out, segments, schemas);
+        buf_puts(&out, "<|im_end|>\n");
+    }
+    qwen4_segment_end(segments, &out, false);
+    const chat_msg **ordered = qwen4_order_messages(msgs);
+    for (int i = start; i < msgs->len; i++) {
+        const chat_msg *m = ordered[i];
+        bool assistant = !strcmp(m->role, "assistant");
+        const char *role = role_is_system(m->role) ? "system" :
+                           !strcmp(m->role, "function") ? "tool" : m->role;
+        buf_puts(&out, "<|im_start|>");
+        buf_puts(&out, role);
+        buf_putc(&out, '\n');
+        qwen4_segment_end(segments, &out, false);
+        if (assistant) {
+            buf_puts(&out, "<think>");
+            qwen4_segment_end(segments, &out, false);
+            qwen4_append_assistant_body(&out, segments, true, m->reasoning, m->content, &m->calls);
+        } else if (m->content) {
+            buf_puts(&out, m->content);
+            qwen4_segment_end(segments, &out, true);
+        }
+        if (!strcmp(role, "tool")) buf_putc(&out, '\n');
+        buf_puts(&out, "<|im_end|>\n");
+        qwen4_segment_end(segments, &out, false);
+    }
+    free(ordered);
+    buf_puts(&out, "<|im_start|>assistant\n<think>");
+    if (!ds4_think_mode_enabled(mode)) buf_puts(&out, "</think>");
+    qwen4_segment_end(segments, &out, false);
+    return buf_take(&out);
+}
+
 static char *render_chat_prompt_text_for_syntax_with_v41_budget(
                                                 server_model_syntax syntax,
                                                 const chat_msgs *msgs,
@@ -3795,6 +4027,8 @@ static char *render_chat_prompt_text_for_syntax_with_v41_budget(
                                            tool_orders, think_mode);
     }
     if (syntax == SERVER_MODEL_SYNTAX_QWEN) {
+        if (ds4_model_is_qwen4_35b())
+            return render_qwen4_35b_chat(msgs, 0, tool_schemas, think_mode, false, NULL);
         return render_qwen_chat_prompt_text(msgs, tool_schemas, tool_orders, think_mode);
     }
     if (syntax == SERVER_MODEL_SYNTAX_DEEPSEEK41) {
@@ -3804,6 +4038,31 @@ static char *render_chat_prompt_text_for_syntax_with_v41_budget(
     }
     return render_deepseek_chat_prompt_text(msgs, tool_schemas,
                                             tool_orders, think_mode);
+}
+
+static char *render_request_chat(request *r, const chat_msgs *msgs, const char *schemas,
+                                 const tool_schema_orders *orders, ds4_think_mode mode) {
+    if (r->model_syntax == SERVER_MODEL_SYNTAX_QWEN && ds4_model_is_qwen4_35b())
+        return render_qwen4_35b_chat(msgs, 0, schemas, mode, false, &r->chat_segments);
+    return render_chat_prompt_text_for_syntax_with_v41_budget(
+        r->model_syntax, msgs, schemas, orders, mode, r->v41_reasoning_effort_budget);
+}
+
+static void tokenize_request_span(ds4_engine *e, const request *r, const char *begin,
+                                  const char *end, ds4_tokens *out) {
+    const char *base = r->prompt_text;
+    size_t i = 0;
+    while (i < r->chat_segments.len && base + r->chat_segments.v[i].end <= begin) i++;
+    while (begin < end) {
+        const qwen4_segment *seg = i < r->chat_segments.len ? &r->chat_segments.v[i++] : NULL;
+        const char *next = seg && base + seg->end < end ? base + seg->end : end;
+        char *owned = *next ? xstrndup(begin, (size_t)(next - begin)) : NULL;
+        const char *part = owned ? owned : begin;
+        if (seg && seg->data) ds4_tokenize_text(e, part, out);
+        else ds4_tokenize_rendered_chat(e, part, out);
+        free(owned);
+        begin = next;
+    }
 }
 
 static char *render_chat_prompt_text_for_syntax(server_model_syntax syntax,
@@ -3832,7 +4091,7 @@ static bool request_tokenize_multimodal_prompt(ds4_engine *e, server *s,
     size_t count = 0;
     for (int i = 0; msgs && i < msgs->len; i++) count += msgs->v[i].images.len;
     if (count == 0) {
-        ds4_tokenize_rendered_chat(e, r->prompt_text, &r->prompt);
+        tokenize_request_span(e, r, r->prompt_text, r->prompt_text + strlen(r->prompt_text), &r->prompt);
         return true;
     }
     if (count > 16) {
@@ -3853,6 +4112,27 @@ static bool request_tokenize_multimodal_prompt(ds4_engine *e, server *s,
             inputs[next++] = &msgs->v[i].images.v[j];
     }
 
+    if (r->chat_segments.len && count > 1) {
+        const char *positions[SERVER_MAX_IMAGES];
+        for (size_t i = 0; i < count; i++) {
+            server_image_input *input = inputs[i];
+            const char *pos = strstr(r->prompt_text, input->marker);
+            if (!pos) {
+                free(embeddings);
+                free(inputs);
+                snprintf(err, errlen, "image marker missing from Qwen4 chat");
+                return false;
+            }
+            size_t j = i;
+            while (j && positions[j - 1] > pos) {
+                inputs[j] = inputs[j - 1];
+                positions[j] = positions[j - 1];
+                j--;
+            }
+            inputs[j] = input;
+            positions[j] = pos;
+        }
+    }
     bool ok = true;
     server_inference_lock(s);
     for (size_t i = 0; i < count; i++) {
@@ -3876,9 +4156,7 @@ static bool request_tokenize_multimodal_prompt(ds4_engine *e, server *s,
             ok = false;
             break;
         }
-        char *prefix = xstrndup(cursor, (size_t)(marker - cursor));
-        ds4_tokenize_rendered_chat(e, prefix, &r->prompt);
-        free(prefix);
+        tokenize_request_span(e, r, cursor, marker, &r->prompt);
         if (!ds4_prompt_append_vision(e, &r->prompt, &r->images[i],
                                       &embeddings[i], err, errlen)) {
             ok = false;
@@ -3887,7 +4165,7 @@ static bool request_tokenize_multimodal_prompt(ds4_engine *e, server *s,
         r->image_count++;
         cursor = marker + strlen(inputs[i]->marker);
     }
-    if (ok) ds4_tokenize_rendered_chat(e, cursor, &r->prompt);
+    if (ok) tokenize_request_span(e, r, cursor, cursor + strlen(cursor), &r->prompt);
 
 done:
     for (size_t i = 0; i < count; i++)
@@ -4035,6 +4313,8 @@ static char *render_live_tool_tail_for_syntax(server_model_syntax syntax,
         return render_glm_live_tool_tail(msgs, start, tool_orders, think_mode);
     }
     if (syntax == SERVER_MODEL_SYNTAX_QWEN) {
+        if (ds4_model_is_qwen4_35b())
+            return render_qwen4_35b_chat(msgs, start, NULL, think_mode, true, NULL);
         return render_qwen_live_tool_tail(msgs, start, tool_orders, think_mode);
     }
     return render_deepseek_live_tool_tail(msgs, start, think_mode, syntax);
@@ -4275,6 +4555,7 @@ static bool parse_chat_request(ds4_engine *e, server *s, const char *body, int d
     r->model_syntax = server_model_syntax_for_engine(e);
     const char *p = body;
     bool got_messages = false;
+    bool preserve_thinking = true;
     bool tool_choice_none = false;
     bool got_thinking = false;
     bool thinking_enabled = true;
@@ -4405,7 +4686,8 @@ static bool parse_chat_request(ds4_engine *e, server *s, const char *body, int d
         } else if (!strcmp(key, "chat_template_kwargs")) {
             if (!parse_chat_template_kwargs(
                     &p, &thinking_enabled, &got_thinking, &reasoning_effort,
-                    r->model_syntax, &v41_reasoning_effort_budget)) {
+                    r->model_syntax, &v41_reasoning_effort_budget,
+                    ds4_model_is_qwen4_35b() ? &preserve_thinking : NULL)) {
                 free(key);
                 goto bad;
             }
@@ -4460,9 +4742,20 @@ static bool parse_chat_request(ds4_engine *e, server *s, const char *body, int d
     const char *active_tool_schemas = r->has_tools ? tool_schemas : NULL;
     r->prompt_preserves_reasoning =
         chat_history_uses_tool_context(&msgs, active_tool_schemas);
-    r->prompt_text = render_chat_prompt_text_for_syntax_with_v41_budget(
-        r->model_syntax, &msgs, active_tool_schemas,
-        &r->tool_orders, r->think_mode, r->v41_reasoning_effort_budget);
+    r->client_replays_reasoning = chat_last_assistant_has_reasoning(&msgs);
+    if (!preserve_thinking) {
+        bool past_last_user = false;
+        for (int i = msgs.len - 1; i >= 0; i--) {
+            chat_msg *m = &msgs.v[i];
+            if (past_last_user && !strcmp(m->role, "assistant")) {
+                free(m->reasoning);
+                m->reasoning = NULL;
+            }
+            if (!strcmp(m->role, "user")) past_last_user = true;
+        }
+    }
+    r->prompt_text = render_request_chat(r, &msgs, active_tool_schemas,
+        &r->tool_orders, r->think_mode);
     if (!request_tokenize_multimodal_prompt(e, s, r, &msgs, err, errlen)) {
         chat_msgs_free(&msgs);
         free(tool_schemas);
@@ -4690,9 +4983,9 @@ static bool parse_anthropic_request(ds4_engine *e, server *s, const char *body, 
     const char *active_tool_schemas = r->has_tools ? tool_schemas : NULL;
     r->prompt_preserves_reasoning =
         chat_history_uses_tool_context(&msgs, active_tool_schemas);
-    r->prompt_text = render_chat_prompt_text_for_syntax_with_v41_budget(
-        r->model_syntax, &msgs, active_tool_schemas,
-        &r->tool_orders, r->think_mode, r->v41_reasoning_effort_budget);
+    r->client_replays_reasoning = chat_last_assistant_has_reasoning(&msgs);
+    r->prompt_text = render_request_chat(r, &msgs, active_tool_schemas,
+        &r->tool_orders, r->think_mode);
     if (!request_tokenize_multimodal_prompt(e, s, r, &msgs, err, errlen)) {
         chat_msgs_free(&msgs);
         free(system);
@@ -5713,9 +6006,8 @@ static bool parse_responses_request(ds4_engine *e, server *s, const char *body, 
     r->prompt_preserves_reasoning =
         chat_history_uses_tool_context(&msgs, active_tool_schemas);
     responses_prepare_live_continuation(r, &msgs);
-    r->prompt_text = render_chat_prompt_text_for_syntax_with_v41_budget(
-        r->model_syntax, &msgs, active_tool_schemas,
-        &r->tool_orders, r->think_mode, r->v41_reasoning_effort_budget);
+    r->prompt_text = render_request_chat(r, &msgs, active_tool_schemas,
+        &r->tool_orders, r->think_mode);
     if (!request_tokenize_multimodal_prompt(e, s, r, &msgs, err, errlen)) {
         chat_msgs_free(&msgs);
         buf_free(&combined_tool_schemas);
@@ -5917,10 +6209,8 @@ static bool parse_completion_request(ds4_engine *e, const char *body, int def_to
     user_msg.content = prompt;
     prompt = NULL;
     chat_msgs_push(&msgs, user_msg);
-    r->prompt_text = render_chat_prompt_text_for_syntax_with_v41_budget(
-        r->model_syntax, &msgs, NULL, NULL, r->think_mode,
-        r->v41_reasoning_effort_budget);
-    ds4_tokenize_rendered_chat(e, r->prompt_text, &r->prompt);
+    r->prompt_text = render_request_chat(r, &msgs, NULL, NULL, r->think_mode);
+    tokenize_request_span(e, r, r->prompt_text, r->prompt_text + strlen(r->prompt_text), &r->prompt);
     chat_msgs_free(&msgs);
     free(prompt);
     return true;
@@ -6182,6 +6472,43 @@ static size_t trim_tool_separator_ws(const char *raw, size_t start, size_t limit
     return limit;
 }
 
+typedef struct {
+    size_t reasoning_off;
+    size_t reasoning_len;
+    size_t content_off;
+    size_t content_len;
+    bool closed_thinking;
+} stream_unsent_tail;
+
+static bool stream_unsent_tail_split(const char *raw, size_t raw_len,
+                                     size_t sent_end, bool content_started,
+                                     stream_unsent_tail *out) {
+    memset(out, 0, sizeof(*out));
+    if (!raw || sent_end >= raw_len) return false;
+    if (content_started) {
+        out->content_off = sent_end;
+        out->content_len = raw_len - sent_end;
+        return true;
+    }
+    const char *close = strstr(raw + sent_end, "</think>");
+    if (close && (size_t)(close - raw) + strlen("</think>") <= raw_len) {
+        out->reasoning_off = sent_end;
+        out->reasoning_len = (size_t)(close - raw) - sent_end;
+        out->content_off = (size_t)(close - raw) + strlen("</think>");
+        out->content_len = raw_len - out->content_off;
+        out->closed_thinking = true;
+    } else {
+        out->reasoning_off = sent_end;
+        out->reasoning_len = raw_len - sent_end;
+    }
+    return true;
+}
+
+static bool stream_tail_is_plain_text(const tool_calls *calls, const char *finish) {
+    if (calls && calls->len) return false;
+    return !finish || strcmp(finish, "error") != 0;
+}
+
 static const char *skip_ascii_ws(const char *p) {
     while (*p && isspace((unsigned char)*p)) p++;
     return p;
@@ -6229,6 +6556,16 @@ static char *dsml_unescape_text(const char *s) {
     return buf_take(&b);
 }
 
+typedef struct {
+    const char *tool_calls_start;
+    const char *tool_calls_end;
+    const char *invoke_start;
+    const char *invoke_end;
+    const char *param_start;
+    const char *param_end;
+    bool eq_attrs;
+} dsml_syntax;
+
 static char *dsml_attr(const char *tag, const char *name) {
     char pat[64];
     snprintf(pat, sizeof(pat), "%s=\"", name);
@@ -6241,6 +6578,29 @@ static char *dsml_attr(const char *tag, const char *name) {
     char *decoded = dsml_unescape_text(raw);
     free(raw);
     return decoded;
+}
+
+static char *tag_value_span(const char *p, char end_ch) {
+    const char *end = strchr(p, end_ch);
+    if (!end) return NULL;
+    while (p < end && isspace((unsigned char)*p)) p++;
+    while (end > p && isspace((unsigned char)end[-1])) end--;
+    if (end == p) return NULL;
+    char *raw = xstrndup(p, (size_t)(end - p));
+    char *decoded = dsml_unescape_text(raw);
+    free(raw);
+    return decoded;
+}
+
+static char *tool_tag_name(const char *tag, const char *marker,
+                           const dsml_syntax *syn) {
+    if (!syn->eq_attrs) return dsml_attr(tag, "name");
+    return tag_value_span(tag + strlen(marker), '>');
+}
+
+static char *tool_tag_type_attr(const char *tag, const dsml_syntax *syn) {
+    if (syn->eq_attrs) return NULL;
+    return dsml_attr(tag, "string");
 }
 
 static void tool_call_json_args_add(buf *args, const char *name, const char *value, const char *is_string) {
@@ -6784,11 +7144,29 @@ static void qwen_trim_split(char **content_out, char **reasoning_out) {
     }
 }
 
+static bool qwen_param_declared_type(const tool_schema_orders *orders,
+                                     const char *name, const char *key,
+                                     const char *want) {
+    const tool_schema_order *order = tool_schema_orders_find(orders, name);
+    if (!order || !order->parameters || !key || !want) return false;
+    char *properties = json_object_member_copy(order->parameters, "properties");
+    if (!properties) return false;
+    char *schema = json_object_member_copy(properties, key);
+    free(properties);
+    if (!schema) return false;
+    char *type = json_object_member_copy(schema, "type");
+    free(schema);
+    bool match = type && !strcmp(type, want);
+    free(type);
+    return match;
+}
+
 static bool parse_qwen_generated_message_ex(const char *text,
                                             bool require_thinking_closed,
                                             char **content_out,
                                             char **reasoning_out,
-                                            tool_calls *calls) {
+                                            tool_calls *calls,
+                                            const tool_schema_orders *orders) {
     static const char tool_start[] = "<tool_call>";
     static const char tool_end[] = "</tool_call>";
     static const char fn_start[] = "<function=";
@@ -6878,7 +7256,15 @@ static bool parse_qwen_generated_message_ex(const char *text,
                 return false;
             }
             char *value = qwen_strip_value_newlines(value_start, value_end);
-            tool_call_json_args_add(&args, key, value, qwen_param_value_is_json(value) ? "false" : "true");
+            /* Qwen writes booleans Python-style (True/False); lower them when
+             * the schema says boolean so they stay JSON booleans. */
+            if ((!strcmp(value, "True") || !strcmp(value, "False")) &&
+                qwen_param_declared_type(orders, name, key, "boolean")) {
+                value[0] = (char)(value[0] - 'A' + 'a');
+            }
+            const bool is_string = qwen_param_declared_type(orders, name, key, "string") ||
+                                   !qwen_param_value_is_json(value);
+            tool_call_json_args_add(&args, key, value, is_string ? "true" : "false");
             free(key);
             free(value);
             p = value_end + strlen(param_end);
@@ -6921,12 +7307,13 @@ static bool parse_qwen_generated_message_ex(const char *text,
     return true;
 }
 
-static bool parse_generated_message_ex_for_syntax(server_model_syntax syntax,
-                                                  const char *text,
-                                                  bool require_thinking_closed,
-                                                  char **content_out,
-                                                  char **reasoning_out,
-                                                  tool_calls *calls) {
+static bool parse_generated_message_ex_for_syntax_orders(server_model_syntax syntax,
+                                                         const char *text,
+                                                         bool require_thinking_closed,
+                                                         char **content_out,
+                                                         char **reasoning_out,
+                                                         tool_calls *calls,
+                                                         const tool_schema_orders *orders) {
     if (syntax == SERVER_MODEL_SYNTAX_GLM) {
         return parse_glm_generated_message_ex(text, require_thinking_closed,
                                               content_out, reasoning_out,
@@ -6934,11 +7321,24 @@ static bool parse_generated_message_ex_for_syntax(server_model_syntax syntax,
     }
     if (syntax == SERVER_MODEL_SYNTAX_QWEN) {
         return parse_qwen_generated_message_ex(text, require_thinking_closed,
-                                               content_out, reasoning_out, calls);
+                                               content_out, reasoning_out,
+                                               calls, orders);
     }
     return parse_deepseek_generated_message_ex(text, require_thinking_closed,
                                                content_out, reasoning_out,
                                                calls);
+}
+
+static bool parse_generated_message_ex_for_syntax(server_model_syntax syntax,
+                                                  const char *text,
+                                                  bool require_thinking_closed,
+                                                  char **content_out,
+                                                  char **reasoning_out,
+                                                  tool_calls *calls) {
+    return parse_generated_message_ex_for_syntax_orders(syntax, text,
+                                                        require_thinking_closed,
+                                                        content_out, reasoning_out,
+                                                        calls, NULL);
 }
 
 static DS4_SERVER_MAYBE_UNUSED bool parse_generated_message_ex(
@@ -7039,15 +7439,17 @@ static bool parse_generated_message_for_response_for_syntax(server_model_syntax 
                                                             char **content_out,
                                                             char **reasoning_out,
                                                             tool_calls *calls,
+                                                            const tool_schema_orders *orders,
                                                             bool *recovered_out) {
     if (recovered_out) *recovered_out = false;
 
-    bool parsed_ok = parse_generated_message_ex_for_syntax(syntax,
-                                                           text ? text : "",
-                                                           require_thinking_closed,
-                                                           content_out,
-                                                           reasoning_out,
-                                                           calls);
+    bool parsed_ok = parse_generated_message_ex_for_syntax_orders(syntax,
+                                                                  text ? text : "",
+                                                                  require_thinking_closed,
+                                                                  content_out,
+                                                                  reasoning_out,
+                                                                  calls,
+                                                                  orders);
     if (parsed_ok) return true;
 
     free(*content_out);
@@ -7085,7 +7487,7 @@ static DS4_SERVER_MAYBE_UNUSED bool parse_generated_message_for_response(
     return parse_generated_message_for_response_for_syntax(
         SERVER_MODEL_SYNTAX_DEEPSEEK, text, has_tools, saw_tool_start,
         require_thinking_closed, finish_io, err, errlen, content_out,
-        reasoning_out, calls, recovered_out);
+        reasoning_out, calls, NULL, recovered_out);
 }
 
 static void append_json_object_string(buf *b, const char *json) {
@@ -7115,13 +7517,14 @@ static void append_tool_calls_json(buf *b, const tool_calls *calls, const char *
     buf_putc(b, ']');
 }
 
-static void append_tool_call_deltas_json(buf *b, const tool_calls *calls, const char *id_prefix,
+static void append_tool_call_deltas_json(buf *b, const tool_calls *calls, int start,
+                                         const char *id_prefix,
                                          const tool_schema_orders *orders) {
     (void)orders;
     buf_putc(b, '[');
-    for (int i = 0; i < calls->len; i++) {
+    for (int i = start; i < calls->len; i++) {
         const tool_call *tc = &calls->v[i];
-        if (i) buf_putc(b, ',');
+        if (i > start) buf_putc(b, ',');
         char idbuf[128];
         snprintf(idbuf, sizeof(idbuf), "%s_tool_%d", id_prefix, i);
         buf_puts(b, "{\"index\":");
@@ -7368,7 +7771,7 @@ static bool sse_chat_finish(int fd, const request *r, const char *id, const char
         buf_printf(&b, "data: {\"id\":\"%s\",\"object\":\"chat.completion.chunk\",\"created\":%ld,\"model\":", id, now);
         json_escape(&b, r->model);
         buf_puts(&b, ",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":");
-        append_tool_call_deltas_json(&b, calls, id, &r->tool_orders);
+        append_tool_call_deltas_json(&b, calls, 0, id, &r->tool_orders);
         buf_puts(&b, "},\"finish_reason\":null}]}\n\n");
     }
     buf_printf(&b, "data: {\"id\":\"%s\",\"object\":\"chat.completion.chunk\",\"created\":%ld,\"model\":", id, now);
@@ -7398,16 +7801,39 @@ typedef enum {
     DSML_TOOL_ERROR,
 } dsml_tool_stream_state;
 
+static const dsml_syntax openai_tool_syntaxes[] = {
+    {
+        DS4_TOOL_CALLS_START, DS4_TOOL_CALLS_END,
+        DS4_INVOKE_START, DS4_INVOKE_END,
+        DS4_PARAM_START, DS4_PARAM_END,
+        false,
+    },
+    {
+        DS4_TOOL_CALLS_START_SHORT, DS4_TOOL_CALLS_END_SHORT,
+        DS4_INVOKE_START_SHORT, DS4_INVOKE_END_SHORT,
+        DS4_PARAM_START_SHORT, DS4_PARAM_END_SHORT,
+        false,
+    },
+    {
+        TOOL_CALLS_START, TOOL_CALLS_END,
+        TOOL_INVOKE_START, TOOL_INVOKE_END,
+        TOOL_PARAM_START, TOOL_PARAM_END,
+        false,
+    },
+    {
+        TOOL_CALL_START, TOOL_CALL_END,
+        TOOL_FUNCTION_START, TOOL_FUNCTION_END,
+        TOOL_EQ_PARAM_START, TOOL_PARAM_END,
+        true,
+    },
+};
+
 /* Shared states for protocol-specific DSML stream projections.  The model
  * still samples DSML; these states only translate already-sampled bytes into
  * OpenAI / Anthropic wire events while final parsing remains authoritative. */
 typedef struct {
     dsml_tool_stream_state state;
-    const char *tool_calls_end;
-    const char *invoke_start;
-    const char *invoke_end;
-    const char *param_start;
-    const char *param_end;
+    const dsml_syntax *syn;
     size_t parse_pos;
     int index;
     bool active;
@@ -7415,6 +7841,11 @@ typedef struct {
     bool args_open;
     bool first_param;
     bool param_is_string;
+    bool param_is_boolean;
+    bool param_stream_value;
+    bool value_lead_nl;
+    bool param_quote_pending;
+    char *invoke_name;
     char **ids;
     int ids_cap;
 } openai_tool_stream;
@@ -7427,6 +7858,8 @@ typedef struct {
     bool guard_second_reasoning;
     bool sent_reasoning;
     bool sent_content;
+    size_t sent_end;
+    bool content_started;
     openai_tool_stream tool;
 } openai_stream;
 
@@ -7434,6 +7867,7 @@ static void openai_stream_start(const request *r, openai_stream *st) {
     memset(st, 0, sizeof(*st));
     st->active = true;
     st->mode = ds4_think_mode_enabled(r->think_mode) ? OPENAI_STREAM_THINKING : OPENAI_STREAM_TEXT;
+    st->content_started = st->mode == OPENAI_STREAM_TEXT;
     st->guard_second_reasoning =
         ds4_think_mode_enabled(r->think_mode) && r->has_tools;
 }
@@ -7444,6 +7878,8 @@ static void openai_tool_stream_free(openai_tool_stream *ts) {
     free(ts->ids);
     ts->ids = NULL;
     ts->ids_cap = 0;
+    free(ts->invoke_name);
+    ts->invoke_name = NULL;
 }
 
 static void openai_stream_free(openai_stream *st) {
@@ -7588,30 +8024,24 @@ typedef enum {
     DSML_TRACK_DONE,
 } dsml_track_mode;
 
-typedef struct {
-    const char *tool_calls_start;
-    const char *tool_calls_end;
-    const char *invoke_start;
-    const char *invoke_end;
-    const char *param_start;
-    const char *param_end;
-} dsml_syntax;
-
 static const dsml_syntax dsml_syntaxes[] = {
     {
         DS4_TOOL_CALLS_START, DS4_TOOL_CALLS_END,
         DS4_INVOKE_START, DS4_INVOKE_END,
         DS4_PARAM_START, DS4_PARAM_END,
+        false,
     },
     {
         DS4_TOOL_CALLS_START_SHORT, DS4_TOOL_CALLS_END_SHORT,
         DS4_INVOKE_START_SHORT, DS4_INVOKE_END_SHORT,
         DS4_PARAM_START_SHORT, DS4_PARAM_END_SHORT,
+        false,
     },
     {
-        "<tool_calls>", "</tool_calls>",
-        "<invoke", "</invoke>",
-        "<parameter", "</parameter>",
+        TOOL_CALLS_START, TOOL_CALLS_END,
+        TOOL_INVOKE_START, TOOL_INVOKE_END,
+        TOOL_PARAM_START, TOOL_PARAM_END,
+        false,
     },
 };
 
@@ -8032,33 +8462,16 @@ static bool openai_tool_stream_init(openai_tool_stream *ts, const char *raw,
     ts->active = true;
     ts->state = DSML_TOOL_BETWEEN_INVOKES;
     ts->parse_pos = pos;
-    if (raw_full_lit(raw, raw_len, pos, DS4_TOOL_CALLS_START)) {
-        ts->parse_pos += strlen(DS4_TOOL_CALLS_START);
-        ts->tool_calls_end = DS4_TOOL_CALLS_END;
-        ts->invoke_start = DS4_INVOKE_START;
-        ts->invoke_end = DS4_INVOKE_END;
-        ts->param_start = DS4_PARAM_START;
-        ts->param_end = DS4_PARAM_END;
-    } else if (raw_full_lit(raw, raw_len, pos, DS4_TOOL_CALLS_START_SHORT)) {
-        ts->parse_pos += strlen(DS4_TOOL_CALLS_START_SHORT);
-        ts->tool_calls_end = DS4_TOOL_CALLS_END_SHORT;
-        ts->invoke_start = DS4_INVOKE_START_SHORT;
-        ts->invoke_end = DS4_INVOKE_END_SHORT;
-        ts->param_start = DS4_PARAM_START_SHORT;
-        ts->param_end = DS4_PARAM_END_SHORT;
-    } else if (raw_full_lit(raw, raw_len, pos, "<tool_calls>")) {
-        ts->parse_pos += strlen("<tool_calls>");
-        ts->tool_calls_end = "</tool_calls>";
-        ts->invoke_start = "<invoke";
-        ts->invoke_end = "</invoke>";
-        ts->param_start = "<parameter";
-        ts->param_end = "</parameter>";
-    } else {
-        ts->active = false;
-        ts->state = DSML_TOOL_ERROR;
-        return false;
+    for (size_t i = 0; i < sizeof(openai_tool_syntaxes) / sizeof(openai_tool_syntaxes[0]); i++) {
+        const dsml_syntax *syn = &openai_tool_syntaxes[i];
+        if (!raw_full_lit(raw, raw_len, pos, syn->tool_calls_start)) continue;
+        ts->syn = syn;
+        ts->parse_pos += strlen(syn->tool_calls_start);
+        return true;
     }
-    return true;
+    ts->active = false;
+    ts->state = DSML_TOOL_ERROR;
+    return false;
 }
 
 static bool openai_tool_stream_fail(openai_tool_stream *ts) {
@@ -8073,9 +8486,11 @@ static bool openai_tool_start_invoke(int fd, server *s, const request *r, const 
     const char *tag_end = memchr(raw + ts->parse_pos, '>', raw_len - ts->parse_pos);
     if (!tag_end) return true;
     char *tag = xstrndup(raw + ts->parse_pos, (size_t)(tag_end - (raw + ts->parse_pos) + 1));
-    char *name = dsml_attr(tag, "name");
+    char *name = tool_tag_name(tag, ts->syn->invoke_start, ts->syn);
     free(tag);
     if (!name) return openai_tool_stream_fail(ts);
+    free(ts->invoke_name);
+    ts->invoke_name = xstrndup(name, strlen(name));
 
     const char *tool_id = openai_tool_stream_id(s, ts, ts->index);
     bool ok = sse_chat_tool_call_start_delta(fd, r, id, ts->index, tool_id, name) &&
@@ -8097,21 +8512,30 @@ static bool openai_tool_start_param(int fd, const request *r, const char *id,
     const char *tag_end = memchr(raw + ts->parse_pos, '>', raw_len - ts->parse_pos);
     if (!tag_end) return true;
     char *tag = xstrndup(raw + ts->parse_pos, (size_t)(tag_end - (raw + ts->parse_pos) + 1));
-    char *name = dsml_attr(tag, "name");
-    char *is_string = dsml_attr(tag, "string");
+    char *name = tool_tag_name(tag, ts->syn->param_start, ts->syn);
+    char *is_string = tool_tag_type_attr(tag, ts->syn);
     free(tag);
-    if (!name || !is_string) {
-        free(name);
+    if (!name) {
         free(is_string);
         return openai_tool_stream_fail(ts);
     }
-    bool string_value = !strcmp(is_string, "true");
-    bool ok = openai_tool_emit_param_prefix(fd, r, id, ts, name, string_value);
+    bool declared_string = qwen_param_declared_type(&r->tool_orders,
+                                                    ts->invoke_name, name, "string");
+    bool declared_bool = qwen_param_declared_type(&r->tool_orders,
+                                                  ts->invoke_name, name, "boolean");
+    bool string_value = is_string ? !strcmp(is_string, "true") : declared_string;
+    bool quote_pending = is_string == NULL && !declared_string;
+    bool ok = openai_tool_emit_param_prefix(fd, r, id, ts, name,
+                                            string_value && !quote_pending);
     free(name);
     free(is_string);
     if (!ok) return false;
 
     ts->param_is_string = string_value;
+    ts->param_is_boolean = is_string == NULL && declared_bool;
+    ts->param_stream_value = is_string != NULL || declared_string;
+    ts->param_quote_pending = quote_pending;
+    ts->value_lead_nl = ts->syn->eq_attrs;
     ts->parse_pos = (size_t)(tag_end - raw) + 1;
     ts->state = DSML_TOOL_PARAM_VALUE;
     return true;
@@ -8120,17 +8544,47 @@ static bool openai_tool_start_param(int fd, const request *r, const char *id,
 static bool openai_tool_finish_param(int fd, const request *r, const char *id,
                                      openai_tool_stream *ts,
                                      const char *raw, size_t value_end) {
-    if (value_end > ts->parse_pos) {
-        bool ok = ts->param_is_string ?
-            openai_tool_emit_string_value(fd, r, id, ts, raw + ts->parse_pos,
-                                          value_end - ts->parse_pos) :
-            openai_tool_emit_args_fragment(fd, r, id, ts, raw + ts->parse_pos,
-                                           value_end - ts->parse_pos);
-        if (!ok) return false;
+    const char *value = raw + ts->parse_pos;
+    size_t value_len = value_end > ts->parse_pos ? value_end - ts->parse_pos : 0;
+    bool is_string = ts->param_is_string;
+    char *owned = NULL;
+    if (ts->syn->eq_attrs) {
+        if (ts->value_lead_nl) {
+            ts->value_lead_nl = false;
+            if (value_len && *value == '\n') {
+                value++;
+                value_len--;
+            }
+        }
+        if (value_len && value[value_len - 1] == '\n') value_len--;
+        if (!is_string) {
+            owned = xstrndup(value, value_len);
+            if (ts->param_is_boolean &&
+                (!strcmp(owned, "True") || !strcmp(owned, "False"))) {
+                owned[0] = (char)(owned[0] - 'A' + 'a');
+                value = owned;
+            }
+            is_string = !qwen_param_value_is_json(owned);
+        }
     }
-    if (ts->param_is_string &&
+    if (is_string && ts->param_quote_pending &&
+        !openai_tool_emit_args_fragment(fd, r, id, ts, "\"", 1)) {
+        free(owned);
+        return false;
+    }
+    ts->param_quote_pending = false;
+    if (value_len) {
+        bool ok = is_string ?
+            openai_tool_emit_string_value(fd, r, id, ts, value, value_len) :
+            openai_tool_emit_args_fragment(fd, r, id, ts, value, value_len);
+        free(owned);
+        if (!ok) return false;
+    } else {
+        free(owned);
+    }
+    if (is_string &&
         !openai_tool_emit_args_fragment(fd, r, id, ts, "\"", 1)) return false;
-    ts->parse_pos = value_end + strlen(ts->param_end);
+    ts->parse_pos = value_end + strlen(ts->syn->param_end);
     ts->state = DSML_TOOL_BETWEEN_PARAMS;
     return true;
 }
@@ -8142,14 +8596,14 @@ static bool openai_tool_stream_update(int fd, server *s, const request *r, const
         if (ts->state == DSML_TOOL_BETWEEN_INVOKES) {
             while (ts->parse_pos < raw_len && isspace((unsigned char)raw[ts->parse_pos])) ts->parse_pos++;
             if (ts->parse_pos >= raw_len) return true;
-            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->tool_calls_end)) {
-                ts->parse_pos += strlen(ts->tool_calls_end);
+            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->syn->tool_calls_end)) {
+                ts->parse_pos += strlen(ts->syn->tool_calls_end);
                 ts->active = false;
                 ts->state = DSML_TOOL_DONE;
                 return true;
             }
-            if (raw_partial_any(raw, raw_len, ts->parse_pos, ts->tool_calls_end, ts->invoke_start)) return true;
-            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->invoke_start)) {
+            if (raw_partial_any(raw, raw_len, ts->parse_pos, ts->syn->tool_calls_end, ts->syn->invoke_start)) return true;
+            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->syn->invoke_start)) {
                 size_t before_pos = ts->parse_pos;
                 dsml_tool_stream_state before_state = ts->state;
                 if (!openai_tool_start_invoke(fd, s, r, id, ts, raw, raw_len)) return false;
@@ -8162,17 +8616,17 @@ static bool openai_tool_stream_update(int fd, server *s, const request *r, const
         if (ts->state == DSML_TOOL_BETWEEN_PARAMS) {
             while (ts->parse_pos < raw_len && isspace((unsigned char)raw[ts->parse_pos])) ts->parse_pos++;
             if (ts->parse_pos >= raw_len) return true;
-            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->invoke_end)) {
+            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->syn->invoke_end)) {
                 if (ts->args_open &&
                     !openai_tool_emit_args_fragment(fd, r, id, ts, "}", 1)) return false;
                 ts->args_open = false;
-                ts->parse_pos += strlen(ts->invoke_end);
+                ts->parse_pos += strlen(ts->syn->invoke_end);
                 ts->index++;
                 ts->state = DSML_TOOL_BETWEEN_INVOKES;
                 continue;
             }
-            if (raw_partial_any(raw, raw_len, ts->parse_pos, ts->invoke_end, ts->param_start)) return true;
-            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->param_start)) {
+            if (raw_partial_any(raw, raw_len, ts->parse_pos, ts->syn->invoke_end, ts->syn->param_start)) return true;
+            if (raw_full_lit(raw, raw_len, ts->parse_pos, ts->syn->param_start)) {
                 size_t before_pos = ts->parse_pos;
                 dsml_tool_stream_state before_state = ts->state;
                 if (!openai_tool_start_param(fd, r, id, ts, raw, raw_len)) return false;
@@ -8185,21 +8639,33 @@ static bool openai_tool_stream_update(int fd, server *s, const request *r, const
         if (ts->state == DSML_TOOL_PARAM_VALUE) {
             const char *end = find_lit_bounded(raw + ts->parse_pos,
                                                raw_len - ts->parse_pos,
-                                               ts->param_end);
+                                               ts->syn->param_end);
             if (end) {
                 if (!openai_tool_finish_param(fd, r, id, ts, raw,
                                               (size_t)(end - raw))) return false;
                 continue;
             }
-            size_t limit = tool_param_value_stream_safe_len(raw, ts->parse_pos,
-                                                            raw_len, ts->param_end,
+            if (!ts->param_stream_value) return true;
+            size_t start = ts->parse_pos;
+            if (ts->value_lead_nl) {
+                if (start >= raw_len) return true;
+                if (raw[start] == '\n') start++;
+                ts->value_lead_nl = false;
+                ts->parse_pos = start;
+                if (start >= raw_len) return true;
+            }
+            size_t limit = tool_param_value_stream_safe_len(raw, start, raw_len,
+                                                            ts->syn->param_end,
                                                             ts->param_is_string);
-            if (limit > ts->parse_pos) {
+            if (ts->syn->eq_attrs) {
+                while (limit > start && raw[limit - 1] == '\n') limit--;
+            }
+            if (limit > start) {
                 bool ok = ts->param_is_string ?
-                    openai_tool_emit_string_value(fd, r, id, ts, raw + ts->parse_pos,
-                                                  limit - ts->parse_pos) :
-                    openai_tool_emit_args_fragment(fd, r, id, ts, raw + ts->parse_pos,
-                                                   limit - ts->parse_pos);
+                    openai_tool_emit_string_value(fd, r, id, ts, raw + start,
+                                                  limit - start) :
+                    openai_tool_emit_args_fragment(fd, r, id, ts, raw + start,
+                                                   limit - start);
                 if (!ok) return false;
                 ts->parse_pos = limit;
             }
@@ -8226,6 +8692,7 @@ static bool openai_sse_stream_update(int fd, server *s, const request *r, const 
             }
             if (raw_len >= open_len && !strncmp(raw, open, open_len)) {
                 st->emit_pos = open_len;
+                st->sent_end = open_len;
             }
             st->checked_think_prefix = true;
         }
@@ -8256,6 +8723,7 @@ static bool openai_sse_stream_update(int fd, server *s, const request *r, const 
                                   limit - st->emit_pos)) return false;
             st->sent_reasoning = true;
             st->emit_pos = limit;
+            st->sent_end = limit;
         }
 
         if (tool_before_close) {
@@ -8268,6 +8736,8 @@ static bool openai_sse_stream_update(int fd, server *s, const request *r, const 
 
         if (close) {
             st->emit_pos = (size_t)(close - raw) + strlen("</think>");
+            st->sent_end = st->emit_pos;
+            st->content_started = true;
             st->mode = OPENAI_STREAM_TEXT;
         } else if (final) {
             st->mode = OPENAI_STREAM_SUPPRESS;
@@ -8290,6 +8760,7 @@ static bool openai_sse_stream_update(int fd, server *s, const request *r, const 
                                       limit - st->emit_pos)) return false;
                 if (limit > st->emit_pos) st->sent_reasoning = true;
                 st->emit_pos = limit + strlen("</think>");
+                st->sent_end = st->emit_pos;
                 st->guard_second_reasoning = false;
             } else if (!tool && !final) {
                 return true;
@@ -8308,6 +8779,7 @@ static bool openai_sse_stream_update(int fd, server *s, const request *r, const 
                                   limit - st->emit_pos)) return false;
             st->sent_content = true;
             st->emit_pos = limit;
+            st->sent_end = limit;
         }
 
         if (tool) {
@@ -8336,13 +8808,37 @@ static bool openai_sse_finish_live(int fd, server *s, const request *r, const ch
                                    int completion_tokens) {
     if (!openai_sse_stream_update(fd, s, r, id, st, raw, raw_len, true)) return false;
 
+    stream_unsent_tail tail;
+    if (st->active && !st->tool.emitted_any && stream_tail_is_plain_text(calls, finish) &&
+        stream_unsent_tail_split(raw, raw_len, st->sent_end, st->content_started, &tail))
+    {
+        if (tail.reasoning_len) {
+            if (!sse_chat_delta_n(fd, r, id, "reasoning_content",
+                                  raw + tail.reasoning_off, tail.reasoning_len)) return false;
+            st->sent_reasoning = true;
+        }
+        if (tail.content_len) {
+            if (!sse_chat_delta_n(fd, r, id, "content",
+                                  raw + tail.content_off, tail.content_len)) return false;
+            st->sent_content = true;
+        }
+        st->sent_end = raw_len;
+        st->emit_pos = raw_len;
+        if (tail.closed_thinking) st->content_started = true;
+    }
+
     buf b = {0};
     long now = (long)time(NULL);
-    if (calls && calls->len && !st->tool.emitted_any) {
+    int emitted = 0;
+    if (calls && st->tool.emitted_any) {
+        emitted = st->tool.index + (st->tool.args_open ? 1 : 0);
+        if (emitted > calls->len) emitted = calls->len;
+    }
+    if (calls && calls->len > emitted) {
         buf_printf(&b, "data: {\"id\":\"%s\",\"object\":\"chat.completion.chunk\",\"created\":%ld,\"model\":", id, now);
         json_escape(&b, r->model);
         buf_puts(&b, ",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":");
-        append_tool_call_deltas_json(&b, calls, id, &r->tool_orders);
+        append_tool_call_deltas_json(&b, calls, emitted, id, &r->tool_orders);
         buf_puts(&b, "},\"finish_reason\":null}]}\n\n");
     }
     buf_printf(&b, "data: {\"id\":\"%s\",\"object\":\"chat.completion.chunk\",\"created\":%ld,\"model\":", id, now);
@@ -8413,6 +8909,8 @@ typedef struct {
     bool message_item_closed;
     bool reasoning_emitted_any;
     bool message_emitted_any;
+    size_t sent_end;
+    bool content_started;
     buf reasoning_text;
     buf message_text;
     char response_id[40];
@@ -8427,6 +8925,7 @@ typedef struct {
 static void responses_stream_init(const request *r, responses_stream *st) {
     memset(st, 0, sizeof(*st));
     st->mode = ds4_think_mode_enabled(r->think_mode) ? RESP_STREAM_THINKING : RESP_STREAM_TEXT;
+    st->content_started = st->mode == RESP_STREAM_TEXT;
     responses_random_id(st->response_id, sizeof(st->response_id), "resp_");
     responses_random_id(st->reasoning_id, sizeof(st->reasoning_id), "rs_");
     responses_random_id(st->message_id, sizeof(st->message_id), "msg_");
@@ -8959,6 +9458,7 @@ static bool responses_sse_stream_update(int fd, const request *r,
             }
             if (raw_len >= open_len && !strncmp(raw, open, open_len)) {
                 st->emit_pos = open_len;
+                st->sent_end = open_len;
             }
             st->checked_think_prefix = true;
         }
@@ -9001,6 +9501,7 @@ static bool responses_sse_stream_update(int fd, const request *r,
                 st->reasoning_emitted_any = true;
             }
             st->emit_pos = limit;
+            st->sent_end = limit;
         }
 
         if (tool_before_close) {
@@ -9013,6 +9514,8 @@ static bool responses_sse_stream_update(int fd, const request *r,
 
         if (close) {
             st->emit_pos = (size_t)(close - raw) + strlen("</think>");
+            st->sent_end = st->emit_pos;
+            st->content_started = true;
             st->mode = RESP_STREAM_TEXT;
             st->reasoning_closed_naturally = true;
         } else if (final) {
@@ -9044,6 +9547,7 @@ static bool responses_sse_stream_update(int fd, const request *r,
             buf_append(&st->message_text, raw + st->emit_pos, limit - st->emit_pos);
             st->message_emitted_any = true;
             st->emit_pos = limit;
+            st->sent_end = limit;
         }
 
         if (tool) {
@@ -9066,23 +9570,38 @@ static bool responses_sse_finish_live(int fd, const request *r,
                                       long created_at) {
     if (!responses_sse_stream_update(fd, r, st, raw, raw_len, true)) return false;
 
+    stream_unsent_tail tail;
+    const bool catch_up = st->active &&
+        (recovered_content || stream_tail_is_plain_text(calls, finish)) &&
+        stream_unsent_tail_split(raw, raw_len, st->sent_end, st->content_started, &tail);
+    if (catch_up && tail.reasoning_len && r->reasoning_summary_emit &&
+        !st->reasoning_item_closed)
+    {
+        if (!st->reasoning_item_opened) {
+            st->reasoning_index = st->next_output_index++;
+            if (!responses_sse_reasoning_added(fd, st)) return false;
+            st->reasoning_item_opened = true;
+        }
+        if (!st->reasoning_summary_started) {
+            if (!responses_sse_reasoning_summary_part_added(fd, st)) return false;
+            st->reasoning_summary_started = true;
+        }
+        if (!responses_sse_reasoning_delta(fd, st, raw + tail.reasoning_off,
+                                           tail.reasoning_len)) return false;
+        buf_append(&st->reasoning_text, raw + tail.reasoning_off, tail.reasoning_len);
+        st->reasoning_emitted_any = true;
+    }
+    if (catch_up && tail.closed_thinking) st->reasoning_closed_naturally = true;
+
     /* Close any half-open reasoning summary so the TUI knows the part ended
      * before we slot in any tool calls or completion. */
     if (st->reasoning_item_opened && !st->reasoning_item_closed) {
         if (!responses_sse_reasoning_done(fd, st, finish)) return false;
         st->reasoning_item_closed = true;
     }
-    /* Recovery path: when DSML tool parsing fails the worker promotes the entire
-     * generation to assistant text. Streaming had already entered suppress mode
-     * at the tool marker, so anything in raw[st->emit_pos..raw_len] never made
-     * it to the client. Emit those bytes as additional output_text deltas so
-     * what the client accumulates matches output_item.done and the terminal
-     * response. We use the stream cursor instead of comparing against
-     * recovered_content because the raw text can begin with `<think>...</think>`
-     * which the streaming side consumed as reasoning, not message text. */
-    if (recovered_content && raw && st->emit_pos < raw_len) {
-        const char *tail = raw + st->emit_pos;
-        size_t tail_len = raw_len - st->emit_pos;
+    if (catch_up && tail.content_len) {
+        const char *text = raw + tail.content_off;
+        size_t text_len = tail.content_len;
         if (!st->message_item_opened) {
             st->message_index = st->next_output_index++;
             if (!responses_sse_message_added(fd, st)) return false;
@@ -9092,10 +9611,14 @@ static bool responses_sse_finish_live(int fd, const request *r,
             if (!responses_sse_message_text_part_added(fd, st)) return false;
             st->message_text_part_open = true;
         }
-        if (!responses_sse_output_text_delta(fd, st, tail, tail_len)) return false;
-        buf_append(&st->message_text, tail, tail_len);
+        if (!responses_sse_output_text_delta(fd, st, text, text_len)) return false;
+        buf_append(&st->message_text, text, text_len);
         st->message_emitted_any = true;
+    }
+    if (catch_up) {
+        st->sent_end = raw_len;
         st->emit_pos = raw_len;
+        if (tail.closed_thinking) st->content_started = true;
     }
     if (st->message_item_opened && !st->message_item_closed) {
         if (!responses_sse_message_done(fd, st, finish)) return false;
@@ -9382,6 +9905,8 @@ typedef struct {
     bool guard_second_reasoning;
     bool sent_thinking;
     bool sent_text;
+    size_t sent_end;
+    bool content_started;
     anthropic_tool_stream tool;
 } anthropic_stream;
 
@@ -9405,6 +9930,7 @@ static bool anthropic_sse_start_live(int fd, const request *r, const char *id,
     memset(st, 0, sizeof(*st));
     st->active = ok;
     st->mode = ds4_think_mode_enabled(r->think_mode) ? ANTH_STREAM_THINKING : ANTH_STREAM_TEXT;
+    st->content_started = st->mode == ANTH_STREAM_TEXT;
     st->guard_second_reasoning =
         ds4_think_mode_enabled(r->think_mode) && r->has_tools;
     return ok;
@@ -9855,6 +10381,7 @@ static bool anthropic_sse_stream_update(int fd, server *s, const request *r, con
             }
             if (raw_len >= open_len && !strncmp(raw, open, open_len)) {
                 st->emit_pos = open_len;
+                st->sent_end = open_len;
             }
             st->checked_think_prefix = true;
         }
@@ -9886,6 +10413,7 @@ static bool anthropic_sse_stream_update(int fd, server *s, const request *r, con
                                           limit - st->emit_pos)) return false;
             st->sent_thinking = true;
             st->emit_pos = limit;
+            st->sent_end = limit;
         }
 
         if (tool_before_close) {
@@ -9901,6 +10429,8 @@ static bool anthropic_sse_stream_update(int fd, server *s, const request *r, con
             if (!anthropic_sse_close_block_live(fd, id, st)) return false;
             if (close) {
                 st->emit_pos = (size_t)(close - raw) + strlen("</think>");
+                st->sent_end = st->emit_pos;
+                st->content_started = true;
                 st->mode = ANTH_STREAM_TEXT;
             } else {
                 st->mode = ANTH_STREAM_SUPPRESS;
@@ -9927,6 +10457,7 @@ static bool anthropic_sse_stream_update(int fd, server *s, const request *r, con
                 }
                 if (!anthropic_sse_close_block_live(fd, id, st)) return false;
                 st->emit_pos = limit + strlen("</think>");
+                st->sent_end = st->emit_pos;
                 st->guard_second_reasoning = false;
             } else if (!tool && !final) {
                 return true;
@@ -9946,6 +10477,7 @@ static bool anthropic_sse_stream_update(int fd, server *s, const request *r, con
                                           limit - st->emit_pos)) return false;
             st->sent_text = true;
             st->emit_pos = limit;
+            st->sent_end = limit;
         }
 
         if (tool) {
@@ -10040,6 +10572,35 @@ static bool anthropic_sse_finish_live(int fd, server *s, const request *r, const
                                       size_t raw_len, const tool_calls *calls,
                                       const char *finish, int completion_tokens) {
     if (!anthropic_sse_stream_update(fd, s, r, id, st, raw, raw_len, true)) return false;
+
+    stream_unsent_tail tail;
+    if (st->active && !st->tool.emitted_any && stream_tail_is_plain_text(calls, finish) &&
+        stream_unsent_tail_split(raw, raw_len, st->sent_end, st->content_started, &tail))
+    {
+        if (tail.reasoning_len) {
+            if (st->open_block != ANTH_BLOCK_NONE && st->open_block != ANTH_BLOCK_THINKING &&
+                !anthropic_sse_close_block_live(fd, id, st)) return false;
+            if (!anthropic_sse_open_block(fd, st, ANTH_BLOCK_THINKING)) return false;
+            if (!anthropic_sse_delta_live(fd, st, ANTH_BLOCK_THINKING,
+                                          raw + tail.reasoning_off,
+                                          tail.reasoning_len)) return false;
+            st->sent_thinking = true;
+        }
+        if (tail.content_len) {
+            if (st->open_block != ANTH_BLOCK_NONE && st->open_block != ANTH_BLOCK_TEXT &&
+                !anthropic_sse_close_block_live(fd, id, st)) return false;
+            if (!anthropic_sse_open_block(fd, st, ANTH_BLOCK_TEXT)) return false;
+            if (!anthropic_sse_delta_live(fd, st, ANTH_BLOCK_TEXT,
+                                          raw + tail.content_off,
+                                          tail.content_len)) return false;
+            st->sent_text = true;
+        }
+        if (st->open_block != ANTH_BLOCK_NONE &&
+            !anthropic_sse_close_block_live(fd, id, st)) return false;
+        st->sent_end = raw_len;
+        st->emit_pos = raw_len;
+        if (tail.closed_thinking) st->content_started = true;
+    }
 
     if (st->sent_thinking && !st->sent_text && (!calls || calls->len == 0)) {
         if (!anthropic_sse_open_block(fd, st, ANTH_BLOCK_TEXT)) return false;
@@ -10160,6 +10721,9 @@ typedef struct {
     int live_tokens;
     char *visible_text;
     size_t visible_len;
+    /* Keep exact disk replay for clients that preserve reasoning. Switch to
+     * the visible key once a request actually continues without reasoning. */
+    bool token_text_disk_key;
 } visible_live_state;
 
 struct server_slot {
@@ -10212,6 +10776,7 @@ struct server {
     tool_memory tool_mem;
     bool disable_exact_dsml_tool_replay;
     bool enable_cors;
+    int loop_guard;
     pthread_mutex_t tool_mu;
     pthread_mutex_t kv_mu;
     pthread_mutex_t inference_mu;
@@ -10522,6 +11087,7 @@ static void visible_live_clear_locked(visible_live_state *st) {
     st->visible_len = 0;
     st->live_tokens = 0;
     st->valid = false;
+    st->token_text_disk_key = false;
 }
 
 static void visible_live_free(visible_live_state *st) {
@@ -11338,6 +11904,7 @@ static void kv_cache_store_current(server *s, server_slot *slot,
         visible_ext = KV_EXT_RESPONSES_VISIBLE;
         visible_key = "responses-visible";
     } else if (slot->thinking_live.valid &&
+               !slot->thinking_live.token_text_disk_key &&
                slot->thinking_live.live_tokens == tokens->len &&
                slot->thinking_live.visible_text &&
                slot->thinking_live.visible_text[0])
@@ -11380,6 +11947,14 @@ static int kv_cache_slot_continued_target(server *s, server_slot *slot,
     kv_disk_cache view = s->kv;
     view.continued_last_store_tokens = slot->continued_last_store_tokens;
     return kv_cache_continued_store_target(&view, live_tokens);
+}
+
+static int kv_cache_slot_next_frontier(server *s, server_slot *slot,
+                                       int from_tokens, int to_tokens) {
+    if (!s || !slot || !s->kv.enabled) return 0;
+    kv_disk_cache view = s->kv;
+    view.continued_last_store_tokens = slot->continued_last_store_tokens;
+    return ds4_kvstore_next_continued_frontier(&view, from_tokens, to_tokens);
 }
 
 static void kv_cache_slot_note_store(server_slot *slot, int tokens) {
@@ -11446,7 +12021,7 @@ static int kv_cache_find_text_prefix(kv_disk_cache *kc, const char *prompt_text,
 #endif
 
 static int kv_cache_try_load_text(server *s, server_slot *slot,
-                                  const char *prompt_text,
+                                  const char *prompt_text, const ds4_tokens *exact,
                                   ds4_tokens *effective_prompt,
                                   char **loaded_path_out,
                                   uint8_t *loaded_ext_flags_out,
@@ -11464,9 +12039,9 @@ static int kv_cache_try_load_text(server *s, server_slot *slot,
         ds4_session_invalidate(slot->session);
     }
     pthread_mutex_lock(&s->kv_mu);
-    int loaded = ds4_kvstore_try_load_text(&s->kv, s->engine, slot->session,
-                                           prompt_text, effective_prompt, &lr,
-                                           &hooks, responses_protocol);
+    int loaded = ds4_kvstore_try_load_text_exact(&s->kv, s->engine, slot->session,
+                                                 prompt_text, exact, effective_prompt,
+                                                 &lr, &hooks, responses_protocol);
     pthread_mutex_unlock(&s->kv_mu);
     pthread_mutex_unlock(&s->inference_mu);
     if (loaded > 0) {
@@ -11482,10 +12057,58 @@ static int kv_cache_try_load(server *s, server_slot *slot, const request *req,
                              char **loaded_path_out,
                              uint8_t *loaded_ext_flags_out) {
     return kv_cache_try_load_text(s, slot, req ? req->prompt_text : NULL,
-                                  effective_prompt,
+                                  req && req->chat_segments.len ? &req->prompt : NULL, effective_prompt,
                                   loaded_path_out,
                                   loaded_ext_flags_out,
                                   req && req->api == API_RESPONSES);
+}
+
+/* Tokens a disk hit could restore for this prompt, found without loading
+ * anything: the same lookup kv_cache_try_load() makes (the longest stored
+ * transcript that is a byte prefix of the prompt text).  Multimodal requests
+ * never take the disk path -- payloads carry no image identity -- so they
+ * report 0.  Caller holds kv_mu. */
+static int kv_cache_disk_best_tokens_locked(kv_disk_cache *kc,
+                                            const char *prompt_text,
+                                            bool multimodal, int model_id,
+                                            int quant_bits, int ctx_size) {
+    if (!kc || !kc->enabled || multimodal || !prompt_text) return 0;
+    if (!ds4_kvstore_quant_bits_supported(quant_bits)) return 0;
+    const int i = ds4_kvstore_find_text_prefix(kc, prompt_text, model_id,
+                                               quant_bits, ctx_size);
+    return i >= 0 ? (int)kc->entry[i].tokens : 0;
+}
+
+/* A live token prefix is materialized without consulting the disk, because
+ * the disk path runs only on a full live miss.  That is right when the live
+ * prefix is most of the prompt, and wrong when the slot holds only a short
+ * stub of it while the disk holds a checkpoint covering far more.  The disk
+ * can only win by more than min_tokens when the prompt extends the live
+ * prefix by more than that, so ordinary continuation turns (a short new
+ * suffix) never pay for the lookup. */
+static bool live_reuse_could_lose_to_disk(int live_tokens, int prompt_tokens,
+                                          int min_tokens) {
+    return prompt_tokens > live_tokens + min_tokens;
+}
+
+static bool live_reuse_yields_to_disk(int live_tokens, int disk_tokens,
+                                      int min_tokens) {
+    return disk_tokens > live_tokens + min_tokens;
+}
+
+static int kv_cache_disk_best_tokens(server *s, server_slot *slot,
+                                     const request *req) {
+    if (!s || !slot || !req || !s->kv.enabled) return 0;
+    const int model_id = ds4_engine_model_id(s->engine);
+    const int quant_bits = ds4_engine_routed_quant_bits(s->engine);
+    const int ctx_size = ds4_session_ctx(slot->session);
+    pthread_mutex_lock(&s->kv_mu);
+    const int best = kv_cache_disk_best_tokens_locked(&s->kv, req->prompt_text,
+                                                      req->image_count != 0,
+                                                      model_id, quant_bits,
+                                                      ctx_size);
+    pthread_mutex_unlock(&s->kv_mu);
+    return best;
 }
 
 /* =========================================================================
@@ -11542,6 +12165,18 @@ static int kv_cache_try_load(server *s, server_slot *slot, const request *req,
 
 static int live_prefix_rewind_target(bool backend_can_rewind,
                                      int old_pos, int prompt_len, int common);
+
+static int glm_live_rewind_target(ds4_session *session, int old_pos,
+                                  int prompt_len, int common) {
+    if (!session || common <= 0 || common >= old_pos || prompt_len <= 1) {
+        return -1;
+    }
+    const bool truncated = common == prompt_len;
+    const int reachable = ds4_session_rewind_floor(
+        session, truncated ? prompt_len - 1 : common);
+    if (reachable >= 0 || !truncated) return reachable;
+    return prompt_len - 1;
+}
 static int kv_rewind_reuse_target(int old_pos, int prompt_len, int common,
                                   int rewind_min, bool enabled);
 
@@ -11580,7 +12215,7 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
     const char *ptext = req->prompt_text;
     const size_t plen = ptext ? strlen(ptext) : 0;
 
-    if (req->api == API_RESPONSES && ptext &&
+    if (req->api == API_RESPONSES && ptext && !req->chat_segments.len &&
         slot->responses_live.valid &&
         slot->responses_live.live_tokens == live_pos &&
         slot->responses_live.visible_text &&
@@ -11637,17 +12272,16 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
         return pr;
     }
     rewind_to = -1;
-    if (s->engine && ds4_engine_is_glm_dsa(s->engine)) {
+    if (ds4_engine_is_glm_dsa(s->engine)) {
         if (common == req->prompt.len && live_pos > common &&
             slot->hot_rewind_pos == common) {
             rewind_to = common;
-        } else {
+        } else if (!ds4_engine_is_glm53(s->engine)) {
             rewind_to = live_prefix_rewind_target(
                 true, live_pos, req->prompt.len, common);
         }
-    } else if (!s->engine ||
-               (!ds4_engine_is_qwen4(s->engine) &&
-                !ds4_engine_is_deepseek41(s->engine))) {
+    } else if (!ds4_engine_is_qwen4(s->engine) &&
+               !ds4_engine_is_deepseek41(s->engine)) {
         /* Qwen3.8's recurrent GDN state cannot be reconstructed by trimming
          * only the token checkpoint.  A shorter/equal prompt must take the
          * ordinary miss path, which resets and replays the complete prompt.
@@ -11677,6 +12311,11 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
         return pr;
     }
 
+    /* A literal marker in a data segment can decode to exactly the same bytes
+     * as a conversation boundary. Only token matches or a bound tool-call ID
+     * identify a reusable Qwen4 prefix. */
+    if (req->chat_segments.len) return pr;
+
     if (req->kind == REQ_CHAT && req->api != API_RESPONSES && ptext &&
         slot->thinking_live.valid &&
         slot->thinking_live.live_tokens == live_pos &&
@@ -11700,6 +12339,19 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
         pr.reuse_tokens = live_pos;
         pr.suffix_off = slot->live_text_len;
         return pr;
+    }
+
+    /* GLM-5.3 last, after every tier that needs no recompute: replays a tail
+     * from the newest snapshot below a history edit/compaction divergence. */
+    if (ds4_engine_is_glm53(s->engine) &&
+        ds4_session_vision_state_matches(slot->session, NULL, 0)) {
+        const int glm_to = glm_live_rewind_target(slot->session, live_pos,
+                                                 req->prompt.len, common);
+        if (glm_to >= 0) {
+            pr.kind = REUSE_MEMORY_REWIND;
+            pr.reuse_tokens = glm_to;
+            return pr;
+        }
     }
 
     return pr;
@@ -11844,10 +12496,9 @@ static void trace_write_token(FILE *fp, ds4_engine *engine, int token) {
         return;
     }
     size_t len = 0;
-    char *piece = ds4_token_text(engine, token, &len);
+    const char *piece = ds4_token_bytes(engine, token, &len);
     fprintf(fp, "%d ", token);
     trace_write_escaped_bytes(fp, piece, len);
-    free(piece);
 }
 
 static void trace_write_cache_diag(
@@ -11918,6 +12569,13 @@ static int live_prefix_rewind_target(bool backend_can_rewind,
     if (!backend_can_rewind || prompt_len <= 1 || prompt_len >= old_pos) return -1;
     if (common != prompt_len) return -1;
     return prompt_len - 1;
+}
+
+/* True when rewinding a live session of old_pos tokens to rewind_to keeps
+ * less than half of it and the session is large enough to be cached. */
+static bool live_rewind_discards_session(int old_pos, int rewind_to,
+                                         int min_tokens) {
+    return old_pos >= min_tokens && rewind_to >= 0 && rewind_to < old_pos / 2;
 }
 
 static void trace_time(FILE *fp) {
@@ -12546,7 +13204,7 @@ static char *build_invalid_qwen_tool_error_suffix(const request *r,
              "<tool_call>, or answer normally if no tool is needed.");
     buf suffix = {0};
     if (r && ds4_think_mode_enabled(r->think_mode) && thinking && thinking->inside) {
-        buf_puts(&suffix, "\n</think>\n\n");
+        buf_puts(&suffix, ds4_model_is_qwen4_35b() ? "</think>" : "\n</think>\n\n");
     }
     buf_puts(&suffix, "<|im_end|>\n<|im_start|>user");
     append_qwen_tool_response(&suffix, tool_error.ptr ? tool_error.ptr : "", tool_error.len);
@@ -12645,6 +13303,34 @@ static int server_prefill_quantum(server *s) {
     return server_prefill_quantum_for(s, generation_active);
 }
 
+/* Continued disk checkpoints are written only when the live position lands
+ * exactly on a frontier (a multiple of the continued interval); the prefill
+ * progress hook checks this after each chunk.  Chunks are counted from where
+ * the request resumes, so a turn that resumes at an arbitrary position (every
+ * agent tool turn) steps over the frontier and nothing is saved: long tool
+ * loops keep only the cold checkpoint, and any later token mismatch replays
+ * the conversation from there.  Stop the prefill on each frontier inside the
+ * prompt so the checkpoint is written.  Caller holds inference_mu. */
+static int server_sync_through_frontiers_locked(server *s, server_slot *slot,
+                                                const ds4_tokens *prompt,
+                                                char *err, size_t errlen) {
+    const int live = ds4_session_pos(slot->session);
+    const int common = ds4_session_common_prefix(slot->session, prompt);
+    int done = common == live && prompt->len >= live ? live : 0;
+    for (;;) {
+        const int frontier = kv_cache_slot_next_frontier(s, slot, done, prompt->len);
+        if (frontier <= 0) break;
+        ds4_tokens prefix = *prompt;
+        prefix.len = frontier;
+        int rc = ds4_session_sync(slot->session, &prefix, err, errlen);
+        if (rc != 0) return rc;
+        done = ds4_session_pos(slot->session);
+        if (done != frontier) break;
+        kv_cache_maybe_store_continued(s, slot);
+    }
+    return ds4_session_sync(slot->session, prompt, err, errlen);
+}
+
 /* Synchronize one resident slot without monopolizing the model executor.  A
  * non-matching prompt is first rebuilt to one quantum; a matching checkpoint
  * advances from its current frontier. Absolute positions remain session-local,
@@ -12655,7 +13341,7 @@ static int server_session_sync(server *s, server_slot *slot,
     if (!s || !slot || !prompt) return 1;
     if (!s->batched_mode) {
         if (!server_prefill_enter(s, slot)) return DS4_SESSION_SYNC_INTERRUPTED;
-        int rc = ds4_session_sync(slot->session, prompt, err, errlen);
+        int rc = server_sync_through_frontiers_locked(s, slot, prompt, err, errlen);
         server_prefill_leave(s);
         return rc;
     }
@@ -12675,10 +13361,16 @@ static int server_session_sync(server *s, server_slot *slot,
         if (target <= 0) target = prompt->len;
 
         ds4_tokens prefix = *prompt;
-        prefix.len = target;
         if (!server_prefill_enter(s, slot)) return DS4_SESSION_SYNC_INTERRUPTED;
+        /* Same frontier stop as server_sync_through_frontiers_locked(). */
+        const int frontier = kv_cache_slot_next_frontier(s, slot, done, target);
+        if (frontier > 0) target = frontier;
+        prefix.len = target;
         int rc = ds4_session_sync(slot->session, &prefix, err, errlen);
         if (rc == 0) done = ds4_session_pos(slot->session);
+        if (rc == 0 && frontier > 0 && done == frontier) {
+            kv_cache_maybe_store_continued(s, slot);
+        }
         server_prefill_leave(s);
         called = true;
         if (rc != 0) return rc;
@@ -12970,15 +13662,20 @@ static char *build_qwen_assistant_suffix(const request *r, const char *content,
                                          const char *reasoning, bool with_reasoning,
                                          const tool_calls *calls) {
     buf suffix = {0};
-    if (r && ds4_think_mode_enabled(r->think_mode)) {
-        if (with_reasoning) append_trimmed_text(&suffix, reasoning);
-        buf_puts(&suffix, "\n</think>\n\n");
+    const bool think = r && ds4_think_mode_enabled(r->think_mode);
+    if (ds4_model_is_qwen4_35b()) {
+        qwen4_append_assistant_body(&suffix, NULL, think, with_reasoning ? reasoning : NULL, content, calls);
+    } else {
+        if (think) {
+            if (with_reasoning) append_trimmed_text(&suffix, reasoning);
+            buf_puts(&suffix, "\n</think>\n\n");
+        }
+        buf body = {0};
+        append_trimmed_text(&body, content);
+        buf_puts(&suffix, body.ptr ? body.ptr : "");
+        append_qwen_tool_calls_text(&suffix, calls, body.len > 0, r ? &r->tool_orders : NULL);
+        buf_free(&body);
     }
-    buf body = {0};
-    append_trimmed_text(&body, content);
-    buf_puts(&suffix, body.ptr ? body.ptr : "");
-    append_qwen_tool_calls_text(&suffix, calls, body.len > 0, r ? &r->tool_orders : NULL);
-    buf_free(&body);
     buf_puts(&suffix, "<|im_end|>");
     return buf_take(&suffix);
 }
@@ -13059,7 +13756,9 @@ static char *build_toolless_thinking_visible_text(const request *r,
     size_t pt_len = strlen(r->prompt_text);
     if (r->model_syntax == SERVER_MODEL_SYNTAX_QWEN) {
         /* the next request renders this turn as an empty think block plus the
-         * trimmed content, closed by <|im_end|> */
+         * trimmed content, closed by <|im_end|>. Generation stopped on that
+         * <|im_end|> without evaluating it, so leave it out of the key: the
+         * next suffix then evaluates it, as for Qwen tool-call turns. */
         const char *gen = "<|im_start|>assistant\n<think>\n";
         const size_t gen_len = strlen(gen);
         if (pt_len < gen_len || memcmp(r->prompt_text + pt_len - gen_len, gen, gen_len) != 0) return NULL;
@@ -13067,7 +13766,6 @@ static char *build_toolless_thinking_visible_text(const request *r,
         buf_append(&visible, r->prompt_text, pt_len);
         buf_puts(&visible, "\n</think>\n\n");
         append_trimmed_text(&visible, content ? content : "");
-        buf_puts(&visible, "<|im_end|>\n");
         return buf_take(&visible);
     }
     const char *think_tag = "<think>";
@@ -13130,7 +13828,8 @@ static bool remember_qwen_tool_turn_visible_checkpoint(server *s, server_slot *s
                                                        const char *finish,
                                                        bool inside_thinking,
                                                        const char *content,
-                                                       const tool_calls *calls) {
+                                                       const tool_calls *calls,
+                                                       bool visible_continuation) {
     char *visible = build_qwen_tool_turn_visible_text(&j->req, finish,
                                                      inside_thinking, content, calls);
     if (!visible) return false;
@@ -13158,6 +13857,15 @@ static bool remember_qwen_tool_turn_visible_checkpoint(server *s, server_slot *s
         visible = buf_take(&with_eos);
     }
     thinking_live_remember(s, slot, visible);
+    /* The visible key leaves the reasoning of this turn out. A client that
+     * sends reasoning back renders it into its next request, where that key
+     * is no longer a byte prefix: save the checkpoint under its token text
+     * instead. A first tool turn has no earlier assistant message to tell the
+     * two clients apart, and keeps the visible key. */
+    pthread_mutex_lock(&s->tool_mu);
+    slot->thinking_live.token_text_disk_key =
+        j->req.client_replays_reasoning && !visible_continuation;
+    pthread_mutex_unlock(&s->tool_mu);
     server_log(DS4_LOG_KVCACHE,
                "ds4-server: qwen tool-turn visible checkpoint remembered ctx=%s live=%d visible=%zu",
                ctx, ds4_session_pos(slot->session),
@@ -13184,7 +13892,21 @@ static void canonicalize_tool_checkpoint(server *s, server_slot *slot,
     buf_puts(&rendered, suffix_text);
 
     ds4_tokens canonical = {0};
-    ds4_tokenize_rendered_chat(s->engine, rendered.ptr ? rendered.ptr : "", &canonical);
+    if (j->req.chat_segments.len) {
+        ds4_tokens_copy(&canonical, &j->req.prompt);
+        buf tail = {0};
+        qwen4_segments segs = {0};
+        qwen4_append_assistant_body(&tail, &segs, ds4_think_mode_enabled(j->req.think_mode),
+                                    reasoning, content, calls);
+        buf_puts(&tail, "<|im_end|>");
+        qwen4_segment_end(&segs, &tail, false);
+        request suffix = {.prompt_text = tail.ptr, .chat_segments = segs};
+        tokenize_request_span(s->engine, &suffix, tail.ptr, tail.ptr + tail.len, &canonical);
+        free(segs.v);
+        buf_free(&tail);
+    } else {
+        ds4_tokenize_rendered_chat(s->engine, rendered.ptr ? rendered.ptr : "", &canonical);
+    }
     const int live_len = ds4_session_pos(slot->session);
     const int common = ds4_session_common_prefix(slot->session, &canonical);
     if (common == live_len && canonical.len == live_len) goto done;
@@ -13193,7 +13915,7 @@ static void canonicalize_tool_checkpoint(server *s, server_slot *slot,
     char *live_text = render_tokens_text(s->engine,
                                          ds4_session_tokens(slot->session),
                                          &live_text_len);
-    if (live_text_len == rendered.len &&
+    if (!j->req.chat_segments.len && live_text_len == rendered.len &&
         (live_text_len == 0 || memcmp(live_text, rendered.ptr, live_text_len) == 0))
     {
         /* The graph already represents the bytes the next request will render.
@@ -13246,7 +13968,7 @@ static void canonicalize_tool_checkpoint(server *s, server_slot *slot,
         ds4_tokens effective = {0};
         int loaded = kv_cache_try_load_text(s, slot,
                                             rendered.ptr ? rendered.ptr : "",
-                                            &effective, &path, NULL, false);
+                                            j->req.chat_segments.len ? &canonical : NULL, &effective, &path, NULL, false);
         if (loaded == 0) {
             pthread_mutex_lock(&s->inference_mu);
             ds4_session_invalidate(slot->session);
@@ -13592,6 +14314,73 @@ static int kv_rewind_reuse_target(int old_pos, int prompt_len, int common,
  * shorter than the full prompt, we prefill to that boundary, store it, and
  * immediately continue to the real prompt.  The live graph therefore always
  * moves forward. */
+/* Repetition-loop breaker (--loop-guard N, upstream PR #1319). */
+#define LOOP_GUARD_MAX_PERIOD 8
+#define LOOP_GUARD_BAN_STEPS 64
+#define LOOP_GUARD_MAX_NUDGES 4
+#define LOOP_GUARD_RING 4096
+#define LOOP_GUARD_WRAP_TEXT \
+    "\n\nI am repeating myself and going in circles. I have enough to answer now, " \
+    "so I will stop thinking and respond.\n</think>\n\n"
+
+typedef struct {
+    int ring[LOOP_GUARD_RING];
+    int n;
+    int ban[LOOP_GUARD_MAX_PERIOD];
+    int nban;
+    int ban_steps;
+    int nudges;
+    ds4_tokens wrap;
+    int wrap_pos;
+} loop_guard_state;
+
+static void loop_guard_push(loop_guard_state *g, int token) {
+    g->ring[g->n % LOOP_GUARD_RING] = token;
+    g->n++;
+}
+
+static int loop_guard_period(const loop_guard_state *g, int window) {
+    if (window <= 0 || window > LOOP_GUARD_RING - LOOP_GUARD_MAX_PERIOD ||
+        g->n < window + LOOP_GUARD_MAX_PERIOD) return 0;
+    for (int p = 1; p <= LOOP_GUARD_MAX_PERIOD; p++) {
+        int i = 0;
+        for (; i < window; i++) {
+            const int a = g->n - 1 - i;
+            if (g->ring[a % LOOP_GUARD_RING] != g->ring[(a - p) % LOOP_GUARD_RING]) break;
+        }
+        if (i == window) return p;
+    }
+    return 0;
+}
+
+static bool loop_guard_injecting(const loop_guard_state *g) {
+    return g && g->wrap_pos < g->wrap.len;
+}
+
+static void loop_guard_mask(loop_guard_state *g, ds4_engine *e, int period) {
+    g->nban = 0;
+    for (int k = 0; k < period; k++) {
+        const int tok = g->ring[(g->n - 1 - k) % LOOP_GUARD_RING];
+        bool dup = false;
+        for (int b = 0; b < g->nban; b++) dup |= g->ban[b] == tok;
+        if (dup) continue;
+        size_t len = 0;
+        char *t = ds4_token_text(e, tok, &len);
+        bool alnum = false;
+        for (size_t c = 0; t && c < len; c++) alnum |= isalnum((unsigned char)t[c]) != 0;
+        free(t);
+        if (alnum) g->ban[g->nban++] = tok;
+    }
+    g->ban_steps = g->nban ? LOOP_GUARD_BAN_STEPS : 0;
+}
+
+static void loop_guard_wrap(loop_guard_state *g, ds4_engine *e) {
+    g->wrap.len = 0;
+    g->wrap_pos = 0;
+    g->ban_steps = 0;
+    ds4_tokenize_rendered_chat(e, LOOP_GUARD_WRAP_TEXT, &g->wrap);
+}
+
 static void generate_job_inner(server *s, server_slot *slot, job *j) {
     char err[160];
     err[0] = '\0';
@@ -13696,9 +14485,16 @@ static void generate_job_inner(server *s, server_slot *slot, job *j) {
         if (!ds4_engine_is_glm_dsa(s->engine) &&
             s->kv.enabled && old_pos >= s->kv.opt.min_tokens) {
             kv_cache_store_current(s, slot, "branch");
+        } else if (s->kv.enabled &&
+                   live_rewind_discards_session(old_pos, reuse.reuse_tokens,
+                                                s->kv.opt.min_tokens)) {
+            kv_cache_store_current(s, slot, "evict");
         }
         pthread_mutex_lock(&s->inference_mu);
-        ds4_session_rewind(slot->session, reuse.reuse_tokens);
+        if (!(reuse.reuse_tokens < j->req.prompt.len &&
+              ds4_session_rewind_snapshot(slot->session, reuse.reuse_tokens))) {
+            ds4_session_rewind(slot->session, reuse.reuse_tokens);
+        }
         const bool rewind_valid =
             ds4_session_common_prefix(slot->session, &j->req.prompt) ==
                 reuse.reuse_tokens &&
@@ -13722,6 +14518,20 @@ static void generate_job_inner(server *s, server_slot *slot, job *j) {
                    old_pos, j->req.prompt.len, common, reuse.reuse_tokens);
         break;
     case REUSE_MEMORY_TOKEN:
+        if (live_reuse_could_lose_to_disk(reuse.reuse_tokens,
+                                          j->req.prompt.len,
+                                          s->kv.opt.min_tokens)) {
+            const int disk = kv_cache_disk_best_tokens(s, slot, &j->req);
+            if (live_reuse_yields_to_disk(reuse.reuse_tokens, disk,
+                                          s->kv.opt.min_tokens)) {
+                server_log(DS4_LOG_KVCACHE,
+                           "ds4-server: live token prefix %d skipped; disk cache offers %d tokens",
+                           reuse.reuse_tokens, disk);
+                cached = 0;
+                cache_source = "none";
+                break;
+            }
+        }
         cache_source = "memory-token";
         break;
     case REUSE_THINKING_VISIBLE:
@@ -14130,6 +14940,7 @@ decode_again:
     size_t think_recovery_scan_from = 0;
     dsml_decode_tracker dsml_tracker;
     dsml_decode_tracker_init(&dsml_tracker);
+    loop_guard_state *lg = s->loop_guard > 0 ? calloc(1, sizeof(*lg)) : NULL;
 
     server_generation_enter(s);
     bool greedy_chain_handled = false;
@@ -14162,7 +14973,8 @@ hybrid_chain_again:
           (!glm_pl_env || (glm_pl_env[0] && glm_pl_env[0] != '0'))))) {
         prompt_lookup_active = true;
     }
-    if (server_greedy_chain_request_shape_eligible(s, &j->req,
+    if (!lg &&
+        server_greedy_chain_request_shape_eligible(s, &j->req,
                                                    max_tokens, room) &&
         ds4_session_chain_greedy_supported(slot->session))
     {
@@ -14269,7 +15081,14 @@ hybrid_chain_again:
         }
         const int eos_token = ds4_token_eos(s->engine);
         int token;
-        if (prompt_lookup_pending >= 0) {
+        if (lg && lg->ban_steps > 0 && !loop_guard_injecting(lg)) {
+            for (int b = 0; b < lg->nban; b++) ds4_session_mask_token(slot->session, lg->ban[b]);
+            lg->ban_steps--;
+        }
+        if (loop_guard_injecting(lg)) {
+            token = lg->wrap.v[lg->wrap_pos++];
+            prompt_lookup_pending = -1;
+        } else if (prompt_lookup_pending >= 0) {
             token = prompt_lookup_pending;
             prompt_lookup_pending = -1;
         } else {
@@ -14293,9 +15112,10 @@ hybrid_chain_again:
 
         int toks[17];
         int ntok = 0;
+        const bool lg_active = lg && (lg->ban_steps > 0 || loop_guard_injecting(lg));
         const ds4_decode_route route = ds4_session_select_decode_route(
-            slot->session, token, prompt_lookup_active && !j->req.has_tools,
-            !s->batched_mode,
+            slot->session, token, prompt_lookup_active && !j->req.has_tools && !lg_active,
+            !s->batched_mode && !lg_active,
             j->req.ignore_eos);
         if (route == DS4_DECODE_ROUTE_PROMPT_LOOKUP) {
             /* Prompt-lookup drafting covers greedy decode spans, which includes
@@ -14544,6 +15364,36 @@ hybrid_chain_again:
                 }
             }
 
+            if (lg && !loop_guard_injecting(lg)) {
+                loop_guard_push(lg, token);
+                const int period = lg->ban_steps == 0 && (completion & 15) == 0 ?
+                    loop_guard_period(lg, s->loop_guard) : 0;
+                if (period > 0) {
+                    lg->nudges++;
+                    const char *action;
+                    if (lg->nudges > 1 && thinking.inside) {
+                        loop_guard_wrap(lg, s->engine);
+                        action = "closing the thinking";
+                    } else if (lg->nudges <= LOOP_GUARD_MAX_NUDGES) {
+                        loop_guard_mask(lg, s->engine, period);
+                        action = lg->nban ? "masking the cycle" : "nothing to mask";
+                    } else {
+                        action = "stopping";
+                    }
+                    server_log(DS4_LOG_WARNING,
+                               "ds4-server: chat ctx=%s%s%s loop guard: period %d repeated over %d tokens at gen=%d%s, detection %d: %s",
+                               ctx_span, req_flags[0] ? " " : "", req_flags, period, s->loop_guard,
+                               completion, thinking.inside ? " (thinking)" : "", lg->nudges, action);
+                    trace_event(s, trace_id, "loop guard: period=%d gen=%d detection=%d %s",
+                                period, completion, lg->nudges, action);
+                    if (!loop_guard_injecting(lg) && lg->ban_steps == 0) {
+                        finish = "length";
+                        stop_decode = true;
+                        break;
+                    }
+                }
+            }
+
             if (completion >= next_decode_log) {
                 log_decode_progress(j->req.kind, prompt_tokens, completion,
                                     responses_protocol,
@@ -14575,12 +15425,12 @@ hybrid_chain_again:
                 break;
             }
         }
-        if (ntok - kept == 1 && !job_cancelled(j) && ds4_engine_is_qwen4(s->engine)) {
-            /* an accepted draft past the stop would desync the next prompt */
+        if (kept < ntok && strcmp(finish, "stop") != 0 && !job_cancelled(j) && ds4_engine_is_qwen4(s->engine)) {
+            /* accepted draft tokens past the stop would desync the next prompt */
             pthread_mutex_lock(&s->inference_mu);
-            ds4_session_rewind(slot->session, ds4_session_pos(slot->session) - 1);
+            ds4_session_rewind(slot->session, ds4_session_pos(slot->session) - (ntok - kept));
             pthread_mutex_unlock(&s->inference_mu);
-            trace_event(s, trace_id, "dropped the accepted draft token past the stop");
+            trace_event(s, trace_id, "dropped %d accepted draft token(s) past the stop", ntok - kept);
         }
         if (stop_decode) break;
         if (route == DS4_DECODE_ROUTE_PROMPT_LOOKUP &&
@@ -14590,6 +15440,8 @@ hybrid_chain_again:
         }
     }
     server_generation_leave(s);
+    if (lg) ds4_tokens_free(&lg->wrap);
+    free(lg);
 
     if (job_cancelled(j)) {
         request_live_state_clear(s, slot);
@@ -14744,6 +15596,7 @@ hybrid_chain_again:
             &parsed_content,
             &parsed_reasoning,
             &parsed_calls,
+            &j->req.tool_orders,
             &recovered_tool_parse_failure);
         if (!parsed_ok && recovered_tool_parse_failure && j->req.has_tools && saw_tool_start) {
             /* parse_generated_message failed even though DSML was present.
@@ -14926,7 +15779,9 @@ hybrid_chain_again:
         if (!remember_qwen_tool_turn_visible_checkpoint(
                 s, slot, j, ctx_span, finish, thinking.inside,
                 parsed_content ? parsed_content : "",
-                &parsed_calls))
+                &parsed_calls,
+                thinking_live_continuation ||
+                (disk_cache_ext_flags & KV_EXT_THINKING_VISIBLE)))
         {
             thinking_live_clear(s, slot);
         }
@@ -15466,7 +16321,9 @@ static bool send_model(server *s, int fd, const char *id) {
 static bool send_models(server *s, int fd) {
     buf b = {0};
     buf_puts(&b, "{\"object\":\"list\",\"data\":[");
-    if (ds4_engine_is_qwen4(s->engine)) {
+    if (ds4_model_is_qwen4_35b()) {
+        append_model_json(&b, s, server_model_id_from_engine(s->engine));
+    } else if (ds4_engine_is_qwen4(s->engine)) {
         append_model_json(&b, s, "qwen3.8-flash-next");
         buf_putc(&b, ',');
         append_model_json(&b, s, "qwen3.8-flash-next-chat");
@@ -15765,6 +16622,7 @@ typedef struct {
     bool enable_cors;
     int batched_sessions;
     int mixed_prefill_quantum;
+    int loop_guard;
 } server_config;
 
 static int parse_int_arg(const char *s, const char *opt) {
@@ -16000,6 +16858,8 @@ static server_config parse_options(int argc, char **argv) {
             c.port = parse_int_arg(need_arg(&i, argc, argv, arg), arg);
         } else if (!strcmp(arg, "--cors")) {
             c.enable_cors = true;
+        } else if (!strcmp(arg, "--loop-guard")) {
+            c.loop_guard = parse_int_arg(need_arg(&i, argc, argv, arg), arg);
         } else if (!strcmp(arg, "--trace")) {
             c.trace_path = need_arg(&i, argc, argv, arg);
         } else if (!strcmp(arg, "--batched-session")) {
@@ -16277,6 +17137,7 @@ int main(int argc, char **argv) {
     s.disable_exact_dsml_tool_replay = cfg.disable_exact_dsml_tool_replay;
     s.tool_mem.max_entries = cfg.tool_memory_max_ids;
     s.enable_cors = cfg.enable_cors;
+    s.loop_guard = cfg.loop_guard;
     s.slots = xmalloc((size_t)slot_count * sizeof(*s.slots));
     memset(s.slots, 0, (size_t)slot_count * sizeof(*s.slots));
     if (s.batched_mode) {
@@ -16754,6 +17615,43 @@ static void test_slot_routing_staleness_tiers(void) {
     ds4_session_free_test_checkpoint(slots[3].session);
     ds4_tokens_free(&sub.req.prompt);
     ds4_tokens_free(&cont.req.prompt);
+}
+
+/* GLM-5.3 rewind tier (#1205): snapshot ring floor below a diverged prompt. */
+static void test_slot_probe_glm_rewind_tiers(void) {
+    ds4_test_use_glm53_shape(1);
+    TEST_ASSERT(ds4_engine_is_glm_dsa(NULL));
+    server s = {0};
+    int ckpt_tok[10];
+    for (int i = 0; i < 10; i++) ckpt_tok[i] = i + 1;
+    struct {
+        int shared, extra, floor;
+        slot_reuse_kind kind;
+        int reuse;
+    } cases[] = {
+        {6, 6, 6, REUSE_MEMORY_REWIND, 6},  /* diverged after 6 */
+        {7, 6, 6, REUSE_MEMORY_REWIND, 6},  /* diverged after 7: snapshot below */
+        {8, 0, 6, REUSE_MEMORY_REWIND, 6},  /* truncation: last token re-read */
+        {6, 6, 0, REUSE_NONE, 0},           /* no snapshot reachable */
+        {8, 0, 0, REUSE_MEMORY_REWIND, 7},  /* truncation with empty ring */
+        {10, 1, 6, REUSE_MEMORY_TOKEN, 10}, /* exact extension still wins */
+    };
+    for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+        server_slot slot = {0};
+        slot.session = ds4_session_new_test_checkpoint(ckpt_tok, 10);
+        ds4_session_set_test_rewind_floor(slot.session, cases[c].floor);
+        job j = {0};
+        for (int i = 0; i < cases[c].shared; i++)
+            ds4_tokens_push(&j.req.prompt, i + 1);
+        for (int i = 0; i < cases[c].extra; i++)
+            ds4_tokens_push(&j.req.prompt, 900 + i);
+        slot_reuse pr = slot_probe_reuse_locked(&s, &slot, &j.req);
+        TEST_ASSERT(pr.kind == cases[c].kind);
+        TEST_ASSERT(pr.reuse_tokens == cases[c].reuse);
+        ds4_session_free_test_checkpoint(slot.session);
+        request_free(&j.req);
+    }
+    ds4_test_use_glm53_shape(0);
 }
 
 static void test_slot_probe_live_state_tiers(void) {
@@ -17939,6 +18837,389 @@ static void test_openai_tool_stream_sends_partial_arguments(void) {
     close(sv[1]);
 }
 
+static tool_schema_orders make_run_order(void) {
+    tool_schema_orders orders = {0};
+    tool_schema_orders_add_json(&orders,
+        "{\"name\":\"run\",\"input_schema\":{\"type\":\"object\",\"properties\":{"
+        "\"command\":{\"type\":\"string\"},"
+        "\"mode\":{\"enum\":[\"auto\",\"manual\"]}}}}");
+    return orders;
+}
+
+static char *collect_streamed_arguments(const char *out) {
+    buf b = {0};
+    const char *p = out;
+    while ((p = strstr(p, "\"arguments\":\"")) != NULL) {
+        p += strlen("\"arguments\":\"") - 1;
+        char *chunk = NULL;
+        if (!json_string(&p, &chunk)) break;
+        if (chunk) {
+            buf_puts(&b, chunk);
+            free(chunk);
+        }
+    }
+    return buf_take(&b);
+}
+
+static void test_openai_qwen_tool_stream_sends_partial_arguments(void) {
+    int sv[2];
+    TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    if (sv[0] < 0 || sv[1] < 0) return;
+
+    request r;
+    request_init(&r, REQ_CHAT, 128);
+    r.api = API_OPENAI;
+    r.stream = true;
+    r.think_mode = DS4_THINK_NONE;
+    r.has_tools = true;
+    r.model_syntax = SERVER_MODEL_SYNTAX_QWEN;
+    r.tool_orders = make_bash_order();
+
+    TEST_ASSERT(sse_chunk(sv[0], &r, "chatcmpl_qwen_tool", NULL, NULL));
+
+    openai_stream st;
+    openai_stream_start(&r, &st);
+    const char *steps[] = {
+        "Before.\n\n<tool_call>\n<function=ba",
+        "Before.\n\n<tool_call>\n<function=bash>\n<parameter=comm",
+        "Before.\n\n<tool_call>\n<function=bash>\n<parameter=command>\necho partial",
+    };
+    for (size_t i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "chatcmpl_qwen_tool", &st,
+                                             steps[i], strlen(steps[i]), false));
+    }
+    const char *raw_complete =
+        "Before.\n\n"
+        "<tool_call>\n<function=bash>\n"
+        "<parameter=command>\necho partial done</parameter>\n"
+        "</function>\n</tool_call>";
+    TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "chatcmpl_qwen_tool", &st,
+                                         raw_complete, strlen(raw_complete), false));
+
+    char *parsed_content = NULL, *parsed_reasoning = NULL;
+    tool_calls calls = {0};
+    TEST_ASSERT(parse_generated_message_ex_for_syntax(SERVER_MODEL_SYNTAX_QWEN, raw_complete, false,
+                                                      &parsed_content, &parsed_reasoning, &calls));
+    TEST_ASSERT(calls.len == 1);
+    apply_openai_stream_tool_ids(&calls, &st);
+    TEST_ASSERT(calls.v[0].id != NULL && !strncmp(calls.v[0].id, "call_", 5));
+    TEST_ASSERT(openai_sse_finish_live(sv[0], NULL, &r, "chatcmpl_qwen_tool", &st,
+                                       raw_complete, strlen(raw_complete), &calls,
+                                       "tool_calls", 10, 4));
+    shutdown(sv[0], SHUT_WR);
+    char *out = read_socket_text(sv[1]);
+    TEST_ASSERT(strstr(out, "\"content\":\"Before.\"") != NULL);
+    TEST_ASSERT(strstr(out, "\"name\":\"bash\"") != NULL);
+    TEST_ASSERT(strstr(out, "echo partial") != NULL);
+    TEST_ASSERT(strstr(out, "\"arguments\":\" done\"") != NULL);
+    TEST_ASSERT(strstr(out, "<tool_call>") == NULL);
+    free(out);
+    free(parsed_content);
+    free(parsed_reasoning);
+    tool_calls_free(&calls);
+    openai_stream_free(&st);
+    request_free(&r);
+    close(sv[0]);
+    close(sv[1]);
+}
+
+static void test_openai_qwen_tool_stream_flushes_remaining_calls(void) {
+    int sv[2];
+    TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    if (sv[0] < 0 || sv[1] < 0) return;
+
+    request r;
+    request_init(&r, REQ_CHAT, 128);
+    r.api = API_OPENAI;
+    r.stream = true;
+    r.think_mode = DS4_THINK_NONE;
+    r.has_tools = true;
+    r.model_syntax = SERVER_MODEL_SYNTAX_QWEN;
+    r.tool_orders = make_bash_order();
+
+    TEST_ASSERT(sse_chunk(sv[0], &r, "chatcmpl_qwen_multi", NULL, NULL));
+
+    openai_stream st;
+    openai_stream_start(&r, &st);
+    const char *raw =
+        "Before.\n\n"
+        "<tool_call>\n<function=bash>\n<parameter=command>\npwd</parameter>\n"
+        "</function>\n</tool_call>\n"
+        "<tool_call>\n<function=bash>\n<parameter=command>\nls -l /tmp</parameter>\n"
+        "</function>\n</tool_call>";
+    TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "chatcmpl_qwen_multi", &st,
+                                         raw, strlen(raw), false));
+
+    char *parsed_content = NULL, *parsed_reasoning = NULL;
+    tool_calls calls = {0};
+    TEST_ASSERT(parse_generated_message_ex_for_syntax(SERVER_MODEL_SYNTAX_QWEN, raw, false,
+                                                      &parsed_content, &parsed_reasoning, &calls));
+    TEST_ASSERT(calls.len == 2);
+    apply_openai_stream_tool_ids(&calls, &st);
+    assign_tool_call_ids(NULL, &calls, API_OPENAI);
+    TEST_ASSERT(openai_sse_finish_live(sv[0], NULL, &r, "chatcmpl_qwen_multi", &st,
+                                       raw, strlen(raw), &calls,
+                                       "tool_calls", 10, 6));
+    shutdown(sv[0], SHUT_WR);
+    char *out = read_socket_text(sv[1]);
+    TEST_ASSERT(strstr(out, "pwd") != NULL);
+    TEST_ASSERT(strstr(out, "ls -l /tmp") != NULL);
+    TEST_ASSERT(strstr(out, "\"index\":1") != NULL);
+    TEST_ASSERT(strstr(out, "[,{") == NULL);
+    TEST_ASSERT(strstr(out, "<tool_call>") == NULL);
+    free(out);
+    free(parsed_content);
+    free(parsed_reasoning);
+    tool_calls_free(&calls);
+    openai_stream_free(&st);
+    request_free(&r);
+    close(sv[0]);
+    close(sv[1]);
+}
+
+static void test_openai_qwen_tool_stream_normalizes_values(void) {
+    int sv[2];
+    TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    if (sv[0] < 0 || sv[1] < 0) return;
+
+    request r;
+    request_init(&r, REQ_CHAT, 128);
+    r.api = API_OPENAI;
+    r.stream = true;
+    r.think_mode = DS4_THINK_NONE;
+    r.has_tools = true;
+    r.model_syntax = SERVER_MODEL_SYNTAX_QWEN;
+    r.tool_orders = make_run_order();
+
+    TEST_ASSERT(sse_chunk(sv[0], &r, "chatcmpl_qwen_values", NULL, NULL));
+    openai_stream st;
+    openai_stream_start(&r, &st);
+    const char *raw =
+        "<tool_call>\n<function=run>\n"
+        "<parameter=command>\npwd\n</parameter>\n"
+        "<parameter=mode>\nauto\n</parameter>\n"
+        "</function>\n</tool_call>";
+    TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "chatcmpl_qwen_values", &st,
+                                         raw, strlen(raw), false));
+    char *parsed_content = NULL, *parsed_reasoning = NULL;
+    tool_calls calls = {0};
+    TEST_ASSERT(parse_generated_message_ex_for_syntax(SERVER_MODEL_SYNTAX_QWEN, raw, false,
+                                                      &parsed_content, &parsed_reasoning, &calls));
+    TEST_ASSERT(calls.len == 1);
+    apply_openai_stream_tool_ids(&calls, &st);
+    assign_tool_call_ids(NULL, &calls, API_OPENAI);
+    TEST_ASSERT(openai_sse_finish_live(sv[0], NULL, &r, "chatcmpl_qwen_values", &st,
+                                       raw, strlen(raw), &calls,
+                                       "tool_calls", 10, 8));
+    shutdown(sv[0], SHUT_WR);
+    char *out = read_socket_text(sv[1]);
+    char *streamed = collect_streamed_arguments(out);
+    json_args pairs = {0};
+    TEST_ASSERT(json_args_parse(streamed, &pairs));
+    bool command_ok = false, mode_ok = false;
+    for (int i = 0; i < pairs.len; i++) {
+        if (!strcmp(pairs.v[i].key, "command"))
+            command_ok = pairs.v[i].is_string && !strcmp(pairs.v[i].value, "pwd");
+        else if (!strcmp(pairs.v[i].key, "mode"))
+            mode_ok = pairs.v[i].is_string && !strcmp(pairs.v[i].value, "auto");
+    }
+    TEST_ASSERT(command_ok && mode_ok);
+    free(streamed);
+    free(out);
+    free(parsed_content);
+    free(parsed_reasoning);
+    json_args_free(&pairs);
+    tool_calls_free(&calls);
+    openai_stream_free(&st);
+    request_free(&r);
+    close(sv[0]);
+    close(sv[1]);
+}
+
+typedef enum {
+    TEST_STREAM_OPENAI,
+    TEST_STREAM_ANTHROPIC,
+    TEST_STREAM_RESPONSES,
+} test_stream_api;
+
+static char *test_sse_collect(const char *out, const char *event, const char *key) {
+    buf b = {0};
+    buf_puts(&b, "");
+    const char *p = out ? out : "";
+    while (*p) {
+        const char *nl = strchr(p, '\n');
+        size_t n = nl ? (size_t)(nl - p) : strlen(p);
+        char *line = xstrndup(p, n);
+        if (!event || strstr(line, event)) {
+            for (const char *k = strstr(line, key); k; k = strstr(k + 1, key)) {
+                const char *v = k + strlen(key);
+                char *str = NULL;
+                if (json_string(&v, &str) && str) buf_puts(&b, str);
+                free(str);
+            }
+        }
+        free(line);
+        if (!nl) break;
+        p = nl + 1;
+    }
+    return buf_take(&b);
+}
+
+static char *test_stream_transcript(test_stream_api api, ds4_think_mode think,
+                                    bool has_tools, const char *raw, size_t step,
+                                    tool_calls *calls, const char *finish) {
+    int sv[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
+        TEST_ASSERT(false);
+        return xstrdup("");
+    }
+    int sz = 1 << 20;
+    setsockopt(sv[0], SOL_SOCKET, SO_SNDBUF, &sz, sizeof(sz));
+    setsockopt(sv[1], SOL_SOCKET, SO_RCVBUF, &sz, sizeof(sz));
+
+    request r;
+    request_init(&r, REQ_CHAT, 128);
+    r.api = api == TEST_STREAM_ANTHROPIC ? API_ANTHROPIC :
+            api == TEST_STREAM_RESPONSES ? API_RESPONSES : API_OPENAI;
+    r.stream = true;
+    r.think_mode = think;
+    r.has_tools = has_tools;
+    r.reasoning_summary_emit = true;
+    if (has_tools) r.tool_orders = make_bash_order();
+
+    const size_t len = strlen(raw);
+    openai_stream os;
+    anthropic_stream as;
+    responses_stream rs;
+    if (api == TEST_STREAM_OPENAI) {
+        TEST_ASSERT(sse_chunk(sv[0], &r, "chatcmpl_tail", NULL, NULL));
+        openai_stream_start(&r, &os);
+    } else if (api == TEST_STREAM_ANTHROPIC) {
+        TEST_ASSERT(anthropic_sse_start_live(sv[0], &r, "msg_tail", 5, &as));
+    } else {
+        responses_stream_init(&r, &rs);
+        rs.active = true;
+    }
+    for (size_t n = step; n < len; n += step) {
+        char *prefix = xstrndup(raw, n);
+        if (api == TEST_STREAM_OPENAI) {
+            TEST_ASSERT(openai_sse_stream_update(sv[0], NULL, &r, "chatcmpl_tail", &os,
+                                                 prefix, n, false));
+        } else if (api == TEST_STREAM_ANTHROPIC) {
+            TEST_ASSERT(anthropic_sse_stream_update(sv[0], NULL, &r, "msg_tail", &as,
+                                                    prefix, n, false));
+        } else {
+            TEST_ASSERT(responses_sse_stream_update(sv[0], &r, &rs, prefix, n, false));
+        }
+        free(prefix);
+    }
+    if (api == TEST_STREAM_OPENAI) {
+        if (calls) apply_openai_stream_tool_ids(calls, &os);
+        TEST_ASSERT(openai_sse_finish_live(sv[0], NULL, &r, "chatcmpl_tail", &os, raw, len,
+                                           calls, finish, 10, 4));
+        openai_stream_free(&os);
+    } else if (api == TEST_STREAM_ANTHROPIC) {
+        if (calls) apply_anthropic_stream_tool_ids(calls, &as);
+        TEST_ASSERT(anthropic_sse_finish_live(sv[0], NULL, &r, "msg_tail", &as, raw, len,
+                                              calls, finish, 9));
+        anthropic_stream_free(&as);
+    } else {
+        TEST_ASSERT(responses_sse_finish_live(sv[0], &r, &rs, raw, len, NULL, calls,
+                                              finish, 10, 4, 1234));
+        responses_stream_free(&rs);
+    }
+    shutdown(sv[0], SHUT_WR);
+    char *out = read_socket_text(sv[1]);
+    request_free(&r);
+    close(sv[0]);
+    close(sv[1]);
+    return out;
+}
+
+static void test_stream_split(test_stream_api api, const char *out,
+                              char **reasoning, char **content) {
+    if (api == TEST_STREAM_OPENAI) {
+        *reasoning = test_sse_collect(out, NULL, "\"reasoning_content\":");
+        *content = test_sse_collect(out, NULL, "\"content\":");
+    } else if (api == TEST_STREAM_ANTHROPIC) {
+        *reasoning = test_sse_collect(out, "thinking_delta", "\"thinking\":");
+        *content = test_sse_collect(out, "text_delta", "\"text\":");
+    } else {
+        *reasoning = test_sse_collect(out, "reasoning_summary_text.delta", "\"delta\":");
+        *content = test_sse_collect(out, "output_text.delta", "\"delta\":");
+    }
+}
+
+static void test_stream_quoted_tool_markers_match_final_parse(void) {
+    static const struct {
+        bool think;
+        bool has_tools;
+        const char *raw;
+    } cases[] = {
+        {false, true, "Here is one `<tool_call>` tag and more text after it.\nSecond line."},
+        {false, true, "Intro text\n\n<tool_call> is the GLM wrapper; the rest stays."},
+        {false, true, "Plain XML `<tool_calls>` ends here? No: `</tool_calls>` too, caf\xc3\xa9."},
+        {false, true, "<tool_call>"},
+        {true, true, "I should explain <tool_call> wrappers.</think>Final answer quotes `<tool_call>` too."},
+        {true, true, "Reasoning mentions <tool_call>x</tool_call> fully.</think>Answer after it."},
+        {true, true, "short</think>No markers here at all."},
+        {true, false, "no tools</think>So <tool_call> is just text."},
+        {false, false, "<tool_call> irrelevant without tools"},
+    };
+    static const test_stream_api apis[] = {
+        TEST_STREAM_OPENAI, TEST_STREAM_ANTHROPIC, TEST_STREAM_RESPONSES,
+    };
+    static const size_t steps[] = {1, 3, 7, 4096};
+    for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+        char *want_content = NULL, *want_reasoning = NULL;
+        tool_calls none = {0};
+        const char *finish = "stop";
+        bool recovered = false;
+        char err[64];
+        const bool saw_tool_start = cases[c].has_tools &&
+                                    find_any_tool_start(cases[c].raw) != NULL;
+        (void)parse_generated_message_for_response(cases[c].raw, cases[c].has_tools,
+                                                   saw_tool_start, cases[c].think,
+                                                   &finish, err, sizeof(err),
+                                                   &want_content, &want_reasoning,
+                                                   &none, &recovered);
+        TEST_ASSERT(none.len == 0);
+        TEST_ASSERT(!strcmp(finish, "stop"));
+        for (size_t a = 0; a < sizeof(apis) / sizeof(apis[0]); a++) {
+            for (size_t k = 0; k < sizeof(steps) / sizeof(steps[0]); k++) {
+                tool_calls calls = {0};
+                char *out = test_stream_transcript(apis[a],
+                    cases[c].think ? DS4_THINK_HIGH : DS4_THINK_NONE,
+                    cases[c].has_tools, cases[c].raw, steps[k], &calls, finish);
+                char *reasoning = NULL, *content = NULL;
+                test_stream_split(apis[a], out, &reasoning, &content);
+                TEST_ASSERT(!strcmp(content, want_content ? want_content : ""));
+                TEST_ASSERT(!strcmp(reasoning, want_reasoning ? want_reasoning : ""));
+                free(reasoning);
+                free(content);
+                free(out);
+                tool_calls_free(&calls);
+            }
+        }
+        free(want_content);
+        free(want_reasoning);
+        tool_calls_free(&none);
+    }
+}
+
+static void test_stream_error_finish_does_not_flush_held_text(void) {
+    const char *raw = "Here is one `<tool_call>` tag and more text after it.";
+    tool_calls calls = {0};
+    char *out = test_stream_transcript(TEST_STREAM_OPENAI, DS4_THINK_NONE, true,
+                                       raw, 1, &calls, "error");
+    char *reasoning = NULL, *content = NULL;
+    test_stream_split(TEST_STREAM_OPENAI, out, &reasoning, &content);
+    TEST_ASSERT(!strcmp(content, "Here is one `"));
+    free(reasoning);
+    free(content);
+    free(out);
+}
+
 static void test_openai_glm_tool_stream_suppresses_raw_tool_call(void) {
     int sv[2];
     TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
@@ -18263,6 +19544,24 @@ static void test_streaming_holds_partial_utf8(void) {
     request_free(&r);
     close(sv[0]);
     close(sv[1]);
+}
+
+static void test_loop_guard_detects_short_cycles_only(void) {
+    loop_guard_state *g = calloc(1, sizeof(*g));
+    TEST_ASSERT(g != NULL);
+    for (int i = 0; i < 600; i++) loop_guard_push(g, 1000 + (i * 7919) % 5003);
+    TEST_ASSERT(loop_guard_period(g, 256) == 0);
+    for (int i = 0; i < 200; i++) loop_guard_push(g, i % 2 ? 15 : 223);
+    TEST_ASSERT(loop_guard_period(g, 256) == 0);
+    for (int i = 0; i < 100; i++) loop_guard_push(g, i % 2 ? 15 : 223);
+    TEST_ASSERT(loop_guard_period(g, 256) == 2);
+    for (int i = 0; i < LOOP_GUARD_RING + 300; i++) loop_guard_push(g, 42);
+    TEST_ASSERT(loop_guard_period(g, 256) == 1);
+    for (int i = 0; i < 600; i++) loop_guard_push(g, 500 + i % (LOOP_GUARD_MAX_PERIOD + 1));
+    TEST_ASSERT(loop_guard_period(g, 256) == 0);
+    TEST_ASSERT(loop_guard_period(g, 0) == 0);
+    TEST_ASSERT(loop_guard_period(g, LOOP_GUARD_RING) == 0);
+    free(g);
 }
 
 static void test_request_defaults_use_min_p_filtering(void) {
@@ -18857,12 +20156,12 @@ static void test_qwen_reasoning_effort_levels(void) {
     const char *kwargs = "{\"enable_thinking\": false, \"reasoning_effort\": \"low\", \"preserve_thinking\": true}";
     TEST_ASSERT(parse_chat_template_kwargs(
         &kwargs, &enabled, &got, &mode,
-        SERVER_MODEL_SYNTAX_QWEN, NULL));
+        SERVER_MODEL_SYNTAX_QWEN, NULL, NULL));
     TEST_ASSERT(!enabled && got && mode == DS4_THINK_LOW);
     kwargs = "null";
     TEST_ASSERT(parse_chat_template_kwargs(
         &kwargs, &enabled, &got, &mode,
-        SERVER_MODEL_SYNTAX_QWEN, NULL));
+        SERVER_MODEL_SYNTAX_QWEN, NULL, NULL));
     TEST_ASSERT(!enabled && mode == DS4_THINK_LOW);
 
     chat_msgs msgs = {0};
@@ -19057,8 +20356,53 @@ static void test_parse_qwen_tool_call_message(void) {
     tool_calls_free(&bad);
 }
 
+static void test_qwen_python_bool_with_boolean_schema(void) {
+    tool_schema_orders orders = {0};
+    tool_schema_orders_add_json(&orders,
+        "{\"name\":\"set_light\",\"parameters\":{\"type\":\"object\",\"properties\":{"
+        "\"on\":{\"type\":\"boolean\"},\"label\":{\"type\":\"string\"}}}}");
+    char *content = NULL, *reasoning = NULL;
+    tool_calls calls = {0};
+    TEST_ASSERT(parse_qwen_generated_message_ex(
+        "<tool_call>\n<function=set_light>\n<parameter=on>\nTrue\n</parameter>\n"
+        "<parameter=label>\nFalse\n</parameter>\n</function>\n</tool_call>",
+        false, &content, &reasoning, &calls, &orders));
+    TEST_ASSERT(calls.len == 1);
+    TEST_ASSERT(strstr(calls.v[0].arguments, "\"on\": true") != NULL);
+    TEST_ASSERT(strstr(calls.v[0].arguments, "\"label\": \"False\"") != NULL);
+    free(content);
+    free(reasoning);
+    tool_calls_free(&calls);
+    tool_schema_orders_free(&orders);
+}
+
+static void test_qwen_tool_turn_disk_key(void) {
+    chat_msgs msgs = {0};
+    chat_msg user = {0};
+    user.role = xstrdup("user");
+    user.content = xstrdup("run it");
+    chat_msgs_push(&msgs, user);
+    TEST_ASSERT(!chat_last_assistant_has_reasoning(&msgs));
+    chat_msg older = {0};
+    older.role = xstrdup("assistant");
+    older.reasoning = xstrdup("plan");
+    chat_msgs_push(&msgs, older);
+    chat_msg tool = {0};
+    tool.role = xstrdup("tool");
+    tool.content = xstrdup("ok");
+    chat_msgs_push(&msgs, tool);
+    TEST_ASSERT(chat_last_assistant_has_reasoning(&msgs));
+    chat_msg latest = {0};
+    latest.role = xstrdup("assistant");
+    latest.reasoning = xstrdup(" \n");
+    chat_msgs_push(&msgs, latest);
+    TEST_ASSERT(!chat_last_assistant_has_reasoning(&msgs));
+    chat_msgs_free(&msgs);
+}
+
 /* Qwen: the thinking-mode live checkpoint key must be exactly what the next
- * request renders for this turn when the client does not send reasoning back */
+ * request renders for this turn when the client does not send reasoning back,
+ * up to the turn's <|im_end|>, which the next suffix must evaluate */
 static void test_qwen_thinking_visible_text_matches_render(void) {
     chat_msgs msgs = {0};
     chat_msg user1 = {0};
@@ -19094,7 +20438,8 @@ static void test_qwen_thinking_visible_text_matches_render(void) {
         SERVER_MODEL_SYNTAX_QWEN, &history, NULL, NULL, DS4_THINK_HIGH);
     TEST_ASSERT(strlen(future) > strlen(visible));
     TEST_ASSERT(!memcmp(future, visible, strlen(visible)));
-    TEST_ASSERT(!strncmp(future + strlen(visible), "<|im_start|>user\n", 17));
+    TEST_ASSERT(!strncmp(future + strlen(visible),
+                         "<|im_end|>\n<|im_start|>user\n", 28));
     free(future);
     free(visible);
     request_free(&r);
@@ -21376,6 +22721,12 @@ static void test_live_prefix_rewind_target(void) {
     TEST_ASSERT(live_prefix_rewind_target(true, 17, 8, 7) == -1);
     TEST_ASSERT(live_prefix_rewind_target(true, 8, 8, 8) == -1);
     TEST_ASSERT(live_prefix_rewind_target(true, 17, 1, 1) == -1);
+
+    TEST_ASSERT(live_rewind_discards_session(5738, 27, 512));
+    TEST_ASSERT(!live_rewind_discards_session(49826, 48378, 512));
+    TEST_ASSERT(!live_rewind_discards_session(400, 10, 512));
+    TEST_ASSERT(!live_rewind_discards_session(5738, -1, 512));
+    TEST_ASSERT(!live_rewind_discards_session(5738, 2869, 512));
 }
 
 static void test_client_socket_nonblocking_flag(void) {
@@ -21827,6 +23178,30 @@ static void test_kv_cache_continued_uses_aligned_frontiers(void) {
     TEST_ASSERT(kv_cache_continued_store_target(&kc, 30000) == 30000);
 }
 
+static void test_kv_cache_next_continued_frontier(void) {
+    kv_disk_cache kc = {0};
+    kc.enabled = true;
+    kc.opt = kv_cache_default_options();   /* step 10240 with 2048 alignment */
+
+    /* An agent turn resuming at 19600 crosses 20480: the prefill must stop
+     * there, and the frontier it stops on is a store target. */
+    TEST_ASSERT(ds4_kvstore_next_continued_frontier(&kc, 19600, 26554) == 20480);
+    TEST_ASSERT(kv_cache_continued_store_target(&kc, 20480) == 20480);
+    /* A prompt that ends before the next frontier, or exactly on it (the
+     * normal progress hook stores that one), needs no stop. */
+    TEST_ASSERT(ds4_kvstore_next_continued_frontier(&kc, 20480, 30000) == 0);
+    TEST_ASSERT(ds4_kvstore_next_continued_frontier(&kc, 19600, 20480) == 0);
+    /* Frontiers already stored are skipped. */
+    kc.continued_last_store_tokens = 40960;
+    TEST_ASSERT(ds4_kvstore_next_continued_frontier(&kc, 16384, 68208) == 51200);
+    /* Never below the minimum checkpoint size; disabled interval: no stop. */
+    kc.continued_last_store_tokens = 0;
+    kc.opt.min_tokens = 15000;
+    TEST_ASSERT(ds4_kvstore_next_continued_frontier(&kc, 0, 68208) == 20480);
+    kc.opt.continued_interval_tokens = 0;
+    TEST_ASSERT(ds4_kvstore_next_continued_frontier(&kc, 0, 68208) == 0);
+}
+
 static void test_kv_cache_cold_store_suppresses_duplicate_continued_boundary(void) {
     kv_disk_cache kc = {0};
     kc.enabled = true;
@@ -21948,6 +23323,20 @@ static void test_kv_cache_lookup_uses_longest_text_prefix(void) {
     TEST_ASSERT(idx >= 0 && kc.entry[idx].text_bytes == strlen(long_text));
     TEST_ASSERT(kv_cache_find_text_prefix(&kc, "transcript prefiX", 2, 32768) < 0);
 
+    /* Byte and token limits independently restrict the eligible prefixes. */
+    const char *prompt = "transcript prefix with sampled token bytes and suffix";
+    int older = ds4_kvstore_find_text_prefix_below(&kc, prompt, 0, 2, 32768,
+                                                   strlen(long_text), INT_MAX);
+    TEST_ASSERT(older >= 0 && kc.entry[older].tokens == 512);
+    TEST_ASSERT(older >= 0 && kc.entry[older].text_bytes == strlen(short_text));
+    TEST_ASSERT(ds4_kvstore_find_text_prefix_below(&kc, prompt, 0, 2, 32768,
+                                                   strlen(short_text), INT_MAX) < 0);
+    older = ds4_kvstore_find_text_prefix_below(&kc, prompt, 0, 2, 32768,
+                                               UINT64_MAX, 700);
+    TEST_ASSERT(older >= 0 && kc.entry[older].tokens == 512);
+    TEST_ASSERT(ds4_kvstore_find_text_prefix_below(&kc, prompt, 0, 2, 32768,
+                                                   UINT64_MAX, 511) < 0);
+
     kv_cache_close(&kc);
     char short_sha[41], long_sha[41];
     sha1_bytes_hex(short_text, strlen(short_text), short_sha);
@@ -21961,6 +23350,51 @@ static void test_kv_cache_lookup_uses_longest_text_prefix(void) {
     unlink(long_path);
     free(short_path);
     free(long_path);
+    rmdir(dir);
+}
+
+static void test_live_token_stub_yields_to_disk(void) {
+    char tmpl[] = "/tmp/ds4-kv-stub-vs-disk-test.XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    TEST_ASSERT(dir != NULL);
+    if (!dir) return;
+
+    const char *stored = "system header, user: long document";
+    test_kv_text_stub_file(dir, stored, KV_REASON_COLD, 4096, 0);
+
+    kv_disk_cache kc = {0};
+    kc.enabled = true;
+    kc.dir = xstrdup(dir);
+    kc.opt = kv_cache_default_options();
+    const int min_tokens = kc.opt.min_tokens;
+    const char *prompt = "system header, user: long document, then more";
+
+    TEST_ASSERT(kv_cache_disk_best_tokens_locked(&kc, prompt, false, 0, 2, 32768) == 4096);
+    TEST_ASSERT(kv_cache_disk_best_tokens_locked(&kc, "system header, user: other",
+                                                 false, 0, 2, 32768) == 0);
+    TEST_ASSERT(kv_cache_disk_best_tokens_locked(&kc, prompt, true, 0, 2, 32768) == 0);
+    TEST_ASSERT(kv_cache_disk_best_tokens_locked(&kc, prompt, false, 0, 3, 32768) == 0);
+    TEST_ASSERT(kv_cache_disk_best_tokens_locked(&kc, NULL, false, 0, 2, 32768) == 0);
+
+    TEST_ASSERT(live_reuse_could_lose_to_disk(30, 5726, min_tokens));
+    TEST_ASSERT(live_reuse_yields_to_disk(30, 4096, min_tokens));
+    TEST_ASSERT(!live_reuse_could_lose_to_disk(5700, 5726, min_tokens));
+    TEST_ASSERT(!live_reuse_yields_to_disk(30, 0, min_tokens));
+    TEST_ASSERT(!live_reuse_yields_to_disk(4000, 4096, min_tokens));
+    TEST_ASSERT(!live_reuse_yields_to_disk(30, 30 + min_tokens, min_tokens));
+
+    kc.enabled = false;
+    TEST_ASSERT(kv_cache_disk_best_tokens_locked(&kc, prompt, false, 0, 2, 32768) == 0);
+    kc.enabled = true;
+
+    kv_cache_close(&kc);
+    char sha[41];
+    sha1_bytes_hex(stored, strlen(stored), sha);
+    char name[44];
+    snprintf(name, sizeof(name), "%.40s.kv", sha);
+    char *path = path_join(dir, name);
+    unlink(path);
+    free(path);
     rmdir(dir);
 }
 
@@ -22840,10 +24274,12 @@ static void ds4_server_unit_tests_run(void) {
     test_multimodal_prefill_resume_frontier();
     test_batched_live_continuation_slot_binding();
     test_slot_probe_and_routing_scores();
+    test_slot_probe_glm_rewind_tiers();
     test_slot_probe_live_state_tiers();
     test_slot_routing_staleness_tiers();
     test_dispatch_routes_alien_request_to_empty_slot();
     test_request_defaults_use_min_p_filtering();
+    test_loop_guard_detects_short_cycles_only();
     test_greedy_chain_request_shape_guards_protocol_features();
     test_qwen_tool_spec_boundary();
     test_server_stream_batch_preserves_first_token_and_time_cap();
@@ -22862,6 +24298,8 @@ static void ds4_server_unit_tests_run(void) {
     test_render_qwen_tool_round_trip();
     test_qwen_tool_visible_checkpoint_boundary();
     test_parse_qwen_tool_call_message();
+    test_qwen_python_bool_with_boolean_schema();
+    test_qwen_tool_turn_disk_key();
     test_qwen_tool_checkpoint_round_trip();
     test_qwen_sampled_tool_text_after_think_renders_exactly();
     test_qwen_parallel_tool_calls_parse_and_replay();
@@ -22902,6 +24340,11 @@ static void ds4_server_unit_tests_run(void) {
     test_responses_usage_reports_cache_details();
     test_openai_chat_stream_splits_reasoning_without_tools();
     test_openai_tool_stream_sends_partial_arguments();
+    test_openai_qwen_tool_stream_sends_partial_arguments();
+    test_openai_qwen_tool_stream_flushes_remaining_calls();
+    test_openai_qwen_tool_stream_normalizes_values();
+    test_stream_quoted_tool_markers_match_final_parse();
+    test_stream_error_finish_does_not_flush_held_text();
     test_openai_glm_tool_stream_suppresses_raw_tool_call();
     test_openai_tool_stream_waits_for_incomplete_tool_tags();
     test_openai_tool_stream_sends_partial_raw_arguments();
@@ -22976,10 +24419,12 @@ static void ds4_server_unit_tests_run(void) {
     test_kv_cache_chat_anchor_uses_last_user_before_assistant();
     test_kv_cache_chat_anchor_ignores_multiturn_tail();
     test_kv_cache_continued_uses_aligned_frontiers();
+    test_kv_cache_next_continued_frontier();
     test_kv_cache_cold_store_suppresses_duplicate_continued_boundary();
     test_kv_cache_file_size_must_fit_budget();
     test_sha1_bytes_hex_matches_known_vector();
     test_kv_cache_lookup_uses_longest_text_prefix();
+    test_live_token_stub_yields_to_disk();
     test_kv_cache_lookup_rejects_wrong_model();
     test_kv_cache_lookup_rejects_stale_payload_abi();
     test_kv_cache_eviction_values_fresh_snapshots();

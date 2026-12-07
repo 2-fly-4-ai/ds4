@@ -12,7 +12,7 @@ import urllib.request
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass(frozen=True)
@@ -26,6 +26,7 @@ class Profile:
     prefill_chunk: Optional[int] = None
     cache_namespace: Optional[str] = None
     disable_prompt_lookup: bool = False
+    extra_env: Tuple[Tuple[str, str], ...] = ()
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,6 +41,17 @@ def model_profiles() -> Dict[str, Profile]:
     qwen_next = GGUF / "qwen38-q4k-tensor" / "Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf"
     qwen_ple = GGUF / "qwen38-q4k-tensor" / "Qwen3.8-Flash-Next-PLE-Q4_1.gguf"
     qwen_vision = GGUF / "mmproj-Qwen3.8-Flash-Next-F16.gguf"
+    qwen4_35b = GGUF / "qwen4-35b-uncensored" / "Qwen4-35B-A3B-Uncensored-DS4-Q8_0.gguf"
+    qwen4_35b_vision = GGUF / "qwen4-35b-uncensored" / "mmproj-Qwen4-35B-A3B-Uncensored-F16.gguf"
+    qwen_next_env = (
+        ("DS4_QWEN4_MOE_MM_NAX", "2"),
+        ("DS4_QWEN4_MTP_DRAFT_ROWS", "65536"),
+    )
+    qwen4_35b_env = (
+        ("DS4_QWEN4_MOE_MM_NAX", "2"),
+        ("DS4_QWEN4_MTP_DRAFT_ROWS", "65536"),
+        ("DS4_QWEN4_MTP_DEPTH", "auto"),
+    )
     qwen_mtp = GGUF / "qwen-small-quality" / "mtp-Qwen3.8-27B-Q4_64A.gguf"
     glm = GGUF / "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"
     glm_uncensored = GGUF / "GLM-5.3-Flash-Uncensored-Q2-Q4K-Attention-SharedDownQ4K-Provisional.gguf"
@@ -83,11 +95,24 @@ def model_profiles() -> Dict[str, Profile]:
             disable_prompt_lookup=True),
         "qwen-next": Profile(
             "qwen3.8-flash-next", 262144, str(qwen_next),
-            ["--ple", str(qwen_ple), "--mtp", "--mtp-exact-sampling"]),
+            ["--ple", str(qwen_ple), "--mtp", "--mtp-exact-sampling"],
+            extra_env=qwen_next_env),
         "qwen-next-vision": Profile(
             "qwen3.8-flash-next", 262144, str(qwen_next),
             ["--ple", str(qwen_ple), "--mtp", "--mtp-exact-sampling",
-             "--vision", str(qwen_vision)]),
+             "--vision", str(qwen_vision)],
+            extra_env=qwen_next_env),
+        "qwen4-35b": Profile(
+            "qwen4-35b-a3b", 262144, str(qwen4_35b),
+            ["--mtp", "--mtp-exact-sampling"],
+            cache_namespace="qwen4-35b",
+            extra_env=qwen4_35b_env),
+        "qwen4-35b-vision": Profile(
+            "qwen4-35b-a3b", 262144, str(qwen4_35b),
+            ["--mtp", "--mtp-exact-sampling",
+             "--vision", str(qwen4_35b_vision)],
+            cache_namespace="qwen4-35b",
+            extra_env=qwen4_35b_env),
         # Dense Qwen's Metal KV pool follows the requested context.  The 35B
         # model's smaller GQA cache fits its native 262K window on 128 GB; the
         # 27B dense models use a much larger FP32 KV and are capped at the
@@ -158,6 +183,8 @@ class ModelSupervisor:
             env["DS4_GLM53_PREFILL_CHUNK"] = str(profile.prefill_chunk)
         if profile.disable_prompt_lookup:
             env["DS4_PROMPT_LOOKUP_DISABLE"] = "1"
+        for key, value in profile.extra_env:
+            env[key] = value
         return env
 
     def _models(self) -> Optional[dict]:

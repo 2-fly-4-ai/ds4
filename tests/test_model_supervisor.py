@@ -23,12 +23,15 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         self.assertEqual(set(self.profiles), {
             "deepseek-v4", "deepseek-v4-vision", "deepseek-v41",
             "glm53", "glm53-vision", "qwen-next", "qwen-next-vision",
+            "qwen4-35b", "qwen4-35b-vision",
             "qwen35", "qwen27-q8", "qwen27-q4", "darkstar-qwen27",
             "glm53-uncensored", "glm53-uncensored-vision",
         })
         self.assertEqual(self.profiles["deepseek-v4"].context, 262144)
         self.assertEqual(self.profiles["glm53"].context, 262144)
         self.assertEqual(self.profiles["qwen-next"].context, 262144)
+        self.assertEqual(self.profiles["qwen4-35b"].context, 262144)
+        self.assertEqual(self.profiles["qwen4-35b-vision"].context, 262144)
         self.assertEqual(self.profiles["qwen35"].context, 262144)
         self.assertEqual(self.profiles["qwen27-q8"].context, 131072)
         self.assertEqual(self.profiles["qwen27-q4"].context, 131072)
@@ -84,6 +87,20 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         old_command = self.supervisor._worker_command(self.profiles["glm53"])
         self.assertEqual(old_command[old_command.index("--kv-disk-dir") + 1], str(self.supervisor.cache_dir))
         self.assertEqual(self.profiles["glm53"].context, 262144)
+
+    def test_qwen4_35b_profiles_enable_nax_and_mtp_tuning(self):
+        for name in ("qwen4-35b", "qwen4-35b-vision"):
+            profile = self.profiles[name]
+            self.assertEqual(profile.model_id, "qwen4-35b-a3b")
+            command = self.supervisor._worker_command(profile)
+            self.assertIn("--mtp", command)
+            self.assertIn("--mtp-exact-sampling", command)
+            self.assertEqual(Path(command[command.index("--kv-disk-dir") + 1]).name, "qwen4-35b")
+            env = self.supervisor._worker_environment(profile)
+            self.assertEqual(env["DS4_QWEN4_MOE_MM_NAX"], "2")
+            self.assertEqual(env["DS4_QWEN4_MTP_DRAFT_ROWS"], "65536")
+            self.assertEqual(env["DS4_QWEN4_MTP_DEPTH"], "auto")
+        self.assertIn("--vision", self.profiles["qwen4-35b-vision"].extra)
 
     def test_every_required_artifact_is_installed(self):
         for name, profile in self.profiles.items():

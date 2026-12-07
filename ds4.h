@@ -311,11 +311,12 @@ int ds4_engine_model_id(ds4_engine *e);
 bool ds4_engine_is_glm_dsa(ds4_engine *e);
 bool ds4_engine_is_glm53(ds4_engine *e);
 bool ds4_engine_is_qwen4(ds4_engine *e);
+bool ds4_model_is_qwen4_35b(void);
 bool ds4_engine_is_qwen(ds4_engine *e);
 bool ds4_engine_is_deepseek41(ds4_engine *e);
 /* Official V4.1 numeric reasoning-effort prefix (NULL when thinking is off). */
 const char *ds4_deepseek41_reasoning_effort_text(ds4_think_mode mode);
-/* Qwen3.8 reasoning-effort system instruction for a think mode (NULL when none) */
+/* Active Qwen profile's reasoning-effort instruction (NULL when omitted). */
 const char *ds4_qwen4_reasoning_effort_text(ds4_think_mode mode);
 const char *ds4_backend_name(ds4_backend backend);
 bool ds4_think_mode_enabled(ds4_think_mode mode);
@@ -370,6 +371,7 @@ int ds4_engine_metal_graph_prompt_test(ds4_engine *e, const ds4_tokens *prompt, 
 void ds4_tokens_push(ds4_tokens *tv, int token);
 void ds4_tokens_free(ds4_tokens *tv);
 void ds4_tokens_copy(ds4_tokens *dst, const ds4_tokens *src);
+void ds4_tokens_append(ds4_tokens *dst, const ds4_tokens *src);
 bool ds4_tokens_starts_with(const ds4_tokens *tokens, const ds4_tokens *prefix);
 
 void ds4_tokenize_text(ds4_engine *e, const char *text, ds4_tokens *out);
@@ -388,6 +390,9 @@ void ds4_chat_append_reasoning_effort_prefix(ds4_engine *e,
 void ds4_chat_append_message(ds4_engine *e, ds4_tokens *tokens, const char *role, const char *content);
 void ds4_chat_append_assistant_prefix(ds4_engine *e, ds4_tokens *tokens, ds4_think_mode think_mode);
 
+/* Decoded bytes of one token, owned by the engine and valid until it closes;
+ * not NUL-terminated.  ds4_token_text returns a malloc'd, terminated copy. */
+const char *ds4_token_bytes(ds4_engine *e, int token, size_t *len);
 char *ds4_token_text(ds4_engine *e, int token, size_t *len);
 int ds4_token_eos(ds4_engine *e);
 bool ds4_token_is_stop(ds4_engine *e, int token);
@@ -464,6 +469,12 @@ bool ds4_session_checkpoint_valid(const ds4_session *s);
  * checkpoint tokens, for server-side routing/probe unit tests.  Not usable
  * for inference; free with ds4_session_free_test_checkpoint(). */
 ds4_session *ds4_session_new_test_checkpoint(const int *tokens, int n);
+/* Test hook: server logic runs as if a GLM-5.3 model were loaded (on=1) until
+ * restored (on=0), so the GLM rewind tiers are probeable without one. */
+void ds4_test_use_glm53_shape(int on);
+/* Test hook: stand in for the snapshot floor a graph-less checkpoint has no
+ * ring to report.  pos <= 0 clears it. */
+void ds4_session_set_test_rewind_floor(ds4_session *s, int pos);
 void ds4_session_free_test_checkpoint(ds4_session *s);
 int ds4_session_argmax(ds4_session *s);
 int ds4_session_argmax_excluding(ds4_session *s, int excluded_id);
@@ -472,6 +483,7 @@ int ds4_session_argmax_ignoring_eos(ds4_session *s,
 int ds4_sample_logits(const float *logits, int n_vocab, float temperature,
                       int top_k, float top_p, float min_p, uint64_t *rng);
 int ds4_session_sample(ds4_session *s, float temperature, int top_k, float top_p, float min_p, uint64_t *rng);
+void ds4_session_mask_token(ds4_session *s, int id);
 #ifdef DS4_TEST_HOOKS
 void ds4_test_deepseek41_profile(uint32_t out[16]);
 uint32_t ds4_test_deepseek41_compress_ratio(uint32_t layer);
@@ -663,6 +675,14 @@ bool ds4_session_mark_rewind_point(ds4_session *s);
 int ds4_session_cached_prefix_pos(const ds4_session *s, int common, int prompt_len);
 bool ds4_session_can_rewind_to(const ds4_session *s, int pos);
 void ds4_session_rewind(ds4_session *s, int pos);
+/* The largest position at or below `pos` this session can actually be rewound
+ * to without rebuilding, or -1 when nothing is reachable.  GLM-5.3 answers
+ * from its live-rewind snapshot ring. */
+int ds4_session_rewind_floor(ds4_session *s, int pos);
+/* Restore the live-rewind snapshot exactly at `pos` (a position
+ * ds4_session_rewind_floor() reported), leaving the checkpoint valid there.
+ * For continuation callers only (at least one final prompt token re-read). */
+bool ds4_session_rewind_snapshot(ds4_session *s, int pos);
 int ds4_session_pos(ds4_session *s);
 int ds4_session_ctx(ds4_session *s);
 int ds4_session_prefill_cap(ds4_session *s);
@@ -710,6 +730,10 @@ int ds4_session_write_staged_payload(const ds4_session_payload_file *payload,
                                      FILE *fp, char *err, size_t errlen);
 void ds4_session_payload_file_free(ds4_session_payload_file *payload);
 int ds4_session_save_payload(ds4_session *s, FILE *fp, char *err, size_t errlen);
+/* Inspect the token IDs without restoring graph state. Return the number of
+ * matching tokens, or -1 for an invalid payload. Rewind fp on a full match. */
+int ds4_session_payload_common_prefix(FILE *fp, uint64_t bytes, uint32_t count,
+                                      const ds4_tokens *prompt);
 int ds4_session_load_payload(ds4_session *s, FILE *fp, uint64_t payload_bytes, char *err, size_t errlen);
 int ds4_session_save_snapshot(ds4_session *s, ds4_session_snapshot *snap, char *err, size_t errlen);
 int ds4_session_load_snapshot(ds4_session *s, const ds4_session_snapshot *snap, char *err, size_t errlen);

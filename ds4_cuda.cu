@@ -27563,6 +27563,20 @@ extern "C" int ds4_gpu_glm53_embedding_bf16(
     return cuda_ok(cudaGetLastError(), "GLM-5.3 BF16 embedding launch");
 }
 
+extern "C" int ds4_gpu_glm53_router_weights_bf16_prepare(
+        uint32_t slot, const void *model_map, uint64_t model_size,
+        uint64_t weight_offset, uint64_t elems) {
+    (void)slot; (void)model_map; (void)model_size; (void)weight_offset; (void)elems;
+    return 0;
+}
+
+extern "C" int ds4_gpu_glm53_router_matmul_bf16_prepared(
+        ds4_gpu_tensor *out, uint32_t slot, uint32_t in_dim, uint32_t out_dim,
+        const ds4_gpu_tensor *x, uint32_t n_rows) {
+    (void)out; (void)slot; (void)in_dim; (void)out_dim; (void)x; (void)n_rows;
+    return 0;
+}
+
 extern "C" int ds4_gpu_glm53_matmul_bf16(
         ds4_gpu_tensor       *out,
         const void           *model_map,
