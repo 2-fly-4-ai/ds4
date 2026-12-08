@@ -2358,6 +2358,233 @@ template [[host_name("kernel_mul_mm_q4_64a_f32_nax_direct_rhs_n128")]] kernel mu
 template [[host_name("kernel_mul_mm_q8_0_f32_nax_direct_rhs")]] kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<32, half, half4x4, block_q8_0, 2, dequantize_q8_0_pairs, float, float4x4, float>;
 template [[host_name("kernel_mul_mm_q8_0_f32_nax_direct_rhs_n64")]] kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<64, half, half4x4, block_q8_0, 2, dequantize_q8_0_pairs, float, float4x4, float>;
 template [[host_name("kernel_mul_mm_q8_0_f32_nax_direct_rhs_n128")]] kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<128, half, half4x4, block_q8_0, 2, dequantize_q8_0_pairs, float, float4x4, float>;
+
+struct ds4_q8_row_quant_args {
+    uint32_t rows;
+    uint32_t cols;
+};
+
+// One-time GPU conversion of Q8_0 [rows, cols/32] -> per-row symmetric INT8 [rows, cols] + float scale[rows].
+kernel void kernel_q8_0_to_q8_row(
+        constant ds4_q8_row_quant_args & args [[buffer(0)]],
+        device const block_q8_0 * src [[buffer(1)]],
+        device int8_t * dst_q [[buffer(2)]],
+        device float * dst_scale [[buffer(3)]],
+        uint tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint row = tgpig;
+    if (row >= args.rows) return;
+    const uint cols = args.cols;
+    const uint nb = cols / 32u;
+    device const block_q8_0 * rsrc = src + (uint64_t)row * nb;
+    threadgroup float smax[4];
+    float local_max = 0.0f;
+    for (uint b = tid; b < nb; b += 128u) {
+        const float d = abs(float(rsrc[b].d));
+        int mq = 0;
+        device const char2 * q2 = (device const char2 *)rsrc[b].qs;
+        #pragma unroll
+        for (int c = 0; c < 16; c++) {
+            int2 a = abs(int2(q2[c]));
+            mq = max(mq, max(a.x, a.y));
+        }
+        local_max = max(local_max, d * float(mq));
+    }
+    local_max = simd_max(local_max);
+    if (tiisg == 0) smax[sgitg] = local_max;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const float row_max = max(max(smax[0], smax[1]), max(smax[2], smax[3]));
+    const float scale = row_max > 0.0f ? (row_max / 127.0f) : 0.0f;
+    const float inv_scale = scale > 0.0f ? (1.0f / scale) : 0.0f;
+    if (tid == 0) dst_scale[row] = scale;
+    device int8_t * rdst = dst_q + (uint64_t)row * cols;
+    for (uint b = tid; b < nb; b += 128u) {
+        const float ratio = float(rsrc[b].d) * inv_scale;
+        device const char2 * q2 = (device const char2 *)rsrc[b].qs;
+        device char2 * out2 = (device char2 *)(rdst + b * 32u);
+        #pragma unroll
+        for (int c = 0; c < 16; c++) {
+            float2 v = rint(float2(q2[c]) * ratio);
+            out2[c] = char2(clamp(v, -127.0f, 127.0f));
+        }
+    }
+}
+
+static inline void ds4_q4k_scale_min(uint j, device const uchar * q, thread uchar & d, thread uchar & m) {
+    if (j < 4u) {
+        d = q[j] & 63u;
+        m = q[j + 4u] & 63u;
+    } else {
+        d = (q[j + 4u] & 0xFu) | ((q[j - 4u] >> 6u) << 4u);
+        m = (q[j + 4u] >> 4u) | ((q[j] >> 6u) << 4u);
+    }
+}
+
+// GPU conversion of Q4_K [rows, cols/256] -> per-row symmetric INT8 [rows, cols] + float scale[rows].
+kernel void kernel_q4_k_to_q8_row(
+        constant ds4_q8_row_quant_args & args [[buffer(0)]],
+        device const ds4_dense_block_q4_K * src [[buffer(1)]],
+        device int8_t * dst_q [[buffer(2)]],
+        device float * dst_scale [[buffer(3)]],
+        uint tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint row = tgpig;
+    if (row >= args.rows) return;
+    const uint cols = args.cols;
+    const uint nb = cols / 256u;
+    device const ds4_dense_block_q4_K * rsrc = src + (uint64_t)row * nb;
+    threadgroup float smax[4];
+    float local_max = 0.0f;
+    for (uint b = tid; b < nb; b += 128u) {
+        const float d = float(rsrc[b].d);
+        const float dm = float(rsrc[b].dmin);
+        #pragma unroll
+        for (uint s = 0; s < 8u; s++) {
+            uchar sc, mn;
+            ds4_q4k_scale_min(s, rsrc[b].scales, sc, mn);
+            const float ds = d * float(sc);
+            const float m = dm * float(mn);
+            local_max = max(local_max, max(abs(m), abs(15.0f * ds - m)));
+        }
+    }
+    local_max = simd_max(local_max);
+    if (tiisg == 0) smax[sgitg] = local_max;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const float row_max = max(max(smax[0], smax[1]), max(smax[2], smax[3]));
+    const float scale = row_max > 0.0f ? (row_max / 127.0f) : 0.0f;
+    const float inv_scale = scale > 0.0f ? (1.0f / scale) : 0.0f;
+    if (tid == 0) dst_scale[row] = scale;
+    device int8_t * rdst = dst_q + (uint64_t)row * cols;
+    const uint nsub = nb * 8u;
+    for (uint sb = tid; sb < nsub; sb += 128u) {
+        const uint b = sb >> 3u;
+        const uint s = sb & 7u;
+        uchar sc, mn;
+        ds4_q4k_scale_min(s, rsrc[b].scales, sc, mn);
+        const float ds = float(rsrc[b].d) * float(sc) * inv_scale;
+        const float m = float(rsrc[b].dmin) * float(mn) * inv_scale;
+        device const uchar * qs = rsrc[b].qs + (s >> 1u) * 32u;
+        const uint sh = (s & 1u) * 4u;
+        device int8_t * out = rdst + sb * 32u;
+        #pragma unroll
+        for (int j = 0; j < 32; j++) {
+            const float v = ds * float((qs[j] >> sh) & 0xFu) - m;
+            out[j] = int8_t(clamp(rint(v), -127.0f, 127.0f));
+        }
+    }
+}
+
+// Dynamic per-token symmetric INT8 quantization of F32 activations [rows, cols].
+kernel void kernel_f32_to_q8_row(
+        constant ds4_q8_row_quant_args & args [[buffer(0)]],
+        device const float * src [[buffer(1)]],
+        device int8_t * dst_q [[buffer(2)]],
+        device float * dst_scale [[buffer(3)]],
+        uint tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint row = tgpig;
+    if (row >= args.rows) return;
+    const uint cols = args.cols;
+    const uint n4 = cols / 4u;
+    device const float4 * rsrc4 = (device const float4 *)(src + (uint64_t)row * cols);
+    threadgroup float smax[4];
+    float local_max = 0.0f;
+    for (uint i = tid; i < n4; i += 128u) {
+        float4 a = abs(rsrc4[i]);
+        local_max = max(local_max, max(max(a.x, a.y), max(a.z, a.w)));
+    }
+    local_max = simd_max(local_max);
+    if (tiisg == 0) smax[sgitg] = local_max;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    const float row_max = max(max(smax[0], smax[1]), max(smax[2], smax[3]));
+    const float scale = row_max > 0.0f ? (row_max / 127.0f) : 0.0f;
+    const float inv_scale = scale > 0.0f ? (1.0f / scale) : 0.0f;
+    if (tid == 0) dst_scale[row] = scale;
+    device char4 * rdst4 = (device char4 *)(dst_q + (uint64_t)row * cols);
+    for (uint i = tid; i < n4; i += 128u) {
+        float4 v = rint(rsrc4[i] * inv_scale);
+        rdst4[i] = char4(clamp(v, -127.0f, 127.0f));
+    }
+}
+
+struct ds4_q8_row_mm_args {
+    int32_t M;
+    int32_t N;
+    int32_t K;
+    int32_t pad0;
+};
+
+// M5 Metal 4 INT8 NAX GEMM (74+ TOPS): int8 W[M,K] x int8 X[N,K] -> int32 -> float D[N,M].
+template <int NR1>
+kernel void kernel_mul_mm_q8_row_int8_nax(
+        constant ds4_q8_row_mm_args & args [[buffer(0)]],
+        device const int8_t * W [[buffer(1)]],
+        device const float * w_scale [[buffer(2)]],
+        device const int8_t * X [[buffer(3)]],
+        device const float * x_scale [[buffer(4)]],
+        device float * dst [[buffer(5)]],
+        threadgroup int8_t * sa [[threadgroup(0)]],
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort tiitg [[thread_index_in_threadgroup]]) {
+    constexpr int NR0 = 64;
+    constexpr int NK  = 64;
+    const int M = args.M, N = args.N, K = args.K;
+    const int r0 = tgpig.y * NR0;
+    const int r1 = tgpig.x * NR1;
+    auto tA0 = tensor(sa, dextents<int32_t, 2>(NK, NR0));
+    auto tA1 = tensor(sa + NR0 * NK, dextents<int32_t, 2>(NK, NR0));
+    auto tB  = tensor((device int8_t *)X, dextents<int32_t, 2>(K, N));
+    matmul2d<
+        matmul2d_descriptor(NR1, NR0, NK, false, true, false,
+            matmul2d_descriptor::mode::multiply_accumulate),
+        execution_simdgroups<4>> mm;
+    auto cT = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tA0), int32_t>();
+    #pragma unroll
+    for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+        if (cT.is_valid_element(i)) cT[i] = 0;
+    }
+    auto stage = [&](int lk, threadgroup int8_t * buf) {
+        const int row = tiitg >> 1;
+        const int hi  = tiitg & 1;
+        device const ulong4 * s = (device const ulong4 *)(W + (uint64_t)(r0 + row) * K + lk + hi * 32);
+        threadgroup ulong4 * d = (threadgroup ulong4 *)(buf + row * NK + hi * 32);
+        d[0] = s[0];
+    };
+    stage(0, sa);
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    uint sel = 0;
+    for (int lk = 0; lk < K; lk += NK) {
+        auto mB = tB.slice(lk, r1);
+        auto mA = (sel ? tA1 : tA0).slice(0, 0);
+        mm.run(mB, mA, cT);
+        if (lk + NK < K) {
+            sel ^= 1u;
+            stage(lk + NK, sel ? sa + NR0 * NK : sa);
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    auto cF = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tA0), float>();
+    #pragma unroll
+    for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+        if (cT.is_valid_element(i)) {
+            auto idx = cT.get_multidimensional_index(i);
+            cF[i] = float(cT[i]) * w_scale[r0 + idx[0]] * x_scale[r1 + idx[1]];
+        }
+    }
+    auto tD = tensor(dst, dextents<int32_t, 2>(M, N));
+    auto mD = tD.slice(r0, r1);
+    cF.store(mD);
+}
+
+template [[host_name("kernel_mul_mm_q8_row_int8_nax")]]      kernel void kernel_mul_mm_q8_row_int8_nax<32>(constant ds4_q8_row_mm_args &, device const int8_t *, device const float *, device const int8_t *, device const float *, device float *, threadgroup int8_t *, uint3, ushort);
+template [[host_name("kernel_mul_mm_q8_row_int8_nax_n64")]]  kernel void kernel_mul_mm_q8_row_int8_nax<64>(constant ds4_q8_row_mm_args &, device const int8_t *, device const float *, device const int8_t *, device const float *, device float *, threadgroup int8_t *, uint3, ushort);
+template [[host_name("kernel_mul_mm_q8_row_int8_nax_n128")]] kernel void kernel_mul_mm_q8_row_int8_nax<128>(constant ds4_q8_row_mm_args &, device const int8_t *, device const float *, device const int8_t *, device const float *, device float *, threadgroup int8_t *, uint3, ushort);
 #endif
 
 // Tiled matrix-matrix kernel used for prompt batches larger than 8. DS4 uses

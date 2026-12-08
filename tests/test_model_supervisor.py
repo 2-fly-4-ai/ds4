@@ -100,7 +100,14 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
             self.assertEqual(env["DS4_QWEN4_MOE_MM_NAX"], "2")
             self.assertEqual(env["DS4_QWEN4_MTP_DRAFT_ROWS"], "65536")
             self.assertEqual(env["DS4_QWEN4_MTP_DEPTH"], "auto")
+            self.assertEqual(env["DS4_METAL_Q8_ROW_INT8"], "1")
         self.assertIn("--vision", self.profiles["qwen4-35b-vision"].extra)
+        for name in ("qwen-next", "qwen-next-vision"):
+            env = self.supervisor._worker_environment(self.profiles[name])
+            self.assertEqual(env["DS4_METAL_Q8_ROW_INT8"], "1")
+        for name in ("glm53", "deepseek-v4"):
+            env = self.supervisor._worker_environment(self.profiles[name])
+            self.assertNotIn("DS4_METAL_Q8_ROW_INT8", env)
 
     def test_every_required_artifact_is_installed(self):
         for name, profile in self.profiles.items():

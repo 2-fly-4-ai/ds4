@@ -3630,6 +3630,198 @@ template [[host_name("kernel_qwen4_moe_mm_down_nax")]] kernel void kernel_qwen4_
 template [[host_name("kernel_qwen4_moe_mm_down_nax64")]] kernel void kernel_qwen4_moe_mm_down_nax_t<64>(QWEN4_NAX_DOWN_SIG);
 #undef QWEN4_NAX_MID_SIG
 #undef QWEN4_NAX_DOWN_SIG
+
+// M5 Metal 4 INT8 NAX MoE mid (64x64, NK=64, 16KB shmem): gate+up int8 W x int8 x -> int32 -> SiLU*up -> float mid.
+kernel void kernel_qwen4_moe_mm_mid_int8_nax64(
+        constant ds4_metal_args_qwen4_moe_mm & args,
+        device const int8_t  *gate_q,
+        device const float   *gate_sc,
+        device const int8_t  *up_q,
+        device const float   *up_sc,
+        device const int32_t *lists,
+        device const int32_t *counts,
+        device const int8_t  *x_q,
+        device const float   *x_sc,
+        device float         *mid,
+        threadgroup char     *shmem [[threadgroup(0)]],
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    constexpr int NR0 = 64, NR1 = 64, NK = 64;
+    const uint rb = tgpig.x, tile0 = tgpig.z, e = tgpig.y;
+    if (e >= args.n_expert) return;
+    const uint count = (uint)counts[e];
+    threadgroup int8_t *Ag = (threadgroup int8_t *)shmem;
+    threadgroup int8_t *Au = (threadgroup int8_t *)(shmem + 4096);
+    threadgroup int8_t *Bs = (threadgroup int8_t *)(shmem + 8192);
+    threadgroup float *gs_s = (threadgroup float *)(shmem + 12288);
+    threadgroup float *us_s = (threadgroup float *)(shmem + 12544);
+    threadgroup float *xs_s = (threadgroup float *)(shmem + 12800);
+    threadgroup float *Cs = (threadgroup float *)shmem;
+    const uint64_t exp_elems = (uint64_t)args.out_rows * args.in_dim;
+    device const int8_t *gbase = gate_q + (uint64_t)e * exp_elems;
+    device const int8_t *ubase = up_q + (uint64_t)e * exp_elems;
+    device const float *gsc_base = gate_sc + (uint64_t)e * args.out_rows;
+    device const float *usc_base = up_sc + (uint64_t)e * args.out_rows;
+    device const int32_t *list = lists + (uint64_t)e * args.list_cap;
+    const uint row0 = rb * NR0;
+    const uint nk = args.in_dim / NK;
+    auto tAg = tensor(Ag, dextents<int32_t, 2>(NK, NR0));
+    auto tAu = tensor(Au, dextents<int32_t, 2>(NK, NR0));
+    auto tB  = tensor(Bs, dextents<int32_t, 2>(NK, NR1));
+    matmul2d<matmul2d_descriptor(NR1, NR0, NK, false, true, false,
+             matmul2d_descriptor::mode::multiply_accumulate), execution_simdgroups<4>> mm;
+    const uint ar = tid >> 1, aq = tid & 1;
+    const bool a_row = row0 + ar < args.out_rows;
+    device const int8_t *grow = gbase + (uint64_t)(row0 + ar) * args.in_dim + aq * 32u;
+    device const int8_t *urow = ubase + (uint64_t)(row0 + ar) * args.in_dim + aq * 32u;
+
+    for (uint tile = tile0; tile * NR1 < count; tile += args.tiles_per_launch) {
+        const uint t0 = tile * NR1;
+        const uint n_tile = min((uint)NR1, count - t0);
+        auto cG = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tAg), int32_t>();
+        auto cU = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tAu), int32_t>();
+#pragma unroll
+        for (uint16_t i = 0; i < cG.get_capacity(); ++i)
+            if (cG.is_valid_element(i)) { cG[i] = 0; cU[i] = 0; }
+        const int pair = ar < n_tile ? list[t0 + ar] : -1;
+        const uint tok_id = pair >= 0 ? (uint)pair / args.n_slots : 0u;
+        device const int8_t *xrow = pair >= 0 ? x_q + (uint64_t)tok_id * args.in_dim + aq * 32u : (device const int8_t *)0;
+        if (aq == 0) {
+            gs_s[ar] = a_row ? gsc_base[row0 + ar] : 0.0f;
+            us_s[ar] = a_row ? usc_base[row0 + ar] : 0.0f;
+            xs_s[ar] = pair >= 0 ? x_sc[tok_id] : 0.0f;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint kb = 0; kb < nk; kb++) {
+            const uint off = kb * NK;
+            *(threadgroup ulong4 *)(Ag + ar * NK + aq * 32u) = a_row ? *(device const ulong4 *)(grow + off) : ulong4(0);
+            *(threadgroup ulong4 *)(Au + ar * NK + aq * 32u) = a_row ? *(device const ulong4 *)(urow + off) : ulong4(0);
+            *(threadgroup ulong4 *)(Bs + ar * NK + aq * 32u) = xrow ? *(device const ulong4 *)(xrow + off) : ulong4(0);
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            auto mB = tB.slice(0, 0);
+            auto mAg = tAg.slice(0, 0);
+            auto mAu = tAu.slice(0, 0);
+            mm.run(mB, mAg, cG);
+            mm.run(mB, mAu, cU);
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+        }
+        auto cF = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tAg), float>();
+#pragma unroll
+        for (uint16_t i = 0; i < cG.get_capacity(); ++i) {
+            if (cG.is_valid_element(i)) {
+                auto idx = cG.get_multidimensional_index(i);
+                const float xs = xs_s[idx[1]];
+                const float g = float(cG[i]) * (gs_s[idx[0]] * xs);
+                const float u = float(cU[i]) * (us_s[idx[0]] * xs);
+                cF[i] = qwen4_silu(g) * u;
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        auto tC = tensor(Cs, dextents<int32_t, 2>(NR0, NR1));
+        auto mC = tC.slice(0, 0);
+        cF.store(mC);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint j = sgitg; j < n_tile; j += 4) {
+            const int p = list[t0 + j];
+            const uint t = (uint)p / args.n_slots, slot = (uint)p % args.n_slots;
+            device float *out = mid + ((uint64_t)t * args.n_out + slot) * args.out_rows + row0;
+            for (uint i = tiisg; i < NR0 && row0 + i < args.out_rows; i += 32)
+                out[i] = Cs[j * NR0 + i];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+}
+
+// M5 Metal 4 INT8 NAX MoE down (64x64, NK=64, 16KB shmem): down int8 W x int8 mid -> int32 -> float part.
+kernel void kernel_qwen4_moe_mm_down_int8_nax64(
+        constant ds4_metal_args_qwen4_moe_mm & args,
+        device const int8_t  *down_q,
+        device const float   *down_sc,
+        device const int32_t *lists,
+        device const int32_t *counts,
+        device const int8_t  *mid_q,
+        device const float   *mid_sc,
+        device float         *part,
+        threadgroup char     *shmem [[threadgroup(0)]],
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    constexpr int NR0 = 64, NR1 = 64, NK = 64;
+    const uint rb = tgpig.x, tile0 = tgpig.z, e = tgpig.y;
+    if (e >= args.n_expert) return;
+    const uint count = (uint)counts[e];
+    threadgroup int8_t *As = (threadgroup int8_t *)shmem;
+    threadgroup int8_t *Bs = (threadgroup int8_t *)(shmem + 4096);
+    threadgroup float *ds_s = (threadgroup float *)(shmem + 8192);
+    threadgroup float *ms_s = (threadgroup float *)(shmem + 8448);
+    threadgroup float *Cs = (threadgroup float *)shmem;
+    const uint64_t exp_elems = (uint64_t)args.out_rows * args.in_dim;
+    device const int8_t *dbase = down_q + (uint64_t)e * exp_elems;
+    device const float *dsc_base = down_sc + (uint64_t)e * args.out_rows;
+    device const int32_t *list = lists + (uint64_t)e * args.list_cap;
+    const uint row0 = rb * NR0;
+    const uint nk = args.in_dim / NK;
+    auto tA = tensor(As, dextents<int32_t, 2>(NK, NR0));
+    auto tB = tensor(Bs, dextents<int32_t, 2>(NK, NR1));
+    matmul2d<matmul2d_descriptor(NR1, NR0, NK, false, true, false,
+             matmul2d_descriptor::mode::multiply_accumulate), execution_simdgroups<4>> mm;
+    const uint ar = tid >> 1, aq = tid & 1;
+    const bool a_row = row0 + ar < args.out_rows;
+    device const int8_t *drow = dbase + (uint64_t)(row0 + ar) * args.in_dim + aq * 32u;
+
+    for (uint tile = tile0; tile * NR1 < count; tile += args.tiles_per_launch) {
+        const uint t0 = tile * NR1;
+        const uint n_tile = min((uint)NR1, count - t0);
+        auto cT = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tA), int32_t>();
+#pragma unroll
+        for (uint16_t i = 0; i < cT.get_capacity(); ++i)
+            if (cT.is_valid_element(i)) cT[i] = 0;
+        const int pair = ar < n_tile ? list[t0 + ar] : -1;
+        const uint64_t mrow_idx = pair >= 0
+            ? (uint64_t)((uint)pair / args.n_slots) * args.n_out + ((uint)pair % args.n_slots)
+            : 0u;
+        device const int8_t *mrow = pair >= 0 ? mid_q + mrow_idx * args.in_dim + aq * 32u : (device const int8_t *)0;
+        if (aq == 0) {
+            ds_s[ar] = a_row ? dsc_base[row0 + ar] : 0.0f;
+            ms_s[ar] = pair >= 0 ? mid_sc[mrow_idx] : 0.0f;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint kb = 0; kb < nk; kb++) {
+            const uint off = kb * NK;
+            *(threadgroup ulong4 *)(As + ar * NK + aq * 32u) = a_row ? *(device const ulong4 *)(drow + off) : ulong4(0);
+            *(threadgroup ulong4 *)(Bs + ar * NK + aq * 32u) = mrow ? *(device const ulong4 *)(mrow + off) : ulong4(0);
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            auto mB = tB.slice(0, 0);
+            auto mA = tA.slice(0, 0);
+            mm.run(mB, mA, cT);
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+        }
+        auto cF = mm.template get_destination_cooperative_tensor<decltype(tB), decltype(tA), float>();
+#pragma unroll
+        for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+            if (cT.is_valid_element(i)) {
+                auto idx = cT.get_multidimensional_index(i);
+                cF[i] = float(cT[i]) * (ds_s[idx[0]] * ms_s[idx[1]]);
+            }
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        auto tC = tensor(Cs, dextents<int32_t, 2>(NR0, NR1));
+        auto mC = tC.slice(0, 0);
+        cF.store(mC);
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+        for (uint j = sgitg; j < n_tile; j += 4) {
+            const int p = list[t0 + j];
+            const uint t = (uint)p / args.n_slots, slot = (uint)p % args.n_slots;
+            device float *out = part + ((uint64_t)t * args.n_out + slot) * args.out_rows + row0;
+            for (uint i = tiisg; i < NR0 && row0 + i < args.out_rows; i += 32)
+                out[i] = Cs[j * NR0 + i];
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+}
 #endif
 
 /* --- prefill: dense tiled GEMM for f32/f16/q8_0 weights ----------------- */

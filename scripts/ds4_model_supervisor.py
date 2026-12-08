@@ -46,11 +46,13 @@ def model_profiles() -> Dict[str, Profile]:
     qwen_next_env = (
         ("DS4_QWEN4_MOE_MM_NAX", "2"),
         ("DS4_QWEN4_MTP_DRAFT_ROWS", "65536"),
+        ("DS4_METAL_Q8_ROW_INT8", "1"),
     )
     qwen4_35b_env = (
         ("DS4_QWEN4_MOE_MM_NAX", "2"),
         ("DS4_QWEN4_MTP_DRAFT_ROWS", "65536"),
         ("DS4_QWEN4_MTP_DEPTH", "auto"),
+        ("DS4_METAL_Q8_ROW_INT8", "1"),
     )
     qwen_mtp = GGUF / "qwen-small-quality" / "mtp-Qwen3.8-27B-Q4_64A.gguf"
     glm = GGUF / "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"
