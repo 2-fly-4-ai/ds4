@@ -173,3 +173,70 @@ kernel void kernel_glm53_cvt_f32_bf16(
         dst[i] = (ushort)((u + 0x7fffu + ((u >> 16) & 1u)) >> 16);
     }
 }
+
+struct ds4_metal_args_glm53_mtp_stage {
+    uint32_t n_embd;
+    uint32_t n_hc;
+    uint32_t n_tokens;
+    float    eps;
+};
+
+/* Batched GLM-5.2/5.3 MTP input staging:
+ * cat[tok, 0..E-1]   = rmsnorm(e[tok], g_e)
+ * cat[tok, E..2*E-1] = rmsnorm(mean_s(hc[tok, s]), g_h)
+ * Grid: (2, n_tokens, 1), threads: (256, 1, 1). */
+kernel void kernel_glm53_mtp_stage_batch(
+        constant ds4_metal_args_glm53_mtp_stage & args,
+        device const float *e,
+        device const float *hc,
+        device const float *g_e,
+        device const float *g_h,
+        device float       *cat,
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort3 ntg [[threads_per_threadgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]]) {
+    const uint half_id = tgpig.x;
+    const uint tok = tgpig.y;
+    if (half_id >= 2u || tok >= args.n_tokens) return;
+    const uint E = args.n_embd;
+    const uint hc_n = args.n_hc;
+    const uint nth = ntg.x;
+    const uint nsg = nth / 32u;
+    threadgroup float red[32];
+    const float inv_hc = 1.0f / (float)hc_n;
+    device const float *src_e = e + (uint64_t)tok * E;
+    device const float *src_hc = hc + (uint64_t)tok * hc_n * E;
+    device float *dst = cat + ((uint64_t)tok * 2u + half_id) * E;
+    float ss = 0.0f;
+    if (half_id == 0u) {
+        for (uint i = tid; i < E; i += nth) {
+            const float v = src_e[i];
+            ss += v * v;
+        }
+    } else {
+        for (uint i = tid; i < E; i += nth) {
+            float m = 0.0f;
+            for (uint s = 0; s < hc_n; s++) m += src_hc[(uint64_t)s * E + i];
+            m *= inv_hc;
+            ss += m * m;
+        }
+    }
+    ss = simd_sum(ss);
+    if (tiisg == 0) red[sgitg] = ss;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float tot = 0.0f;
+    for (uint q = 0; q < nsg; q++) tot += red[q];
+    const float inv = rsqrt(tot / (float)E + args.eps);
+    device const float *g = (half_id == 0u) ? g_e : g_h;
+    if (half_id == 0u) {
+        for (uint i = tid; i < E; i += nth) dst[i] = src_e[i] * inv * g[i];
+    } else {
+        for (uint i = tid; i < E; i += nth) {
+            float m = 0.0f;
+            for (uint s = 0; s < hc_n; s++) m += src_hc[(uint64_t)s * E + i];
+            dst[i] = (m * inv_hc) * inv * g[i];
+        }
+    }
+}

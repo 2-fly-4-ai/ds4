@@ -52857,37 +52857,87 @@ int ds4_gpu_qwen4_mtp_project_tensor(
     return ds4_gpu_finish_command_buffer(cb, owned, "Qwen MTP Q8 projection");
 }
 
+int ds4_gpu_qwen4_mtp_stage_batch_tensor(
+        ds4_gpu_tensor *cat, const ds4_gpu_tensor *e, const ds4_gpu_tensor *R,
+        const void *model_map, uint64_t model_size, uint64_t g_e_offset, uint64_t g_h_offset,
+        uint32_t n_tokens, uint32_t n_embd, uint32_t n_hc, float eps) {
+    struct { uint32_t n_embd, n_hc, pad0; float eps; } args = { n_embd, n_hc, 0u, eps };
+    qwen4_bind b[5];
+    if (n_tokens == 0 || n_embd == 0 || n_hc == 0 ||
+        !qwen4_bind_tensor(&b[0], e, (uint64_t)n_tokens * n_embd * sizeof(float), "mtp embedding") ||
+        !qwen4_bind_tensor(&b[1], R, (uint64_t)n_tokens * n_embd * n_hc * sizeof(float), "mtp streams") ||
+        !qwen4_bind_weight(&b[2], model_map, model_size, g_e_offset, (uint64_t)n_embd * sizeof(float), "mtp enorm") ||
+        !qwen4_bind_weight(&b[3], model_map, model_size, g_h_offset, (uint64_t)n_embd * n_hc * sizeof(float),
+                           "mtp hnorm") ||
+        !qwen4_bind_tensor(&b[4], cat, (uint64_t)n_tokens * (n_hc + 1u) * 2u * n_embd * sizeof(float), "mtp concat")) {
+        return 0;
+    }
+    return qwen4_dispatch(QWEN4_K_MTP_STAGE, &args, sizeof(args), b, 5,
+                          MTLSizeMake(n_hc + 1u, n_tokens, 1), MTLSizeMake(256, 1, 1), 0);
+}
+
 int ds4_gpu_qwen4_mtp_stage_tensor(
         ds4_gpu_tensor *cat, const ds4_gpu_tensor *e, const ds4_gpu_tensor *R,
         const void *model_map, uint64_t model_size, uint64_t g_e_offset, uint64_t g_h_offset,
         uint32_t n_embd, uint32_t n_hc, float eps) {
-    struct { uint32_t n_embd, n_hc, pad0; float eps; } args = { n_embd, n_hc, 0u, eps };
-    qwen4_bind b[5];
-    if (n_embd == 0 || n_hc == 0 ||
-        !qwen4_bind_tensor(&b[0], e, (uint64_t)n_embd * sizeof(float), "mtp embedding") ||
-        !qwen4_bind_tensor(&b[1], R, (uint64_t)n_embd * n_hc * sizeof(float), "mtp streams") ||
-        !qwen4_bind_weight(&b[2], model_map, model_size, g_e_offset, (uint64_t)n_embd * sizeof(float), "mtp enorm") ||
-        !qwen4_bind_weight(&b[3], model_map, model_size, g_h_offset, (uint64_t)n_embd * n_hc * sizeof(float),
-                           "mtp hnorm") ||
-        !qwen4_bind_tensor(&b[4], cat, (uint64_t)(n_hc + 1u) * 2u * n_embd * sizeof(float), "mtp concat")) {
-        return 0;
-    }
-    return qwen4_dispatch(QWEN4_K_MTP_STAGE, &args, sizeof(args), b, 5,
-                          MTLSizeMake(n_hc + 1u, 1, 1), MTLSizeMake(256, 1, 1), 0);
+    return ds4_gpu_qwen4_mtp_stage_batch_tensor(cat, e, R, model_map, model_size, g_e_offset, g_h_offset,
+                                                1u, n_embd, n_hc, eps);
 }
 
-int ds4_gpu_qwen4_mtp_combine_tensor(
-        ds4_gpu_tensor *R_out, const ds4_gpu_tensor *proj, uint32_t n_embd, uint32_t n_hc) {
+int ds4_gpu_qwen4_mtp_combine_batch_tensor(
+        ds4_gpu_tensor *R_out, const ds4_gpu_tensor *proj, uint32_t n_tokens, uint32_t n_embd, uint32_t n_hc) {
     struct { uint32_t n_embd, n_hc; } args = { n_embd, n_hc };
     qwen4_bind b[2];
-    if (n_embd == 0 || n_hc == 0 ||
-        !qwen4_bind_tensor(&b[0], proj, (uint64_t)(n_hc + 1u) * n_embd * sizeof(float), "mtp projection") ||
-        !qwen4_bind_tensor(&b[1], R_out, (uint64_t)n_embd * n_hc * sizeof(float), "mtp residual")) {
+    if (n_tokens == 0 || n_embd == 0 || n_hc == 0 ||
+        !qwen4_bind_tensor(&b[0], proj, (uint64_t)n_tokens * (n_hc + 1u) * n_embd * sizeof(float), "mtp projection") ||
+        !qwen4_bind_tensor(&b[1], R_out, (uint64_t)n_tokens * n_embd * n_hc * sizeof(float), "mtp residual")) {
         return 0;
     }
     const uint32_t n = n_embd * n_hc;
     return qwen4_dispatch(QWEN4_K_MTP_COMBINE, &args, sizeof(args), b, 2,
-                          MTLSizeMake((n + 255u) / 256u, 1, 1), MTLSizeMake(256, 1, 1), 0);
+                          MTLSizeMake((n + 255u) / 256u, n_tokens, 1), MTLSizeMake(256, 1, 1), 0);
+}
+
+int ds4_gpu_qwen4_mtp_combine_tensor(
+        ds4_gpu_tensor *R_out, const ds4_gpu_tensor *proj, uint32_t n_embd, uint32_t n_hc) {
+    return ds4_gpu_qwen4_mtp_combine_batch_tensor(R_out, proj, 1u, n_embd, n_hc);
+}
+
+int ds4_gpu_glm53_mtp_stage_batch_tensor(
+        ds4_gpu_tensor *cat, const ds4_gpu_tensor *e, const ds4_gpu_tensor *hc,
+        const void *model_map, uint64_t model_size, uint64_t g_e_offset, uint64_t g_h_offset,
+        uint32_t n_tokens, uint32_t n_embd, uint32_t n_hc, float eps) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    if (n_tokens == 0 || n_embd == 0 || n_hc == 0 ||
+        !glm53_gpu_tensor_has(e, (uint64_t)n_tokens * n_embd, sizeof(float)) ||
+        !glm53_gpu_tensor_has(hc, (uint64_t)n_tokens * n_hc * n_embd, sizeof(float)) ||
+        !glm53_gpu_tensor_has(cat, (uint64_t)n_tokens * 2u * n_embd, sizeof(float))) {
+        return 0;
+    }
+    @autoreleasepool {
+        uint64_t ge_off = 0, gh_off = 0;
+        id<MTLBuffer> ge_buf = glm53_gpu_weight_buffer(
+            model_map, model_size, g_e_offset, (uint64_t)n_embd * sizeof(float), &ge_off, "GLM MTP enorm");
+        id<MTLBuffer> gh_buf = glm53_gpu_weight_buffer(
+            model_map, model_size, g_h_offset, (uint64_t)n_embd * sizeof(float), &gh_off, "GLM MTP hnorm");
+        id<MTLComputePipelineState> pipeline = ds4_gpu_get_pipeline("kernel_glm53_mtp_stage_batch");
+        if (!ge_buf || !gh_buf || !pipeline) return 0;
+        struct { uint32_t n_embd, n_hc, n_tokens; float eps; } args = { n_embd, n_hc, n_tokens, eps };
+        int owned = 0;
+        id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+        if (!cb) return 0;
+        id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+        [enc setComputePipelineState:pipeline];
+        [enc setBytes:&args length:sizeof(args) atIndex:0];
+        [enc setBuffer:ds4_gpu_tensor_buffer(e) offset:ds4_gpu_tensor_offset(e) atIndex:1];
+        [enc setBuffer:ds4_gpu_tensor_buffer(hc) offset:ds4_gpu_tensor_offset(hc) atIndex:2];
+        [enc setBuffer:ge_buf offset:(NSUInteger)ge_off atIndex:3];
+        [enc setBuffer:gh_buf offset:(NSUInteger)gh_off atIndex:4];
+        [enc setBuffer:ds4_gpu_tensor_buffer(cat) offset:ds4_gpu_tensor_offset(cat) atIndex:5];
+        [enc dispatchThreadgroups:MTLSizeMake(2, n_tokens, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        ds4_gpu_end_compute_encoder(cb, enc);
+        return ds4_gpu_finish_command_buffer(cb, owned, "GLM MTP stage batch");
+    }
 }
 
 int ds4_gpu_qwen4_gdn_front_tensor(

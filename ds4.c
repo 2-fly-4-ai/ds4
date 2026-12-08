@@ -19717,7 +19717,52 @@ static int qwen_gpu_matmul(
  * only the MoE shape allocates this scratch. The Qwen runner serializes access. */
 static struct {
     ds4_gpu_tensor *logits,*selected,*weights,*shared,*experts;
+    uint32_t b_cap;
+    ds4_gpu_tensor *b_logits,*b_selected,*b_weights,*b_sh_gate_logit;
+    ds4_gpu_tensor *b_mid,*b_part,*b_lists,*b_counts;
+    ds4_gpu_tensor *b_sh_gate,*b_sh_up,*b_sh_mid,*b_sh_out;
 } g_qwen_moe;
+static bool qwen_moe_expert_type_has_mm(uint32_t type) {
+    if (type == DS4_TENSOR_Q4_0 && getenv("DS4_QWEN4_DISABLE_Q4_0_MM")) return false;
+    return type == DS4_TENSOR_Q8_0 || type == DS4_TENSOR_Q8_ROW || type == DS4_TENSOR_Q4_0 ||
+           type == DS4_TENSOR_MXFP4 || type == DS4_TENSOR_Q4_K ||
+           type == DS4_TENSOR_Q2_K || type == DS4_TENSOR_IQ2_XXS;
+}
+static int qwen_gpu_moe_ensure_batch(uint32_t cap) {
+    if (g_qwen_moe.b_cap >= cap && g_qwen_moe.b_logits) return 1;
+    ds4_gpu_tensor *old[] = {
+        g_qwen_moe.b_logits, g_qwen_moe.b_selected, g_qwen_moe.b_weights, g_qwen_moe.b_sh_gate_logit,
+        g_qwen_moe.b_mid, g_qwen_moe.b_part, g_qwen_moe.b_lists, g_qwen_moe.b_counts,
+        g_qwen_moe.b_sh_gate, g_qwen_moe.b_sh_up, g_qwen_moe.b_sh_mid, g_qwen_moe.b_sh_out
+    };
+    for (size_t i = 0; i < sizeof(old) / sizeof(old[0]); i++) {
+        if (old[i]) ds4_gpu_tensor_free(old[i]);
+    }
+    g_qwen_moe.b_logits = g_qwen_moe.b_selected = g_qwen_moe.b_weights = g_qwen_moe.b_sh_gate_logit = NULL;
+    g_qwen_moe.b_mid = g_qwen_moe.b_part = g_qwen_moe.b_lists = g_qwen_moe.b_counts = NULL;
+    g_qwen_moe.b_sh_gate = g_qwen_moe.b_sh_up = g_qwen_moe.b_sh_mid = g_qwen_moe.b_sh_out = NULL;
+    g_qwen_moe.b_cap = 0;
+    const uint64_t E = DS4_N_EMBD, F = DS4_N_FF_EXP, N = DS4_N_EXPERT, K = DS4_N_EXPERT_USED;
+    g_qwen_moe.b_logits = ds4_gpu_tensor_alloc((uint64_t)cap * N * 4ull);
+    g_qwen_moe.b_selected = ds4_gpu_tensor_alloc((uint64_t)cap * K * 4ull);
+    g_qwen_moe.b_weights = ds4_gpu_tensor_alloc((uint64_t)cap * K * 4ull);
+    g_qwen_moe.b_sh_gate_logit = ds4_gpu_tensor_alloc((uint64_t)cap * 4ull);
+    g_qwen_moe.b_mid = ds4_gpu_tensor_alloc((uint64_t)cap * (K + 1u) * F * 4ull);
+    g_qwen_moe.b_part = ds4_gpu_tensor_alloc((uint64_t)cap * (K + 1u) * E * 4ull);
+    g_qwen_moe.b_lists = ds4_gpu_tensor_alloc(N * (uint64_t)cap * 4ull);
+    g_qwen_moe.b_counts = ds4_gpu_tensor_alloc(N * 4ull);
+    g_qwen_moe.b_sh_gate = ds4_gpu_tensor_alloc((uint64_t)cap * F * 4ull);
+    g_qwen_moe.b_sh_up = ds4_gpu_tensor_alloc((uint64_t)cap * F * 4ull);
+    g_qwen_moe.b_sh_mid = ds4_gpu_tensor_alloc((uint64_t)cap * F * 4ull);
+    g_qwen_moe.b_sh_out = ds4_gpu_tensor_alloc((uint64_t)cap * E * 4ull);
+    if (!g_qwen_moe.b_logits || !g_qwen_moe.b_selected || !g_qwen_moe.b_weights || !g_qwen_moe.b_sh_gate_logit ||
+        !g_qwen_moe.b_mid || !g_qwen_moe.b_part || !g_qwen_moe.b_lists || !g_qwen_moe.b_counts ||
+        !g_qwen_moe.b_sh_gate || !g_qwen_moe.b_sh_up || !g_qwen_moe.b_sh_mid || !g_qwen_moe.b_sh_out) {
+        return 0;
+    }
+    g_qwen_moe.b_cap = cap;
+    return 1;
+}
 static int qwen_gpu_moe_ffn(ds4_gpu_tensor *out, ds4_gpu_tensor *x,
                             const ds4_model *m,const ds4_layer_weights *l,uint32_t il) {
 #ifdef __APPLE__
@@ -19744,8 +19789,19 @@ static int qwen_gpu_moe_ffn(ds4_gpu_tensor *out, ds4_gpu_tensor *x,
             l->ffn_gate_inp_shexp->type,E,g_qwen_moe.shared,1,N,K)||
         !ds4_gpu_qwen4_moe_mid_tensor(mid,x,g_qwen_moe.selected,m->map,m->size,
             l->ffn_gate_exps->abs_offset,l->ffn_up_exps->abs_offset,l->ffn_gate_exps->type,N,1,K,E,F,
-            l->ffn_gate_shexp->abs_offset,l->ffn_up_shexp->abs_offset,l->ffn_gate_shexp->type)||
-        !ds4_gpu_qwen4_moe_down_tensor(g_qwen_moe.experts,mid,g_qwen_moe.selected,m->map,m->size,
+            l->ffn_gate_shexp->abs_offset,l->ffn_up_shexp->abs_offset,l->ffn_gate_shexp->type)) return 0;
+    const bool fused_down_reduce = !getenv("DS4_QWEN4_NO_DOWN_REDUCE") &&
+        (((l->ffn_down_exps->type == DS4_TENSOR_Q8_0 || l->ffn_down_exps->type == DS4_TENSOR_Q8_ROW) &&
+          l->ffn_down_shexp->type == DS4_TENSOR_Q8_0 &&
+          !getenv("DS4_QWEN4_NO_Q8_FAST")) ||
+         l->ffn_down_exps->type == DS4_TENSOR_Q2_K);
+    if (fused_down_reduce) {
+        return ds4_gpu_qwen4_moe_down_reduce_tensor(
+            out,mid,g_qwen_moe.selected,g_qwen_moe.weights,g_qwen_moe.shared,NULL,NULL,
+            m->map,m->size,l->ffn_down_exps->abs_offset,l->ffn_down_exps->type,N,1,K,F,E,
+            l->ffn_down_shexp->abs_offset,l->ffn_down_shexp->type,0);
+    }
+    if (!ds4_gpu_qwen4_moe_down_tensor(g_qwen_moe.experts,mid,g_qwen_moe.selected,m->map,m->size,
             l->ffn_down_exps->abs_offset,l->ffn_down_exps->type,N,1,K,F,E,
             l->ffn_down_shexp->abs_offset,l->ffn_down_shexp->type)||
         !ds4_gpu_qwen4_moe_reduce_tensor(out,g_qwen_moe.experts,g_qwen_moe.weights,g_qwen_moe.shared,
@@ -19753,6 +19809,83 @@ static int qwen_gpu_moe_ffn(ds4_gpu_tensor *out, ds4_gpu_tensor *x,
     return 1;
 #else
     (void)out;(void)x;(void)m;(void)l;(void)il;return 0;
+#endif
+}
+static int qwen_gpu_moe_ffn_rows(ds4_gpu_tensor *out, ds4_gpu_tensor *x,
+                                 const ds4_model *m, const ds4_layer_weights *l,
+                                 uint32_t il, uint32_t n_tok, int exact_rows) {
+#ifdef __APPLE__
+    if (n_tok == 0) return 1;
+    if (n_tok == 1u) return qwen_gpu_moe_ffn(out, x, m, l, il);
+    const uint32_t cap = g_qwen_pool.batch_cap > n_tok ? g_qwen_pool.batch_cap : n_tok;
+    if (!qwen_gpu_moe_ensure_batch(cap)) return 0;
+    if (!l->ffn_gate_inp || !l->ffn_gate_exps || !l->ffn_up_exps || !l->ffn_down_exps ||
+        !l->ffn_gate_shexp || !l->ffn_up_shexp || !l->ffn_down_shexp || !l->ffn_gate_inp_shexp) return 0;
+    if (l->ffn_gate_exps->type != l->ffn_up_exps->type ||
+        l->ffn_gate_shexp->type != l->ffn_up_shexp->type) return 0;
+    const uint32_t E = DS4_N_EMBD, F = DS4_N_FF_EXP, N = DS4_N_EXPERT, K = DS4_N_EXPERT_USED;
+    (void)il;
+    if (!qwen_gpu_matmul(g_qwen_moe.b_logits, m, l->ffn_gate_inp, E, N, x, n_tok) ||
+        !ds4_gpu_qwen4_router_topk_tensor(g_qwen_moe.b_selected, g_qwen_moe.b_weights,
+            g_qwen_moe.b_logits, x, m->map, m->size, l->ffn_gate_inp_shexp->abs_offset,
+            l->ffn_gate_inp_shexp->type, E, g_qwen_moe.b_sh_gate_logit, n_tok, N, K)) return 0;
+    const bool q4_mm_batch = l->ffn_gate_exps->type != DS4_TENSOR_Q4_0 || n_tok >= 128u;
+    const bool mm = !exact_rows && n_tok > 8u && q4_mm_batch &&
+        (E % 64u) == 0 && (F % 64u) == 0 &&
+        qwen_moe_expert_type_has_mm(l->ffn_gate_exps->type) &&
+        qwen_moe_expert_type_has_mm(l->ffn_down_exps->type) &&
+        qwen_gpu_matvec_ok(l->ffn_gate_shexp) && qwen_gpu_matvec_ok(l->ffn_up_shexp) &&
+        qwen_gpu_matvec_ok(l->ffn_down_shexp) &&
+        getenv("DS4_QWEN35_MOE_NO_MM") == NULL;
+    if (mm) {
+        const uint32_t half_mid = ds4_gpu_qwen4_pipeline_enabled() &&
+            ds4_gpu_qwen4_half_mid_supported(l->ffn_gate_exps->type,
+                l->ffn_up_exps->type, l->ffn_down_exps->type);
+        if (!ds4_gpu_qwen4_moe_build_lists_tensor(g_qwen_moe.b_lists, g_qwen_moe.b_counts,
+                g_qwen_moe.b_selected, n_tok, K, N, g_qwen_moe.b_cap) ||
+            !ds4_gpu_qwen4_moe_mm_mid_tensor(g_qwen_moe.b_mid, x, g_qwen_moe.b_lists,
+                g_qwen_moe.b_counts, m->map, m->size, l->ffn_gate_exps->abs_offset,
+                l->ffn_up_exps->abs_offset, l->ffn_gate_exps->type, N, n_tok, K, K, E, F,
+                g_qwen_moe.b_cap, half_mid) ||
+            !qwen_gpu_matmul(g_qwen_moe.b_sh_gate, m, l->ffn_gate_shexp, E, F, x, n_tok) ||
+            !qwen_gpu_matmul(g_qwen_moe.b_sh_up, m, l->ffn_up_shexp, E, F, x, n_tok) ||
+            !ds4_gpu_swiglu_tensor(g_qwen_moe.b_sh_mid, g_qwen_moe.b_sh_gate,
+                g_qwen_moe.b_sh_up, n_tok * F, 0.0f, 1.0f) ||
+            !ds4_gpu_qwen4_moe_mm_down_tensor(g_qwen_moe.b_part, g_qwen_moe.b_mid,
+                g_qwen_moe.b_lists, g_qwen_moe.b_counts, m->map, m->size,
+                l->ffn_down_exps->abs_offset, l->ffn_down_exps->type, N, n_tok, K, K, F, E,
+                g_qwen_moe.b_cap, half_mid) ||
+            !qwen_gpu_matmul(g_qwen_moe.b_sh_out, m, l->ffn_down_shexp, F, E, g_qwen_moe.b_sh_mid, n_tok) ||
+            !ds4_gpu_qwen4_moe_reduce_tensor(out, g_qwen_moe.b_part, g_qwen_moe.b_weights,
+                g_qwen_moe.b_sh_gate_logit, g_qwen_moe.b_sh_out, NULL, NULL, n_tok, K, K, E, 0)) {
+            return 0;
+        }
+        return 1;
+    }
+    if (!ds4_gpu_qwen4_moe_mid_tensor(g_qwen_moe.b_mid, x, g_qwen_moe.b_selected, m->map, m->size,
+            l->ffn_gate_exps->abs_offset, l->ffn_up_exps->abs_offset, l->ffn_gate_exps->type,
+            N, n_tok, K, E, F, l->ffn_gate_shexp->abs_offset, l->ffn_up_shexp->abs_offset,
+            l->ffn_gate_shexp->type)) return 0;
+    const bool fused_down_reduce = !exact_rows && n_tok <= 4u && !getenv("DS4_QWEN4_NO_DOWN_REDUCE") &&
+        (((l->ffn_down_exps->type == DS4_TENSOR_Q8_0 || l->ffn_down_exps->type == DS4_TENSOR_Q8_ROW) &&
+          l->ffn_down_shexp->type == DS4_TENSOR_Q8_0 &&
+          !getenv("DS4_QWEN4_NO_Q8_FAST")) ||
+         l->ffn_down_exps->type == DS4_TENSOR_Q2_K);
+    if (fused_down_reduce) {
+        return ds4_gpu_qwen4_moe_down_reduce_tensor(
+            out, g_qwen_moe.b_mid, g_qwen_moe.b_selected, g_qwen_moe.b_weights,
+            g_qwen_moe.b_sh_gate_logit, NULL, NULL, m->map, m->size,
+            l->ffn_down_exps->abs_offset, l->ffn_down_exps->type, N, n_tok, K, F, E,
+            l->ffn_down_shexp->abs_offset, l->ffn_down_shexp->type, 0);
+    }
+    if (!ds4_gpu_qwen4_moe_down_tensor(g_qwen_moe.b_part, g_qwen_moe.b_mid, g_qwen_moe.b_selected,
+            m->map, m->size, l->ffn_down_exps->abs_offset, l->ffn_down_exps->type,
+            N, n_tok, K, F, E, l->ffn_down_shexp->abs_offset, l->ffn_down_shexp->type) ||
+        !ds4_gpu_qwen4_moe_reduce_tensor(out, g_qwen_moe.b_part, g_qwen_moe.b_weights,
+            g_qwen_moe.b_sh_gate_logit, NULL, NULL, NULL, n_tok, K, K + 1u, E, 0)) return 0;
+    return 1;
+#else
+    (void)out;(void)x;(void)m;(void)l;(void)il;(void)n_tok;(void)exact_rows;return 0;
 #endif
 }
 
@@ -20423,13 +20556,10 @@ static int qwen_hybrid_metal_forward_tokens(
             ok = 0; fail = "ffn_rms"; fail_il = il;
         }
         if (DS4_N_EXPERT) {
-            for(uint32_t t=0;ok&&t<n_tok;t++) {
-                ds4_gpu_tensor *xv=ds4_gpu_tensor_view(g_qwen_pool.batch_ffn_normed,(uint64_t)t*n_embd*4,n_embd*4ull);
-                ds4_gpu_tensor *ov=ds4_gpu_tensor_view(g_qwen_pool.batch_ffn_out,(uint64_t)t*n_embd*4,n_embd*4ull);
-                ok=xv&&ov&&qwen_gpu_moe_ffn(ov,xv,model,lw,il);
-                ds4_gpu_tensor_free(xv);ds4_gpu_tensor_free(ov);
+            if (ok && !qwen_gpu_moe_ffn_rows(g_qwen_pool.batch_ffn_out, g_qwen_pool.batch_ffn_normed,
+                                             model, lw, il, n_tok, scalar_exact)) {
+                ok = 0; fail = "moe"; fail_il = il;
             }
-            if(!ok){fail="moe";fail_il=il;}
         } else {
         int fused_ffn = 0;
         if (ok && ((lw->ffn_gate->type == DS4_TENSOR_NVFP4 && lw->ffn_up->type == DS4_TENSOR_NVFP4) ||
@@ -21372,7 +21502,11 @@ static void qwen_metal_free_pools(void) {
         MP(ffn_up),MP(ffn_mid),MP(ffn_out),MP(block_out),MP(k_cache),MP(v_cache),
 #undef MP
         g_qwen_moe.logits,g_qwen_moe.selected,g_qwen_moe.weights,
-        g_qwen_moe.shared,g_qwen_moe.experts
+        g_qwen_moe.shared,g_qwen_moe.experts,
+        g_qwen_moe.b_logits,g_qwen_moe.b_selected,g_qwen_moe.b_weights,
+        g_qwen_moe.b_sh_gate_logit,g_qwen_moe.b_mid,g_qwen_moe.b_part,
+        g_qwen_moe.b_lists,g_qwen_moe.b_counts,g_qwen_moe.b_sh_gate,
+        g_qwen_moe.b_sh_up,g_qwen_moe.b_sh_mid,g_qwen_moe.b_sh_out
     };
     ds4_gpu_synchronize();
     for (size_t i=0;i<sizeof(tensors)/sizeof(tensors[0]);i++)
@@ -51966,6 +52100,9 @@ typedef struct ds4_glm_gpu_graph {
     uint32_t        mtp_selected_count;
     float           mtp_last_margin;
     int             mtp_ready;
+    bool            mtp_enabled;
+    ds4_gpu_tensor *mtp_prompt_tail_h;
+    uint32_t        mtp_prefill_tail_pos;
     ds4_gpu_tensor *layer_indexer_key_cache[DS4_MAX_LAYER];
     ds4_gpu_tensor *layer_indexer_tail_k[DS4_MAX_LAYER];
     ds4_gpu_tensor *layer_indexer_tail_gate[DS4_MAX_LAYER];
@@ -53765,6 +53902,7 @@ static void glm_graph_free(ds4_glm_gpu_graph *g) {
     ds4_gpu_tensor_free(g->mtp_k_rope_cache);
     ds4_gpu_tensor_free(g->mtp_concat);
     ds4_gpu_tensor_free(g->mtp_selected);
+    ds4_gpu_tensor_free(g->mtp_prompt_tail_h);
     for (uint32_t il = 0; il < DS4_MAX_LAYER; il++) {
         ds4_gpu_tensor_free(g->mtp_kda_conv_shadow[il]);
         ds4_gpu_tensor_free(g->mtp_kda_recurrent_shadow[il]);
@@ -53775,6 +53913,8 @@ static void glm_graph_free(ds4_glm_gpu_graph *g) {
     g->mtp_k_rope_cache = NULL;
     g->mtp_concat = NULL;
     g->mtp_selected = NULL;
+    g->mtp_prompt_tail_h = NULL;
+    g->mtp_prefill_tail_pos = UINT32_MAX;
     g->mtp_kda_outofplace = false;
     g->mtp_selected_host = NULL;
     g->mtp_logits_host = NULL;
@@ -54458,6 +54598,7 @@ static bool glm_graph_alloc_slice(
         return false;
     }
     glm_graph_ws_init(g);
+    g->mtp_prefill_tail_pos = UINT32_MAX;
     return true;
 }
 
@@ -58440,6 +58581,7 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
         rope_bytes != 0 ? rope_bytes : sizeof(float));
     g->mtp_concat = ds4_gpu_tensor_alloc(2ull * DS4_N_EMBD * sizeof(float));
     g->mtp_selected = ds4_gpu_tensor_alloc((uint64_t)cache_cap * sizeof(int32_t));
+    g->mtp_prompt_tail_h = ds4_gpu_tensor_alloc((uint64_t)DS4_N_EMBD * sizeof(float));
     const uint64_t kda_backup_bytes = glm53_graph_kda_state_bytes(g);
     if (g->glm53 && kda_backup_bytes != 0) {
         g->mtp_kda_backup = ds4_gpu_tensor_alloc(kda_backup_bytes);
@@ -58457,7 +58599,7 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
     g->mtp_selected_host = malloc((size_t)cache_cap * sizeof(int32_t));
     g->mtp_logits_host = malloc((size_t)DS4_N_VOCAB * sizeof(float));
     if (!g->mtp_kv_lora_cache || !g->mtp_k_rope_cache || !g->mtp_concat ||
-        !g->mtp_selected || (g->glm53 && !g->mtp_kda_backup) ||
+        !g->mtp_selected || !g->mtp_prompt_tail_h || (g->glm53 && !g->mtp_kda_backup) ||
         !g->mtp_selected_host || !g->mtp_logits_host) {
         fprintf(stderr,
                 "ds4: glm mtp: allocation failed kv=%s rope=%s concat=%s "
@@ -58473,6 +58615,7 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
         ds4_gpu_tensor_free(g->mtp_k_rope_cache);
         ds4_gpu_tensor_free(g->mtp_concat);
         ds4_gpu_tensor_free(g->mtp_selected);
+        ds4_gpu_tensor_free(g->mtp_prompt_tail_h);
         for (uint32_t il = 0; il < DS4_MAX_LAYER; il++) {
             ds4_gpu_tensor_free(g->mtp_kda_conv_shadow[il]);
             ds4_gpu_tensor_free(g->mtp_kda_recurrent_shadow[il]);
@@ -58486,6 +58629,7 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
         g->mtp_k_rope_cache = NULL;
         g->mtp_concat = NULL;
         g->mtp_selected = NULL;
+        g->mtp_prompt_tail_h = NULL;
         g->mtp_kda_backup = NULL;
         g->mtp_selected_host = NULL;
         g->mtp_logits_host = NULL;
@@ -58568,14 +58712,15 @@ static bool glm_graph_mtp_matmul(
  * by greedy argmax.  A NULL draft_out is the cache-only accepted-path fast
  * path: later MTP attention needs the stored KV, but none of the attention,
  * FFN, or output-head result from this position.  Clobbers decode scratch. */
-static bool glm_graph_mtp_step(
-        ds4_glm_gpu_graph *g,
-        const ds4_model   *model,
-        const ds4_weights *weights,
-        int                next_token,
-        uint32_t           pos,
-        uint32_t           min_pos,
-        int               *draft_out) {
+static bool glm_graph_mtp_step_hidden(
+        ds4_glm_gpu_graph    *g,
+        const ds4_model      *model,
+        const ds4_weights    *weights,
+        const ds4_gpu_tensor *hidden_override,
+        int                   next_token,
+        uint32_t              pos,
+        uint32_t              min_pos,
+        int                  *draft_out) {
     if (!g || !model || !weights) return false;
     if (DS4_N_NEXTN_PREDICT == 0) return false;
     const uint32_t cache_cap = glm_graph_mtp_cache_cap(g);
@@ -58692,8 +58837,8 @@ static bool glm_graph_mtp_step(
                                                 DS4_N_EMBD,
                                                 DS4_RMS_EPS) != 0;
     DS4_GLM_MTP_STAGE("hnorm");
-    const ds4_gpu_tensor *target_hidden = g->cur;
-    if (ok && g->glm53) {
+    const ds4_gpu_tensor *target_hidden = hidden_override ? hidden_override : g->cur;
+    if (ok && !hidden_override && g->glm53) {
         ok = ds4_gpu_hc_weighted_sum_tensor(g->hc_output,
                                             g->hc_cur,
                                             g->hc_mean_weights,
@@ -59016,6 +59161,222 @@ static bool glm_graph_mtp_step(
     g->mtp_last_margin = best_v - second_v;
     *draft_out = best;
     return true;
+}
+
+static bool glm_graph_mtp_step(
+        ds4_glm_gpu_graph *g,
+        const ds4_model   *model,
+        const ds4_weights *weights,
+        int                next_token,
+        uint32_t           pos,
+        uint32_t           min_pos,
+        int               *draft_out) {
+    return glm_graph_mtp_step_hidden(g, model, weights, NULL, next_token, pos, min_pos, draft_out);
+}
+
+/* Populate the GLM-5.3 nextn MTP layer's compact KV cache for prompt positions
+ * pos0 .. pos0 + n_tokens - 2 right after a prefill chunk finishes, and save
+ * the reduced tail hidden state at pos0 + n_tokens - 1 so the next chunk (or
+ * the first decode step) can bridge it seamlessly.  Zero trunk overhead (~0.2ms
+ * per 256-token chunk) and allows the MTP head to attend to the full prompt. */
+static bool glm_graph_mtp_prefill_kv(
+        ds4_glm_gpu_graph    *g,
+        const ds4_model      *model,
+        const ds4_weights    *weights,
+        const int            *tokens,
+        ds4_gpu_tensor       *hc_cur,
+        uint32_t              pos0,
+        uint32_t              n_tokens) {
+#ifdef __APPLE__
+    if (!g || !model || !weights || !tokens || !hc_cur ||
+        !g->mtp_enabled || !g->glm53 || g->placement || g->ssd_streaming ||
+        DS4_N_NEXTN_PREDICT == 0 || n_tokens == 0 ||
+        getenv("DS4_GLM_NO_MTP_PREFILL_KV") != NULL) {
+        return true;
+    }
+    const uint32_t cache_cap = glm_graph_mtp_cache_cap(g);
+    const uint32_t il = DS4_N_LAYER - DS4_N_NEXTN_PREDICT;
+    const ds4_layer_weights *l = &weights->layer[il];
+    if (pos0 + n_tokens > cache_cap || n_tokens > g->batch_cap ||
+        n_tokens > g->glm53_prefill_cap || DS4_N_HC < 2u ||
+        !weights->token_embd ||
+        !l->nextn_eh_proj || !l->nextn_enorm || !l->nextn_hnorm ||
+        !l->attn_norm || !l->attn_kv_a_mqa || !l->attn_kv_a_norm) {
+        g->mtp_prefill_tail_pos = UINT32_MAX;
+        return true;
+    }
+    for (uint32_t i = 0; i < n_tokens; i++) {
+        if (tokens[i] < 0 || tokens[i] >= (int)DS4_N_VOCAB) {
+            g->mtp_prefill_tail_pos = UINT32_MAX;
+            return true;
+        }
+    }
+    if (pos0 > 0) {
+        if (g->mtp_prefill_tail_pos == UINT32_MAX ||
+            g->mtp_prefill_tail_pos + 1u != pos0) {
+            g->mtp_prefill_tail_pos = UINT32_MAX;
+            return true;
+        }
+    }
+    if (!glm_graph_mtp_ensure(g)) {
+        g->mtp_prefill_tail_pos = UINT32_MAX;
+        return true;
+    }
+    if (pos0 > 0) {
+        if (!glm_graph_mtp_step_hidden(g, model, weights, g->mtp_prompt_tail_h,
+                                       tokens[0], pos0 - 1u, 0u, NULL)) {
+            g->mtp_prefill_tail_pos = UINT32_MAX;
+            return false;
+        }
+    }
+    const uint32_t n_kv = n_tokens - 1u;
+    const uint32_t E = DS4_N_EMBD;
+    const uint32_t kv_raw_dim = (uint32_t)l->attn_kv_a_mqa->dim[1];
+    if (n_kv > 0 && !glm_graph_upload_tokens(g->prefill_tokens, tokens + 1, n_kv)) {
+        g->mtp_prefill_tail_pos = UINT32_MAX;
+        return false;
+    }
+    if (!glm_graph_begin_commands_if_needed()) {
+        g->mtp_prefill_tail_pos = UINT32_MAX;
+        return false;
+    }
+    bool ok = true;
+    ds4_gpu_tensor *tail_hc = glm_graph_tensor_row_view_strided(
+            hc_cur,
+            n_tokens - 1u,
+            (uint64_t)DS4_N_HC * E,
+            (uint64_t)DS4_N_HC * E);
+    if (!tail_hc ||
+        ds4_gpu_hc_weighted_sum_tensor(g->mtp_prompt_tail_h,
+                                       tail_hc,
+                                       g->hc_mean_weights,
+                                       E,
+                                       DS4_N_HC) == 0) {
+        ok = false;
+    }
+    ds4_gpu_tensor_free(tail_hc);
+    if (ok && n_kv > 0) {
+        ds4_gpu_tensor *e_view = ds4_gpu_tensor_view(
+                g->batch_cur, 0, (uint64_t)n_kv * E * sizeof(float));
+        ds4_gpu_tensor *cat_view = ds4_gpu_tensor_view(
+                g->batch_hc_after_attn, 0, (uint64_t)n_kv * 2u * E * sizeof(float));
+        ds4_gpu_tensor *hc_view = ds4_gpu_tensor_view(
+                hc_cur, 0, (uint64_t)n_kv * DS4_N_HC * E * sizeof(float));
+        ds4_gpu_tensor *eh_view = ds4_gpu_tensor_view(
+                g->batch_next, 0, (uint64_t)n_kv * E * sizeof(float));
+        ds4_gpu_tensor *anorm_view = ds4_gpu_tensor_view(
+                g->batch_attn_norm, 0, (uint64_t)n_kv * E * sizeof(float));
+        ds4_gpu_tensor *kv_raw_view = ds4_gpu_tensor_view(
+                g->batch_kv_raw, 0, (uint64_t)n_kv * kv_raw_dim * sizeof(float));
+        ds4_gpu_tensor *kv_norm_view = ds4_gpu_tensor_view(
+                g->batch_kv_norm, 0, (uint64_t)n_kv * DS4_N_KV_LORA * sizeof(float));
+        if (!e_view || !cat_view || !hc_view || !eh_view ||
+            !anorm_view || !kv_raw_view || !kv_norm_view) {
+            ok = false;
+        }
+        if (ok) {
+            if (weights->token_embd->type == DS4_TENSOR_BF16) {
+                ok = ds4_gpu_glm53_embedding_bf16(e_view,
+                                                  model->map,
+                                                  model->size,
+                                                  weights->token_embd->abs_offset,
+                                                  g->prefill_tokens,
+                                                  n_kv,
+                                                  E,
+                                                  DS4_N_VOCAB) != 0;
+            } else {
+                ok = ds4_gpu_embed_tokens_quant_tensor(e_view,
+                                                       g->prefill_tokens,
+                                                       model->map,
+                                                       model->size,
+                                                       weights->token_embd->abs_offset,
+                                                       weights->token_embd->type,
+                                                       DS4_N_VOCAB,
+                                                       n_kv,
+                                                       E) != 0;
+            }
+        }
+        if (ok) {
+            ok = ds4_gpu_glm53_mtp_stage_batch_tensor(cat_view,
+                                                      e_view,
+                                                      hc_view,
+                                                      model->map,
+                                                      model->size,
+                                                      l->nextn_enorm->abs_offset,
+                                                      l->nextn_hnorm->abs_offset,
+                                                      n_kv,
+                                                      E,
+                                                      DS4_N_HC,
+                                                      DS4_RMS_EPS) != 0;
+        }
+        if (ok) {
+            ok = glm53_graph_matmul_rows(eh_view,
+                                         model,
+                                         l->nextn_eh_proj,
+                                         2u * E,
+                                         E,
+                                         cat_view,
+                                         n_kv);
+        }
+        if (ok) {
+            ok = ds4_gpu_rms_norm_weight_rows_tensor(anorm_view,
+                                                     eh_view,
+                                                     model->map,
+                                                     model->size,
+                                                     l->attn_norm->abs_offset,
+                                                     E,
+                                                     n_kv,
+                                                     DS4_RMS_EPS) != 0;
+        }
+        if (ok) {
+            ok = glm53_graph_matmul_rows(kv_raw_view,
+                                         model,
+                                         l->attn_kv_a_mqa,
+                                         E,
+                                         kv_raw_dim,
+                                         anorm_view,
+                                         n_kv);
+        }
+        if (ok) {
+            ok = ds4_gpu_glm_kv_lora_rms_norm_tensor(kv_norm_view,
+                                                     kv_raw_view,
+                                                     model->map,
+                                                     model->size,
+                                                     l->attn_kv_a_norm->abs_offset,
+                                                     n_kv,
+                                                     kv_raw_dim,
+                                                     DS4_N_KV_LORA,
+                                                     DS4_RMS_EPS) != 0;
+        }
+        if (ok) {
+            ok = ds4_gpu_glm_store_compact_kv_tensor(g->mtp_kv_lora_cache,
+                                                     g->mtp_k_rope_cache,
+                                                     kv_norm_view,
+                                                     kv_raw_view,
+                                                     pos0,
+                                                     n_kv,
+                                                     cache_cap,
+                                                     kv_raw_dim,
+                                                     DS4_N_KV_LORA,
+                                                     DS4_N_ROT,
+                                                     glm_graph_compact_cache_is_f16()) != 0;
+        }
+        ds4_gpu_tensor_free(kv_norm_view);
+        ds4_gpu_tensor_free(kv_raw_view);
+        ds4_gpu_tensor_free(anorm_view);
+        ds4_gpu_tensor_free(eh_view);
+        ds4_gpu_tensor_free(hc_view);
+        ds4_gpu_tensor_free(cat_view);
+        ds4_gpu_tensor_free(e_view);
+    }
+    if (ok) ok = ds4_gpu_end_commands() != 0;
+    else (void)ds4_gpu_synchronize();
+    g->mtp_prefill_tail_pos = ok ? (pos0 + n_tokens - 1u) : UINT32_MAX;
+    return ok;
+#else
+    (void)g; (void)model; (void)weights; (void)tokens; (void)hc_cur; (void)pos0; (void)n_tokens;
+    return true;
+#endif
 }
 
 static bool glm_graph_forward_token(
@@ -60628,6 +60989,10 @@ glm53_batch_attention_done:
                                  (uint64_t)n_tokens * DS4_N_EMBD *
                                      (g->glm53 ? DS4_N_HC : 1u) *
                                      sizeof(float)) != 0;
+    }
+    if (ok && !output_hc && image_count == 0) {
+        failed_stage = "mtp prefill kv";
+        ok = glm_graph_mtp_prefill_kv(g, model, weights, tokens, hc_cur, pos0, n_tokens);
     }
     if (ok && logits_out) {
         failed_stage = "output head";
@@ -62349,6 +62714,9 @@ glm53_indexed_attention_done:
                                  (uint64_t)n_tokens * DS4_N_EMBD *
                                      (g->glm53 ? DS4_N_HC : 1u) *
                                      sizeof(float)) != 0;
+    }
+    if (ok && !output_hc && image_count == 0) {
+        ok = glm_graph_mtp_prefill_kv(g, model, weights, tokens, hc_cur, pos0, n_tokens);
     }
     if (ok && logits_out) {
         ok = glm_graph_seed_streaming_expert_cache_from_prefill(g,
@@ -65896,7 +66264,7 @@ static bool qwen4_stream_static_map(const ds4_model *m, const ds4_weights *w, bo
 
 /* Populate the MTP predictor layer's K/V and indexer caches for prompt tokens
  * pos0 .. pos0 + T - 2 right after a prefill chunk finishes (before decode).
- * Skips attn_q, attn_output, and MoE so it costs ~1% of prefill time while
+ * Skips attn_q, attn_output, and MoE so it costs <1% of prefill time while
  * preventing blk.40 from attending to zeroed prompt KV slots during decode. */
 static bool qwen4_graph_mtp_prefill_kv(ds4_qwen4_gpu_graph *g, const ds4_model *m, const ds4_weights *w,
                                        const int *tokens, uint32_t pos0, uint32_t T) {
@@ -65913,13 +66281,34 @@ static bool qwen4_graph_mtp_prefill_kv(ds4_qwen4_gpu_graph *g, const ds4_model *
     if (B_max == 0u) return true;
     if (B_max > 256u) B_max = 256u;
 
-    for (uint32_t t = 0; t < n_kv; t++) {
-        qwen4_ref_row(m, w->token_embd, (uint64_t)tokens[t + 1u], g->host_row + (uint64_t)t * E);
+    bool gpu_bf16_emb = false;
+#ifdef __APPLE__
+    if (w->token_embd->type == DS4_TENSOR_BF16 && g->moe_lists) {
+        int32_t stack_ids[256];
+        int32_t *ids = n_kv <= 256u ? stack_ids : malloc((size_t)n_kv * sizeof(int32_t));
+        if (!ids) return false;
+        for (uint32_t t = 0; t < n_kv; t++) ids[t] = (int32_t)tokens[t + 1u];
+        const bool wrote = ds4_gpu_tensor_write(g->moe_lists, 0, ids, (uint64_t)n_kv * sizeof(int32_t)) != 0;
+        if (ids != stack_ids) free(ids);
+        if (!wrote) return false;
+        gpu_bf16_emb = true;
     }
-    if (!ds4_gpu_tensor_write(g->blk, 0, g->host_row, (uint64_t)n_kv * emb_bytes)) return false;
+#endif
+    if (!gpu_bf16_emb) {
+        for (uint32_t t = 0; t < n_kv; t++) {
+            qwen4_ref_row(m, w->token_embd, (uint64_t)tokens[t + 1u], g->host_row + (uint64_t)t * E);
+        }
+        if (!ds4_gpu_tensor_write(g->blk, 0, g->host_row, (uint64_t)n_kv * emb_bytes)) return false;
+    }
 
     if (!glm_graph_begin_commands_if_needed()) return false;
     bool ok = true;
+#ifdef __APPLE__
+    if (gpu_bf16_emb) {
+        ok = ds4_gpu_glm53_embedding_bf16(g->blk, m->map, m->size, w->token_embd->abs_offset,
+                                          g->moe_lists, n_kv, E, DS4_N_VOCAB) != 0;
+    }
+#endif
     ds4_gpu_tensor *R_save = g->R;
     for (uint32_t t0 = 0; ok && t0 < n_kv; t0 += B_max) {
         const uint32_t B = (n_kv - t0 < B_max) ? (n_kv - t0) : B_max;
@@ -65927,30 +66316,16 @@ static bool qwen4_graph_mtp_prefill_kv(ds4_qwen4_gpu_graph *g, const ds4_model *
         const uint64_t proj_bytes = (uint64_t)B * proj_stride;
         ds4_gpu_tensor *cat_buf = ds4_gpu_tensor_view(g->part, 0, cat_bytes);
         ds4_gpu_tensor *proj_buf = ds4_gpu_tensor_view(g->part, cat_bytes, proj_bytes);
+        ds4_gpu_tensor *e_chunk = ds4_gpu_tensor_view(g->blk, (uint64_t)t0 * emb_bytes, (uint64_t)B * emb_bytes);
         ds4_gpu_tensor *R_chunk = ds4_gpu_tensor_view(R_save, (uint64_t)t0 * r_bytes, (uint64_t)B * r_bytes);
-        if (!cat_buf || !proj_buf || !R_chunk) ok = false;
-        for (uint32_t j = 0; ok && j < B; j++) {
-            ds4_gpu_tensor *cat_j = ds4_gpu_tensor_view(cat_buf, (uint64_t)j * cat_stride, cat_stride);
-            ds4_gpu_tensor *e_j = ds4_gpu_tensor_view(g->blk, (uint64_t)(t0 + j) * emb_bytes, emb_bytes);
-            ds4_gpu_tensor *R_j = ds4_gpu_tensor_view(R_save, (uint64_t)(t0 + j) * r_bytes, r_bytes);
-            if (!cat_j || !e_j || !R_j ||
-                !ds4_gpu_qwen4_mtp_stage_tensor(cat_j, e_j, R_j, m->map, m->size,
-                                                l->nextn_enorm->abs_offset, l->nextn_hnorm->abs_offset,
-                                                E, hc, DS4_RMS_EPS)) {
-                ok = false;
-            }
-            ds4_gpu_tensor_free(R_j);
-            ds4_gpu_tensor_free(e_j);
-            ds4_gpu_tensor_free(cat_j);
+        if (!cat_buf || !proj_buf || !e_chunk || !R_chunk) ok = false;
+        if (ok) {
+            ok = ds4_gpu_qwen4_mtp_stage_batch_tensor(cat_buf, e_chunk, R_chunk, m->map, m->size,
+                                                      l->nextn_enorm->abs_offset, l->nextn_hnorm->abs_offset,
+                                                      B, E, hc, DS4_RMS_EPS) != 0;
         }
         if (ok) ok = qwen4_gemv(g, proj_buf, m, l->nextn_eh_proj, cat_buf, B * (hc + 1u));
-        for (uint32_t j = 0; ok && j < B; j++) {
-            ds4_gpu_tensor *R_j = ds4_gpu_tensor_view(R_save, (uint64_t)(t0 + j) * r_bytes, r_bytes);
-            ds4_gpu_tensor *proj_j = ds4_gpu_tensor_view(proj_buf, (uint64_t)j * proj_stride, proj_stride);
-            if (!R_j || !proj_j || !ds4_gpu_qwen4_mtp_combine_tensor(R_j, proj_j, E, hc)) ok = false;
-            ds4_gpu_tensor_free(proj_j);
-            ds4_gpu_tensor_free(R_j);
-        }
+        if (ok) ok = ds4_gpu_qwen4_mtp_combine_batch_tensor(R_chunk, proj_buf, B, E, hc) != 0;
         if (ok) {
             g->R = R_chunk;
             ok = qwen4_graph_hc_mix(g, m, l->hc_attn_norm, l->hc_attn_down, l->hc_attn_up, NULL, B) &&
@@ -65958,6 +66333,7 @@ static bool qwen4_graph_mtp_prefill_kv(ds4_qwen4_gpu_graph *g, const ds4_model *
             g->R = R_save;
         }
         ds4_gpu_tensor_free(R_chunk);
+        ds4_gpu_tensor_free(e_chunk);
         ds4_gpu_tensor_free(proj_buf);
         ds4_gpu_tensor_free(cat_buf);
     }
@@ -67895,6 +68271,7 @@ struct ds4_session {
     int glm_mtp_rollback_first_token;
     int glm_spec_inside;
     uint32_t glm_mtp_min_pos;
+    bool glm_mtp_min_pos_valid;
     /* GLM-5.3 embedded MTP is profitable only when its one-token draft is
      * accepted often enough.  Track short acceptance windows and back off to
      * ordinary decode when the current output regime is unpredictable. */
@@ -68876,6 +69253,8 @@ static void ds4_session_glm_reset_dense_cache(ds4_session *s) {
     s->glm_mtp_have = 0;
     s->glm_mtp_rollback_valid = false;
     s->glm_mtp_min_pos = 0;
+    s->glm_mtp_min_pos_valid = false;
+    s->glm_graph.mtp_prefill_tail_pos = UINT32_MAX;
     s->glm_mtp_adapt_trials = 0;
     s->glm_mtp_adapt_hits = 0;
     s->glm_mtp_adapt_skip = 0;
@@ -80559,6 +80938,7 @@ int ds4_session_create(ds4_session **out, ds4_engine *e, int ctx_size) {
         ds4_gpu_enable_q8_dequant_gemm();
         s->glm_graph_ready = true;
         s->glm_graph.quality = e->quality;
+        s->glm_graph.mtp_enabled = e->glm_mtp;
         s->glm_graph.ssd_streaming = e->ssd_streaming;
         s->glm_graph.ssd_streaming_cold = e->ssd_streaming_cold;
 #if !defined(DS4_NO_GPU) && defined(__APPLE__)
@@ -81281,13 +81661,25 @@ static int ds4_session_glm_spec_cycle_impl(
         pos + 2 > g->ctx_size ||
         (g->compact_cache_cap != 0 && pos + 1 >= g->compact_cache_cap)) {
         /* Plain step, then seed the first draft from g->cur. */
+        if (!s->glm_mtp_min_pos_valid &&
+            g->mtp_prefill_tail_pos != UINT32_MAX &&
+            g->mtp_prefill_tail_pos + 1u == pos) {
+            if (glm_graph_mtp_step_hidden(g, &e->model, &e->weights,
+                                          g->mtp_prompt_tail_h,
+                                          first_token, pos - 1u, 0u, NULL)) {
+                s->glm_mtp_min_pos = 0;
+                s->glm_mtp_min_pos_valid = true;
+            }
+            g->mtp_prefill_tail_pos = UINT32_MAX;
+        }
         s->glm_spec_inside = 1;
         const int rc = ds4_session_eval_internal(s, first_token, false, err, errlen);
         s->glm_spec_inside = 0;
         if (rc != 0) return -1;
         const int n1 = glm_session_logits_argmax(s->logits);
-        if (s->glm_mtp_min_pos == 0 || s->glm_mtp_min_pos > pos) {
+        if (!s->glm_mtp_min_pos_valid || s->glm_mtp_min_pos > pos) {
             s->glm_mtp_min_pos = pos;
+            s->glm_mtp_min_pos_valid = true;
         }
         int d = -1;
         s->glm_mtp_have = 0;
@@ -81864,6 +82256,8 @@ static int ds4_session_glm_spec_cycle_adaptive(
         s->glm_mtp_have = 0;
         s->glm_mtp_rollback_valid = false;
         s->glm_mtp_min_pos = 0;
+        s->glm_mtp_min_pos_valid = false;
+        s->glm_graph.mtp_prefill_tail_pos = UINT32_MAX;
         if (s->glm_mtp_adapt_skip == 0 &&
             ds4_session_glm_mtp_adapt_log(s)) {
             fprintf(stderr,
@@ -81936,6 +82330,8 @@ static int ds4_session_glm_spec_cycle_adaptive(
     s->glm_mtp_have = 0;
     s->glm_mtp_rollback_valid = false;
     s->glm_mtp_min_pos = 0;
+    s->glm_mtp_min_pos_valid = false;
+    s->glm_graph.mtp_prefill_tail_pos = UINT32_MAX;
     if (ds4_session_glm_mtp_adapt_log(s)) {
         fprintf(stderr,
                 "ds4: GLM MTP adaptive suspended (%u/%u, %.1f%%); "
@@ -92243,6 +92639,8 @@ static int ds4_session_eval_speculative_argmax_impl(
                 s->glm_mtp_have = 0;
                 s->glm_mtp_rollback_valid = false;
                 s->glm_mtp_min_pos = 0;
+                s->glm_mtp_min_pos_valid = false;
+                s->glm_graph.mtp_prefill_tail_pos = UINT32_MAX;
                 return ds4_session_glm_plain_spec_cycle(
                     s, first_token, accepted, err, errlen);
             }
@@ -94141,6 +94539,8 @@ int ds4_session_eval_speculative(ds4_session *s, int first_token,
             s->glm_mtp_have = 0;
             s->glm_mtp_rollback_valid = false;
             s->glm_mtp_min_pos = 0;
+            s->glm_mtp_min_pos_valid = false;
+            s->glm_graph.mtp_prefill_tail_pos = UINT32_MAX;
             return ds4_session_glm_plain_spec_cycle(
                 s, first_token, accepted, err, errlen);
         }
@@ -94745,6 +95145,8 @@ void ds4_session_rewind(ds4_session *s, int pos) {
     s->glm_mtp_have = 0;
     s->glm_mtp_rollback_valid = false;
     s->glm_mtp_min_pos = 0;
+    s->glm_mtp_min_pos_valid = false;
+    s->glm_graph.mtp_prefill_tail_pos = UINT32_MAX;
     s->glm_mtp_adapt_trials = 0;
     s->glm_mtp_adapt_hits = 0;
     s->glm_mtp_adapt_skip = 0;
