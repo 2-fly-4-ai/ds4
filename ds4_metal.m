@@ -57,6 +57,7 @@ enum {
     DS4_METAL_TENSOR_Q2_64A  = 37,
     DS4_METAL_TENSOR_MXFP4   = 39,
     DS4_METAL_TENSOR_NVFP4   = 40,
+    DS4_METAL_TENSOR_Q8_ROW  = 102,
 };
 
 @class DS4MetalQ4ExpertTable;
@@ -1034,7 +1035,16 @@ static id<MTLCommandBuffer> ds4_gpu_command_buffer(int *owned) {
     return cb;
 }
 
+static int g_q8_row_x_valid;
+static int g_q8_row_in_dispatch;
+static id<MTLCommandBuffer> g_q8_row_x_cb;
+static id<MTLBuffer> g_q8_row_x_src;
+static NSUInteger g_q8_row_x_src_off;
+static uint64_t g_q8_row_x_rows;
+static uint64_t g_q8_row_x_cols;
+
 static id<MTLComputeCommandEncoder> ds4_gpu_compute_encoder(id<MTLCommandBuffer> cb) {
+    if (!g_q8_row_in_dispatch) g_q8_row_x_valid = 0;
     if (g_batch_cb && cb == g_batch_cb) {
         g_batch_has_work = YES;
         if (!g_batch_enc) {
@@ -9303,6 +9313,7 @@ int ds4_gpu_tensor_fill_f32(ds4_gpu_tensor *tensor, float value, uint64_t count)
 }
 
 int ds4_gpu_tensor_write(ds4_gpu_tensor *tensor, uint64_t offset, const void *data, uint64_t bytes) {
+    g_q8_row_x_valid = 0;
     if (!tensor || (!data && bytes != 0)) return 0;
     DS4MetalTensor *obj = ds4_gpu_tensor_obj(tensor);
     if (offset > obj.bytes || bytes > obj.bytes - offset) return 0;
@@ -10690,6 +10701,9 @@ int ds4_gpu_wait_stream(int idx) {
 }
 
 int ds4_gpu_end_commands(void) {
+    g_q8_row_x_valid = 0;
+    g_q8_row_x_cb = nil;
+    g_q8_row_x_src = nil;
     if (!g_batch_cb) {
         ds4_gpu_parallel_ffn_reset_state(YES);
         return 0;
@@ -19595,6 +19609,9 @@ static void ds4_gpu_q8_row_clear_cache(void) {
     g_q8_row_cache_bytes = 0;
     g_q8_row_x_q = nil; g_q8_row_x_q_bytes = 0;
     g_q8_row_x_sc = nil; g_q8_row_x_sc_bytes = 0;
+    g_q8_row_x_valid = 0;
+    g_q8_row_x_cb = nil;
+    g_q8_row_x_src = nil;
     for (int s = 0; s < 2; s++) {
         g_moe_int8_w_q[s] = nil; g_moe_int8_w_q_bytes[s] = 0;
         g_moe_int8_w_sc[s] = nil; g_moe_int8_w_sc_bytes[s] = 0;
@@ -19624,24 +19641,37 @@ static int ds4_gpu_q8_row_encode_pack(
         id<MTLCommandBuffer> cb, uint32_t weight_type,
         id<MTLBuffer> src, NSUInteger src_off, uint64_t rows, uint64_t cols,
         id<MTLBuffer> dst_q, id<MTLBuffer> dst_sc) {
-    const char *pack_fn = weight_type == DS4_METAL_TENSOR_Q8_0
-        ? "kernel_q8_0_to_q8_row"
-        : (weight_type == DS4_METAL_TENSOR_Q4_K ? "kernel_q4_k_to_q8_row" : NULL);
-    if (!pack_fn) return 0;
-    if (weight_type == DS4_METAL_TENSOR_Q4_K && (cols % 256u) != 0) return 0;
-    if (weight_type == DS4_METAL_TENSOR_Q8_0 && (cols % 32u) != 0) return 0;
+    const char *pack_fn = NULL;
+    int rows_per_tg = 1;
+    if (weight_type == DS4_METAL_TENSOR_Q8_0) {
+        if ((cols % 32u) != 0) return 0;
+        if (cols <= 1024u) {
+            pack_fn = "kernel_q8_0_to_q8_row_sg";
+            rows_per_tg = 4;
+        } else {
+            pack_fn = "kernel_q8_0_to_q8_row";
+        }
+    } else if (weight_type == DS4_METAL_TENSOR_Q4_K) {
+        if ((cols % 256u) != 0) return 0;
+        pack_fn = "kernel_q4_k_to_q8_row";
+    } else {
+        return 0;
+    }
     id<MTLComputePipelineState> pack_pso = ds4_gpu_get_q8_row_pipeline(pack_fn);
     if (!pack_pso) return 0;
     struct { uint32_t rows, cols; } qargs = { (uint32_t)rows, (uint32_t)cols };
+    const int prev_in = g_q8_row_in_dispatch;
+    g_q8_row_in_dispatch = 1;
     id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
     [enc setComputePipelineState:pack_pso];
     [enc setBytes:&qargs length:sizeof(qargs) atIndex:0];
     [enc setBuffer:src offset:src_off atIndex:1];
     [enc setBuffer:dst_q offset:0 atIndex:2];
     [enc setBuffer:dst_sc offset:0 atIndex:3];
-    [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)rows, 1, 1)
+    [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)((rows + (uint64_t)rows_per_tg - 1u) / (uint64_t)rows_per_tg), 1, 1)
          threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
     ds4_gpu_end_compute_encoder(cb, enc);
+    g_q8_row_in_dispatch = prev_in;
     return 1;
 }
 
@@ -19673,6 +19703,15 @@ static int ds4_gpu_q8_row_pack_scratch(
 static int ds4_gpu_q8_row_quant_x(
         id<MTLCommandBuffer> cb, id<MTLBuffer> src, NSUInteger src_off,
         uint64_t rows, uint64_t cols, id<MTLBuffer> *out_q, id<MTLBuffer> *out_sc) {
+    static int xcache_en = -1;
+    if (xcache_en < 0) xcache_en = getenv("DS4_METAL_Q8_ROW_NO_XCACHE") == NULL ? 1 : 0;
+    if (xcache_en && g_q8_row_x_valid && g_q8_row_x_q && g_q8_row_x_sc &&
+        g_q8_row_x_cb == cb && g_q8_row_x_src == src && g_q8_row_x_src_off == src_off &&
+        g_q8_row_x_rows == rows && g_q8_row_x_cols == cols) {
+        *out_q = g_q8_row_x_q;
+        *out_sc = g_q8_row_x_sc;
+        return 1;
+    }
     id<MTLComputePipelineState> xq_pso = ds4_gpu_get_q8_row_pipeline("kernel_f32_to_q8_row");
     if (!xq_pso) return 0;
     const uint64_t xq_bytes = rows * cols;
@@ -19689,6 +19728,8 @@ static int ds4_gpu_q8_row_quant_x(
     }
     if (!g_q8_row_x_q || !g_q8_row_x_sc) return 0;
     struct { uint32_t rows, cols; } xq_args = { (uint32_t)rows, (uint32_t)cols };
+    const int prev_in = g_q8_row_in_dispatch;
+    g_q8_row_in_dispatch = 1;
     id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
     [enc setComputePipelineState:xq_pso];
     [enc setBytes:&xq_args length:sizeof(xq_args) atIndex:0];
@@ -19698,6 +19739,13 @@ static int ds4_gpu_q8_row_quant_x(
     [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)rows, 1, 1)
          threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
     ds4_gpu_end_compute_encoder(cb, enc);
+    g_q8_row_in_dispatch = prev_in;
+    g_q8_row_x_valid = xcache_en;
+    g_q8_row_x_cb = cb;
+    g_q8_row_x_src = src;
+    g_q8_row_x_src_off = src_off;
+    g_q8_row_x_rows = rows;
+    g_q8_row_x_cols = cols;
     *out_q = g_q8_row_x_q;
     *out_sc = g_q8_row_x_sc;
     return 1;
@@ -19777,6 +19825,8 @@ static int ds4_gpu_q8_row_dispatch(
     struct { int32_t M, N, K, pad0; } mm_args = {
         (int32_t)out_dim, (int32_t)nax_rows, (int32_t)in_dim, 0
     };
+    const int prev_in = g_q8_row_in_dispatch;
+    g_q8_row_in_dispatch = 1;
     id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
     [enc setComputePipelineState:mm_pso];
     [enc setBytes:&mm_args length:sizeof(mm_args) atIndex:0];
@@ -19791,6 +19841,8 @@ static int ds4_gpu_q8_row_dispatch(
                                           1)
          threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
     ds4_gpu_end_compute_encoder(cb, enc);
+    g_q8_row_in_dispatch = prev_in;
+    if (outbuf == xbuf) g_q8_row_x_valid = 0;
     return 1;
 }
 
@@ -50981,8 +51033,10 @@ enum {
     QWEN4_K_MOE_MID_Q4K,
     QWEN4_K_MOE_MID_Q4K_NR1,
     QWEN4_K_MOE_MID_Q8,
+    QWEN4_K_MOE_MID_Q8_ROW,
     QWEN4_K_MOE_DOWN,
     QWEN4_K_MOE_DOWN_Q8,
+    QWEN4_K_MOE_DOWN_Q8_ROW,
     QWEN4_K_MOE_DOWN_MXFP4_PF,
     QWEN4_K_MOE_DOWN_REDUCE,
     QWEN4_K_MOE_REDUCE,
@@ -51064,8 +51118,10 @@ static const char *const qwen4_kernel_names[QWEN4_K_COUNT] = {
     "kernel_qwen4_moe_mid_q4k",
     "kernel_qwen4_moe_mid_q4k_nr1",
     "kernel_qwen4_moe_mid_q8",
+    "kernel_qwen4_moe_mid_q8_row",
     "kernel_qwen4_moe_down",
     "kernel_qwen4_moe_down_q8",
+    "kernel_qwen4_moe_down_q8_row",
     "kernel_qwen4_moe_down_mxfp4_pf",
     "kernel_qwen4_moe_down_reduce",
     "kernel_qwen4_moe_reduce",
@@ -51181,6 +51237,7 @@ static uint32_t qwen4_expert_row_bytes(uint32_t weight_type, uint32_t in_dim) {
     if (in_dim == 0 || (in_dim % 32u) != 0) return 0;
     switch (weight_type) {
     case 8u:  return (in_dim / 32u) * 34u;   /* q8_0 */
+    case 102u: return in_dim + 4u;           /* planar Q8_ROW: in_dim int8 + 1 float scale */
     case 12u: return (in_dim % 256u) ? 0u : (in_dim / 256u) * 144u;   /* q4_K */
     case 10u: return (in_dim % 256u) ? 0u : (in_dim / 256u) * 84u;    /* q2_K */
     case 16u: return (in_dim % 256u) ? 0u : (in_dim / 256u) * 66u;    /* iq2_xxs */
@@ -51909,6 +51966,13 @@ int ds4_gpu_qwen4_moe_mid_tensor(
                               MTLSizeMake((ff_dim + rows_per_tg - 1u) / rows_per_tg, n_out, n_tokens),
                               MTLSizeMake(32u * nsg, 1, 1), 0);
     }
+    if (weight_type == DS4_METAL_TENSOR_Q8_ROW && (!has_shared || shared_type == 8u)) {
+        const uint32_t nsg = (uint32_t)ds4_gpu_env_u64("DS4_QWEN4_Q8_MID_NSG", 8u, 1u, 16u);
+        const uint32_t rows_per_tg = nsg * 2u;
+        return qwen4_dispatch(QWEN4_K_MOE_MID_Q8_ROW, &args, sizeof(args), b, 7,
+                              MTLSizeMake((ff_dim + rows_per_tg - 1u) / rows_per_tg, n_out, n_tokens),
+                              MTLSizeMake(32u * nsg, 1, 1), 0);
+    }
     const uint32_t rows_per_tg = 4u * 2u;
     const int kernel = weight_type == 12u && n_tokens == 2u && !getenv("DS4_QWEN_GU_DISABLE") ?
         QWEN4_K_MOE_MID_FUSED : QWEN4_K_MOE_MID;
@@ -51959,6 +52023,13 @@ int ds4_gpu_qwen4_moe_down_tensor(
         const uint32_t nsg = (uint32_t)ds4_gpu_env_u64("DS4_QWEN4_Q8_DOWN_NSG", 8u, 1u, 16u);
         const uint32_t rows_per_tg = nsg * 2u;
         return qwen4_dispatch(QWEN4_K_MOE_DOWN_Q8, &args, sizeof(args), b, 5,
+                              MTLSizeMake((out_dim + rows_per_tg - 1u) / rows_per_tg, n_out, n_tokens),
+                              MTLSizeMake(32u * nsg, 1, 1), 0);
+    }
+    if (weight_type == DS4_METAL_TENSOR_Q8_ROW && (!has_shared || shared_type == 8u)) {
+        const uint32_t nsg = (uint32_t)ds4_gpu_env_u64("DS4_QWEN4_Q8_DOWN_NSG", 8u, 1u, 16u);
+        const uint32_t rows_per_tg = nsg * 2u;
+        return qwen4_dispatch(QWEN4_K_MOE_DOWN_Q8_ROW, &args, sizeof(args), b, 5,
                               MTLSizeMake((out_dim + rows_per_tg - 1u) / rows_per_tg, n_out, n_tokens),
                               MTLSizeMake(32u * nsg, 1, 1), 0);
     }
@@ -52185,7 +52256,7 @@ int ds4_gpu_qwen4_moe_mm_mid_tensor(
                                expert_bytes, n_expert, tiles, 0, 0 };
     qwen4_bind b[6];
     if (n_tokens == 0 || n_slots == 0 || n_out < n_slots || row_bytes == 0 ||
-        (weight_type != 2u && weight_type != 8u && weight_type != 39u && weight_type != 12u && weight_type != 10u && weight_type != 16u) ||
+        (weight_type != 2u && weight_type != 8u && weight_type != 39u && weight_type != 12u && weight_type != 10u && weight_type != 16u && weight_type != DS4_METAL_TENSOR_Q8_ROW) ||
         (in_dim % 64) != 0 || ff_dim == 0 || n_expert == 0 || n_expert > 512 ||
         !qwen4_bind_weight(&b[0], model_map, model_size, gate_offset, expert_bytes * n_expert, "moe gate experts") ||
         !qwen4_bind_weight(&b[1], model_map, model_size, up_offset, expert_bytes * n_expert, "moe up experts") ||
@@ -52193,6 +52264,27 @@ int ds4_gpu_qwen4_moe_mm_mid_tensor(
         !qwen4_bind_tensor(&b[3], counts, (uint64_t)n_expert * sizeof(int32_t), "moe counts") ||
         !qwen4_bind_tensor(&b[4], x, (uint64_t)n_tokens * in_dim * sizeof(float), "moe input") ||
         !qwen4_bind_tensor(&b[5], mid, (uint64_t)n_tokens * n_out * ff_dim * sizeof(float), "moe mid")) {
+        return 0;
+    }
+    if (weight_type == DS4_METAL_TENSOR_Q8_ROW) {
+        if (!ds4_gpu_mpp_available() || (in_dim % 64u) != 0) return 0;
+        int owned = 0;
+        id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+        id<MTLBuffer> xq = nil, xs = nil;
+        const uint64_t q_bytes = (uint64_t)n_expert * ff_dim * in_dim;
+        if (cb && ds4_gpu_q8_row_quant_x(cb, b[4].buf, b[4].off, n_tokens, in_dim, &xq, &xs)) {
+            qwen4_bind bi[9] = {
+                b[0], {b[0].buf, b[0].off + (NSUInteger)q_bytes},
+                b[1], {b[1].buf, b[1].off + (NSUInteger)q_bytes},
+                b[2], b[3], {xq, 0}, {xs, 0}, b[5],
+            };
+            if (!ds4_gpu_finish_command_buffer(cb, owned, "Qwen MoE mid native Q8_ROW x quant")) return 0;
+            return qwen4_dispatch(QWEN4_K_MOE_MM_MID_INT8_NAX64,
+                                  &args, sizeof(args), bi, 9,
+                                  MTLSizeMake((ff_dim + 63u) / 64u, n_expert, tiles),
+                                  MTLSizeMake(128, 1, 1), 16384u);
+        }
+        if (cb && owned) (void)ds4_gpu_finish_command_buffer(cb, owned, "Qwen MoE mid native Q8_ROW abort");
         return 0;
     }
     const uint32_t nax = qwen4_moe_mm_nax(weight_type, half_mid);
@@ -52243,13 +52335,34 @@ int ds4_gpu_qwen4_moe_mm_down_tensor(
                                expert_bytes, n_expert, tiles, 0, 0 };
     qwen4_bind b[5];
     if (n_tokens == 0 || n_slots == 0 || n_out < n_slots || row_bytes == 0 ||
-        (weight_type != 2u && weight_type != 8u && weight_type != 39u && weight_type != 12u && weight_type != 10u && weight_type != 16u) ||
+        (weight_type != 2u && weight_type != 8u && weight_type != 39u && weight_type != 12u && weight_type != 10u && weight_type != 16u && weight_type != DS4_METAL_TENSOR_Q8_ROW) ||
         (ff_dim % 64) != 0 || out_dim == 0 || n_expert == 0 || n_expert > 512 ||
         !qwen4_bind_weight(&b[0], model_map, model_size, down_offset, expert_bytes * n_expert, "moe down experts") ||
         !qwen4_bind_tensor(&b[1], lists, (uint64_t)n_expert * list_cap * sizeof(int32_t), "moe lists") ||
         !qwen4_bind_tensor(&b[2], counts, (uint64_t)n_expert * sizeof(int32_t), "moe counts") ||
         !qwen4_bind_tensor(&b[3], mid, (uint64_t)n_tokens * n_out * ff_dim * sizeof(float), "moe mid") ||
         !qwen4_bind_tensor(&b[4], part, (uint64_t)n_tokens * n_out * out_dim * sizeof(float), "moe partial")) {
+        return 0;
+    }
+    if (weight_type == DS4_METAL_TENSOR_Q8_ROW) {
+        if (!ds4_gpu_mpp_available() || (ff_dim % 64u) != 0) return 0;
+        int owned = 0;
+        id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+        id<MTLBuffer> mq = nil, ms = nil;
+        const uint64_t q_bytes = (uint64_t)n_expert * out_dim * ff_dim;
+        const uint64_t mid_rows = (uint64_t)n_tokens * n_out;
+        if (cb && ds4_gpu_q8_row_quant_x(cb, b[3].buf, b[3].off, mid_rows, ff_dim, &mq, &ms)) {
+            qwen4_bind bi[7] = {
+                b[0], {b[0].buf, b[0].off + (NSUInteger)q_bytes},
+                b[1], b[2], {mq, 0}, {ms, 0}, b[4],
+            };
+            if (!ds4_gpu_finish_command_buffer(cb, owned, "Qwen MoE down native Q8_ROW mid quant")) return 0;
+            return qwen4_dispatch(QWEN4_K_MOE_MM_DOWN_INT8_NAX64,
+                                  &args, sizeof(args), bi, 7,
+                                  MTLSizeMake((out_dim + 63u) / 64u, n_expert, tiles),
+                                  MTLSizeMake(128, 1, 1), 16384u);
+        }
+        if (cb && owned) (void)ds4_gpu_finish_command_buffer(cb, owned, "Qwen MoE down native Q8_ROW abort");
         return 0;
     }
     const uint32_t nax = qwen4_moe_mm_nax(weight_type, half_mid);
@@ -52301,6 +52414,48 @@ int ds4_gpu_qwen4_argmax_tensor(ds4_gpu_tensor *out_idx, ds4_gpu_tensor *scratch
     args.finish = 1u;
     return qwen4_dispatch(QWEN4_K_ARGMAX, &args, sizeof(args), b, 3,
                           MTLSizeMake(1, 1, 1), MTLSizeMake(256, 1, 1), 0);
+}
+
+int ds4_gpu_qwen4_get_row_from_idx_tensor(
+        ds4_gpu_tensor *out, const ds4_gpu_tensor *idx_tensor, uint32_t idx_slot,
+        const void *model_map, uint64_t model_size, uint64_t weight_offset,
+        uint32_t weight_type, uint32_t n_vocab, uint32_t n_embd) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    if (!out || !idx_tensor || !model_map || n_vocab == 0 || n_embd == 0) return 0;
+    if (ds4_gpu_tensor_bytes(out) < (uint64_t)n_embd * sizeof(float)) return 0;
+    if (ds4_gpu_tensor_bytes(idx_tensor) < (uint64_t)(idx_slot + 1u) * sizeof(int32_t)) return 0;
+    uint64_t row_bytes = 0;
+    if (weight_type == DS4_METAL_TENSOR_F16) {
+        row_bytes = (uint64_t)n_embd * sizeof(uint16_t);
+    } else if (!ds4_gpu_quant_row_bytes(weight_type, n_embd, &row_bytes)) {
+        return 0;
+    }
+    if ((uint64_t)n_vocab > UINT64_MAX / row_bytes) return 0;
+    const uint64_t total_bytes = (uint64_t)n_vocab * row_bytes;
+    uint64_t inner_offset = 0;
+    id<MTLBuffer> wbuf = ds4_gpu_wrap_model_range(model_map, model_size, weight_offset, total_bytes, &inner_offset);
+    id<MTLBuffer> idxbuf = ds4_gpu_tensor_buffer(idx_tensor);
+    id<MTLBuffer> outbuf = ds4_gpu_tensor_buffer(out);
+    if (!wbuf || !idxbuf || !outbuf) return 0;
+    const NSUInteger idx_off = ds4_gpu_tensor_offset(idx_tensor) + (NSUInteger)((uint64_t)idx_slot * sizeof(int32_t));
+    const NSUInteger out_off = ds4_gpu_tensor_offset(out);
+    int owned = 0;
+    id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+    if (!cb) return 0;
+    int ok = 0;
+    if (weight_type == DS4_METAL_TENSOR_F16) {
+        ok = ds4_gpu_encode_get_rows_f16(cb, wbuf, (NSUInteger)inner_offset, idxbuf, idx_off,
+                                         outbuf, out_off, n_vocab, 1u, n_embd);
+    } else {
+        ok = ds4_gpu_encode_get_rows_quant(cb, wbuf, (NSUInteger)inner_offset, weight_type,
+                                           idxbuf, idx_off, NULL, outbuf, out_off,
+                                           n_vocab, 1u, n_embd);
+    }
+    if (!ok) {
+        if (owned) (void)ds4_gpu_finish_command_buffer(cb, owned, "Qwen4 get_row_from_idx abort");
+        return 0;
+    }
+    return ds4_gpu_finish_command_buffer(cb, owned, "Qwen4 get_row_from_idx");
 }
 
 int ds4_gpu_qwen4_mtp_project_tensor(

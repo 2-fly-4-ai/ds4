@@ -3982,6 +3982,10 @@ int ds4_gpu_qwen4_gdn_front_tensor(
         ds4_gpu_tensor *snap3_state, uint32_t snap3_tok);
 int ds4_gpu_qwen4_argmax_tensor(ds4_gpu_tensor *out_idx, ds4_gpu_tensor *scratch,
                                 const ds4_gpu_tensor *logits, uint32_t n_vocab);
+int ds4_gpu_qwen4_get_row_from_idx_tensor(
+        ds4_gpu_tensor *out, const ds4_gpu_tensor *idx_tensor, uint32_t idx_slot,
+        const void *model_map, uint64_t model_size, uint64_t weight_offset,
+        uint32_t weight_type, uint32_t n_vocab, uint32_t n_embd);
 int ds4_gpu_qwen4_mtp_project_tensor(
         ds4_gpu_tensor *out, const ds4_gpu_tensor *cat,
         const void *model_map, uint64_t model_size, uint64_t weight_offset,

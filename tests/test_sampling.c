@@ -352,6 +352,38 @@ static void check_speculative_distribution(void) {
            (double)counts[0] / trials,
            (double)counts[1] / trials,
            (double)counts[2] / trials);
+
+    /* Truncated-vocab (draft_rows=3 < n_vocab=5) sparse distribution-aware
+     * speculative sampling with sharpened proposal q must still reproduce the
+     * exact target distribution p over all 5 tokens (including tail tokens 3,4
+     * outside draft_rows). */
+    const float target5[] = {
+        logf(0.42f), logf(0.25f), logf(0.15f), logf(0.12f), logf(0.06f),
+    };
+    const float draft3[] = {
+        logf(0.20f), logf(0.55f), logf(0.25f),
+    };
+    const float expected5[] = {0.42f, 0.25f, 0.15f, 0.12f, 0.06f};
+    uint32_t counts5[5] = {0};
+    rng = 0x3b1e9c27d4a50681ULL;
+    for (uint32_t i = 0; i < trials; i++) {
+        const int token = ds4_test_speculative_sparse_dist_sample(
+            target5, 5, draft3, 3, 1.0f, 0, 1.0f, 0.0f, &rng);
+        CHECK(token >= 0 && token < 5, "sparse dist sample token %d", token);
+        if (token >= 0 && token < 5) counts5[token]++;
+    }
+    for (uint32_t i = 0; i < 5; i++) {
+        const float observed = (float)counts5[i] / (float)trials;
+        CHECK(fabsf(observed - expected5[i]) < 0.006f,
+              "sparse dist token=%u observed=%.6f expected=%.6f",
+              i, observed, expected5[i]);
+    }
+    printf("sparse dist speculative distribution: %.4f %.4f %.4f %.4f %.4f\n",
+           (double)counts5[0] / trials,
+           (double)counts5[1] / trials,
+           (double)counts5[2] / trials,
+           (double)counts5[3] / trials,
+           (double)counts5[4] / trials);
 }
 
 int main(void) {

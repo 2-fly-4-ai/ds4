@@ -2570,6 +2570,208 @@ kernel void kernel_qwen4_moe_mid_q8(
     }
 }
 
+/* Native planar Q8_ROW (type 102) MoE gate/up decode: contiguous 16-byte-aligned
+ * char4 loads + single per-row float scale (5.7% fewer weight bytes than Q8_0),
+ * with Q8_0 shared expert slot handled in the same dispatch. */
+kernel void kernel_qwen4_moe_mid_q8_row(
+        constant ds4_metal_args_qwen4_moe & args,
+        device const char    *gate_base,
+        device const char    *up_base,
+        device const int32_t *selected,
+        device const float   *x,
+        device float         *mid,
+        device const char    *sh_gate,
+        device const char    *sh_up,
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort3 ntg [[threads_per_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint slot = tgpig.y, tok = tgpig.z;
+    const uint n_out = args.n_slots + args.has_shared;
+    const uint row0 = (tgpig.x * (ntg.x / 32u) + (uint)sgitg) * 2u;
+    if (row0 >= args.out_rows || slot >= n_out || tok >= args.n_tokens) return;
+    const bool shared = slot == args.n_slots;
+    device const float *xt = x + (uint64_t)tok * args.in_dim;
+    const uint ix = tiisg / 4u, il = tiisg % 4u;
+    const uint nb = args.in_dim / 32u;
+    const bool two = row0 + 1u < args.out_rows;
+    float sg0 = 0.0f, su0 = 0.0f, sg1 = 0.0f, su1 = 0.0f;
+    if (shared) {
+        const uint row_bytes = args.shared_row_bytes;
+        device const char *gr0 = sh_gate + (uint64_t)row0 * row_bytes;
+        device const char *ur0 = sh_up   + (uint64_t)row0 * row_bytes;
+        device const char *gr1 = two ? gr0 + row_bytes : gr0;
+        device const char *ur1 = two ? ur0 + row_bytes : ur0;
+        for (uint ib = ix; ib < nb; ib += 8u) {
+            device const float *yp = xt + ib * 32u + il * 8u;
+            const float4 y0 = *(device const float4 *)yp;
+            const float4 y1 = *(device const float4 *)(yp + 4u);
+            const uint64_t boff = (uint64_t)ib * 34u;
+            {
+                device const char *bg = gr0 + boff, *bu = ur0 + boff;
+                const float dg = (float)(*(device const half *)bg);
+                const float du = (float)(*(device const half *)bu);
+                const packed_char4 qg0 = *(device const packed_char4 *)(bg + 2u + il * 8u);
+                const packed_char4 qg1 = *(device const packed_char4 *)(bg + 6u + il * 8u);
+                const packed_char4 qu0 = *(device const packed_char4 *)(bu + 2u + il * 8u);
+                const packed_char4 qu1 = *(device const packed_char4 *)(bu + 6u + il * 8u);
+                sg0 += dg * (dot(y0, float4((float)qg0.x, (float)qg0.y, (float)qg0.z, (float)qg0.w)) +
+                             dot(y1, float4((float)qg1.x, (float)qg1.y, (float)qg1.z, (float)qg1.w)));
+                su0 += du * (dot(y0, float4((float)qu0.x, (float)qu0.y, (float)qu0.z, (float)qu0.w)) +
+                             dot(y1, float4((float)qu1.x, (float)qu1.y, (float)qu1.z, (float)qu1.w)));
+            }
+            if (two) {
+                device const char *bg = gr1 + boff, *bu = ur1 + boff;
+                const float dg = (float)(*(device const half *)bg);
+                const float du = (float)(*(device const half *)bu);
+                const packed_char4 qg0 = *(device const packed_char4 *)(bg + 2u + il * 8u);
+                const packed_char4 qg1 = *(device const packed_char4 *)(bg + 6u + il * 8u);
+                const packed_char4 qu0 = *(device const packed_char4 *)(bu + 2u + il * 8u);
+                const packed_char4 qu1 = *(device const packed_char4 *)(bu + 6u + il * 8u);
+                sg1 += dg * (dot(y0, float4((float)qg0.x, (float)qg0.y, (float)qg0.z, (float)qg0.w)) +
+                             dot(y1, float4((float)qg1.x, (float)qg1.y, (float)qg1.z, (float)qg1.w)));
+                su1 += du * (dot(y0, float4((float)qu0.x, (float)qu0.y, (float)qu0.z, (float)qu0.w)) +
+                             dot(y1, float4((float)qu1.x, (float)qu1.y, (float)qu1.z, (float)qu1.w)));
+            }
+        }
+        const float g0 = simd_sum(sg0), u0 = simd_sum(su0);
+        const float g1 = two ? simd_sum(sg1) : 0.0f;
+        const float u1 = two ? simd_sum(su1) : 0.0f;
+        const uint64_t mid_base = ((uint64_t)tok * n_out + slot) * args.out_rows;
+        if (tiisg == 0) {
+            mid[mid_base + row0] = qwen4_silu(g0) * u0;
+            if (two) mid[mid_base + row0 + 1u] = qwen4_silu(g1) * u1;
+        }
+        return;
+    }
+    const uint expert = (uint)selected[(uint64_t)tok * args.n_slots + slot];
+    const uint64_t r_idx0 = (uint64_t)expert * args.out_rows + row0;
+    const uint64_t q_total = (uint64_t)args.n_total_expert * args.out_rows * args.in_dim;
+    device const char *gr0 = gate_base + r_idx0 * args.in_dim;
+    device const char *ur0 = up_base   + r_idx0 * args.in_dim;
+    device const char *gr1 = two ? gr0 + args.in_dim : gr0;
+    device const char *ur1 = two ? ur0 + args.in_dim : ur0;
+    for (uint ib = ix; ib < nb; ib += 8u) {
+        const uint coff = ib * 32u + il * 8u;
+        device const float *yp = xt + coff;
+        const float4 y0 = *(device const float4 *)yp;
+        const float4 y1 = *(device const float4 *)(yp + 4u);
+        {
+            const char4 qg0 = *(device const char4 *)(gr0 + coff);
+            const char4 qg1 = *(device const char4 *)(gr0 + coff + 4u);
+            const char4 qu0 = *(device const char4 *)(ur0 + coff);
+            const char4 qu1 = *(device const char4 *)(ur0 + coff + 4u);
+            sg0 += dot(y0, float4(qg0)) + dot(y1, float4(qg1));
+            su0 += dot(y0, float4(qu0)) + dot(y1, float4(qu1));
+        }
+        if (two) {
+            const char4 qg0 = *(device const char4 *)(gr1 + coff);
+            const char4 qg1 = *(device const char4 *)(gr1 + coff + 4u);
+            const char4 qu0 = *(device const char4 *)(ur1 + coff);
+            const char4 qu1 = *(device const char4 *)(ur1 + coff + 4u);
+            sg1 += dot(y0, float4(qg0)) + dot(y1, float4(qg1));
+            su1 += dot(y0, float4(qu0)) + dot(y1, float4(qu1));
+        }
+    }
+    device const float *g_sc = (device const float *)(gate_base + q_total);
+    device const float *u_sc = (device const float *)(up_base   + q_total);
+    const float g0 = simd_sum(sg0) * g_sc[r_idx0];
+    const float u0 = simd_sum(su0) * u_sc[r_idx0];
+    const float g1 = two ? simd_sum(sg1) * g_sc[r_idx0 + 1u] : 0.0f;
+    const float u1 = two ? simd_sum(su1) * u_sc[r_idx0 + 1u] : 0.0f;
+    const uint64_t mid_base = ((uint64_t)tok * n_out + slot) * args.out_rows;
+    if (tiisg == 0) {
+        mid[mid_base + row0] = qwen4_silu(g0) * u0;
+        if (two) mid[mid_base + row0 + 1u] = qwen4_silu(g1) * u1;
+    }
+}
+
+/* Native planar Q8_ROW (type 102) MoE down decode fallback (for T > 4 verify). */
+kernel void kernel_qwen4_moe_down_q8_row(
+        constant ds4_metal_args_qwen4_moe & args,
+        device const char    *down_base,
+        device const int32_t *selected,
+        device const float   *mid,
+        device float         *part,
+        device const char    *sh_down,
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort3 ntg [[threads_per_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint slot = tgpig.y, tok = tgpig.z;
+    const uint n_out = args.n_slots + args.has_shared;
+    const uint row0 = (tgpig.x * (ntg.x / 32u) + (uint)sgitg) * 2u;
+    if (row0 >= args.out_rows || slot >= n_out || tok >= args.n_tokens) return;
+    const bool shared = slot == args.n_slots;
+    const uint64_t pair = (uint64_t)tok * n_out + slot;
+    device const float *m = mid + pair * args.in_dim;
+    const uint ix = tiisg / 4u, il = tiisg % 4u;
+    const uint nb = args.in_dim / 32u;
+    const bool two = row0 + 1u < args.out_rows;
+    float s0 = 0.0f, s1 = 0.0f;
+    if (shared) {
+        const uint row_bytes = args.shared_row_bytes;
+        device const char *dr0 = sh_down + (uint64_t)row0 * row_bytes;
+        device const char *dr1 = two ? dr0 + row_bytes : dr0;
+        for (uint ib = ix; ib < nb; ib += 8u) {
+            device const float *yp = m + ib * 32u + il * 8u;
+            const float4 y0 = *(device const float4 *)yp;
+            const float4 y1 = *(device const float4 *)(yp + 4u);
+            const uint64_t boff = (uint64_t)ib * 34u;
+            {
+                device const char *b = dr0 + boff;
+                const float d = (float)(*(device const half *)b);
+                const packed_char4 q0 = *(device const packed_char4 *)(b + 2u + il * 8u);
+                const packed_char4 q1 = *(device const packed_char4 *)(b + 6u + il * 8u);
+                s0 += d * (dot(y0, float4((float)q0.x, (float)q0.y, (float)q0.z, (float)q0.w)) +
+                           dot(y1, float4((float)q1.x, (float)q1.y, (float)q1.z, (float)q1.w)));
+            }
+            if (two) {
+                device const char *b = dr1 + boff;
+                const float d = (float)(*(device const half *)b);
+                const packed_char4 q0 = *(device const packed_char4 *)(b + 2u + il * 8u);
+                const packed_char4 q1 = *(device const packed_char4 *)(b + 6u + il * 8u);
+                s1 += d * (dot(y0, float4((float)q0.x, (float)q0.y, (float)q0.z, (float)q0.w)) +
+                           dot(y1, float4((float)q1.x, (float)q1.y, (float)q1.z, (float)q1.w)));
+            }
+        }
+        const float v0 = simd_sum(s0), v1 = two ? simd_sum(s1) : 0.0f;
+        if (tiisg == 0) {
+            part[pair * args.out_rows + row0] = v0;
+            if (two) part[pair * args.out_rows + row0 + 1u] = v1;
+        }
+        return;
+    }
+    const uint expert = (uint)selected[(uint64_t)tok * args.n_slots + slot];
+    const uint64_t r_idx0 = (uint64_t)expert * args.out_rows + row0;
+    const uint64_t q_total = (uint64_t)args.n_total_expert * args.out_rows * args.in_dim;
+    device const char *dr0 = down_base + r_idx0 * args.in_dim;
+    device const char *dr1 = two ? dr0 + args.in_dim : dr0;
+    for (uint ib = ix; ib < nb; ib += 8u) {
+        const uint coff = ib * 32u + il * 8u;
+        device const float *yp = m + coff;
+        const float4 y0 = *(device const float4 *)yp;
+        const float4 y1 = *(device const float4 *)(yp + 4u);
+        {
+            const char4 q0 = *(device const char4 *)(dr0 + coff);
+            const char4 q1 = *(device const char4 *)(dr0 + coff + 4u);
+            s0 += dot(y0, float4(q0)) + dot(y1, float4(q1));
+        }
+        if (two) {
+            const char4 q0 = *(device const char4 *)(dr1 + coff);
+            const char4 q1 = *(device const char4 *)(dr1 + coff + 4u);
+            s1 += dot(y0, float4(q0)) + dot(y1, float4(q1));
+        }
+    }
+    device const float *d_sc = (device const float *)(down_base + q_total);
+    const float v0 = simd_sum(s0) * d_sc[r_idx0];
+    const float v1 = two ? simd_sum(s1) * d_sc[r_idx0 + 1u] : 0.0f;
+    if (tiisg == 0) {
+        part[pair * args.out_rows + row0] = v0;
+        if (two) part[pair * args.out_rows + row0 + 1u] = v1;
+    }
+}
+
 /* Vectorized Q8_0 MoE down decode for multi-token batches (T >= 2, MTP verify):
  * contiguous 8-element lane mapping sharing mid activations across 2 rows. */
 kernel void kernel_qwen4_moe_down_q8(
@@ -2788,6 +2990,31 @@ kernel void kernel_qwen4_moe_down_reduce(
         }
         for (uint r = 0; r < QWEN4_DOWN_REDUCE_ROWS; r++) {
             const float v = simd_sum(acc[r]);
+            if (tiisg == 0) part[slot][r] = v;
+        }
+    } else if (type == 102u) {
+        const uint ix = tiisg / 4u, il = tiisg % 4u;
+        const uint nb = dim / 32u;
+        const uint64_t r_base = (uint64_t)expert * args.out_rows + d0;
+        const uint64_t q_total = (uint64_t)args.n_total_expert * args.out_rows * dim;
+        device const char *db_q = down_base + r_base * dim;
+        device const float *db_sc = (device const float *)(down_base + q_total) + r_base;
+        float acc[QWEN4_DOWN_REDUCE_ROWS] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        for (uint ib = ix; ib < nb; ib += 8u) {
+            const uint coff = ib * 32u + il * 8u;
+            device const float *yp = m + coff;
+            const float4 y0 = *(device const float4 *)yp;
+            const float4 y1 = *(device const float4 *)(yp + 4u);
+            for (uint r = 0; r < QWEN4_DOWN_REDUCE_ROWS; r++) {
+                if (d0 + r >= args.out_rows) break;
+                device const char *b = db_q + (uint64_t)r * dim + coff;
+                const char4 q0 = *(device const char4 *)b;
+                const char4 q1 = *(device const char4 *)(b + 4u);
+                acc[r] += dot(y0, float4(q0)) + dot(y1, float4(q1));
+            }
+        }
+        for (uint r = 0; r < QWEN4_DOWN_REDUCE_ROWS; r++) {
+            const float v = (d0 + r < args.out_rows) ? (simd_sum(acc[r]) * db_sc[r]) : 0.0f;
             if (tiisg == 0) part[slot][r] = v;
         }
     } else {

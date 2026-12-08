@@ -2412,6 +2412,49 @@ kernel void kernel_q8_0_to_q8_row(
     }
 }
 
+// Fast 1-simdgroup-per-row Q8_0 -> Q8_ROW pack (4 rows/TG, zero barriers) for cols <= 1024.
+kernel void kernel_q8_0_to_q8_row_sg(
+        constant ds4_q8_row_quant_args & args [[buffer(0)]],
+        device const block_q8_0 * src [[buffer(1)]],
+        device int8_t * dst_q [[buffer(2)]],
+        device float * dst_scale [[buffer(3)]],
+        uint tgpig [[threadgroup_position_in_grid]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint row = tgpig * 4u + (uint)sgitg;
+    if (row >= args.rows) return;
+    const uint cols = args.cols;
+    const uint nb = cols / 32u;
+    device const block_q8_0 * rsrc = src + (uint64_t)row * nb;
+    float local_max = 0.0f;
+    for (uint b = tiisg; b < nb; b += 32u) {
+        const float d = abs(float(rsrc[b].d));
+        int mq = 0;
+        device const char2 * q2 = (device const char2 *)rsrc[b].qs;
+        #pragma unroll
+        for (int c = 0; c < 16; c++) {
+            int2 a = abs(int2(q2[c]));
+            mq = max(mq, max(a.x, a.y));
+        }
+        local_max = max(local_max, d * float(mq));
+    }
+    const float row_max = simd_max(local_max);
+    const float scale = row_max > 0.0f ? (row_max / 127.0f) : 0.0f;
+    const float inv_scale = scale > 0.0f ? (1.0f / scale) : 0.0f;
+    if (tiisg == 0) dst_scale[row] = scale;
+    device int8_t * rdst = dst_q + (uint64_t)row * cols;
+    for (uint b = tiisg; b < nb; b += 32u) {
+        const float ratio = float(rsrc[b].d) * inv_scale;
+        device const char2 * q2 = (device const char2 *)rsrc[b].qs;
+        device char2 * out2 = (device char2 *)(rdst + b * 32u);
+        #pragma unroll
+        for (int c = 0; c < 16; c++) {
+            float2 v = rint(float2(q2[c]) * ratio);
+            out2[c] = char2(clamp(v, -127.0f, 127.0f));
+        }
+    }
+}
+
 static inline void ds4_q4k_scale_min(uint j, device const uchar * q, thread uchar & d, thread uchar & m) {
     if (j < 4u) {
         d = q[j] & 63u;
