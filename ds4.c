@@ -65894,6 +65894,78 @@ static bool qwen4_stream_static_map(const ds4_model *m, const ds4_weights *w, bo
     return ok;
 }
 
+/* Populate the MTP predictor layer's K/V and indexer caches for prompt tokens
+ * pos0 .. pos0 + T - 2 right after a prefill chunk finishes (before decode).
+ * Skips attn_q, attn_output, and MoE so it costs ~1% of prefill time while
+ * preventing blk.40 from attending to zeroed prompt KV slots during decode. */
+static bool qwen4_graph_mtp_prefill_kv(ds4_qwen4_gpu_graph *g, const ds4_model *m, const ds4_weights *w,
+                                       const int *tokens, uint32_t pos0, uint32_t T) {
+    if (!g->mtp_R || T < 2u || pos0 + T > g->ctx_cap) return true;
+    const uint32_t n_kv = T - 1u;
+    const uint32_t E = DS4_N_EMBD, hc = DS4_N_HC, hc_dim = E * hc;
+    const uint32_t il = DS4_N_LAYER - 1u;
+    const ds4_layer_weights *l = &w->layer[il];
+    const uint64_t emb_bytes = (uint64_t)E * sizeof(float);
+    const uint64_t r_bytes = (uint64_t)hc_dim * sizeof(float);
+    const uint64_t cat_stride = (uint64_t)(hc + 1u) * 2u * E * sizeof(float);
+    const uint64_t proj_stride = (uint64_t)(hc + 1u) * E * sizeof(float);
+    uint32_t B_max = (g->cap_tokens * (DS4_N_EXPERT_USED + 1u)) / (3u * (hc + 1u));
+    if (B_max == 0u) return true;
+    if (B_max > 256u) B_max = 256u;
+
+    for (uint32_t t = 0; t < n_kv; t++) {
+        qwen4_ref_row(m, w->token_embd, (uint64_t)tokens[t + 1u], g->host_row + (uint64_t)t * E);
+    }
+    if (!ds4_gpu_tensor_write(g->blk, 0, g->host_row, (uint64_t)n_kv * emb_bytes)) return false;
+
+    if (!glm_graph_begin_commands_if_needed()) return false;
+    bool ok = true;
+    ds4_gpu_tensor *R_save = g->R;
+    for (uint32_t t0 = 0; ok && t0 < n_kv; t0 += B_max) {
+        const uint32_t B = (n_kv - t0 < B_max) ? (n_kv - t0) : B_max;
+        const uint64_t cat_bytes = (uint64_t)B * cat_stride;
+        const uint64_t proj_bytes = (uint64_t)B * proj_stride;
+        ds4_gpu_tensor *cat_buf = ds4_gpu_tensor_view(g->part, 0, cat_bytes);
+        ds4_gpu_tensor *proj_buf = ds4_gpu_tensor_view(g->part, cat_bytes, proj_bytes);
+        ds4_gpu_tensor *R_chunk = ds4_gpu_tensor_view(R_save, (uint64_t)t0 * r_bytes, (uint64_t)B * r_bytes);
+        if (!cat_buf || !proj_buf || !R_chunk) ok = false;
+        for (uint32_t j = 0; ok && j < B; j++) {
+            ds4_gpu_tensor *cat_j = ds4_gpu_tensor_view(cat_buf, (uint64_t)j * cat_stride, cat_stride);
+            ds4_gpu_tensor *e_j = ds4_gpu_tensor_view(g->blk, (uint64_t)(t0 + j) * emb_bytes, emb_bytes);
+            ds4_gpu_tensor *R_j = ds4_gpu_tensor_view(R_save, (uint64_t)(t0 + j) * r_bytes, r_bytes);
+            if (!cat_j || !e_j || !R_j ||
+                !ds4_gpu_qwen4_mtp_stage_tensor(cat_j, e_j, R_j, m->map, m->size,
+                                                l->nextn_enorm->abs_offset, l->nextn_hnorm->abs_offset,
+                                                E, hc, DS4_RMS_EPS)) {
+                ok = false;
+            }
+            ds4_gpu_tensor_free(R_j);
+            ds4_gpu_tensor_free(e_j);
+            ds4_gpu_tensor_free(cat_j);
+        }
+        if (ok) ok = qwen4_gemv(g, proj_buf, m, l->nextn_eh_proj, cat_buf, B * (hc + 1u));
+        for (uint32_t j = 0; ok && j < B; j++) {
+            ds4_gpu_tensor *R_j = ds4_gpu_tensor_view(R_save, (uint64_t)(t0 + j) * r_bytes, r_bytes);
+            ds4_gpu_tensor *proj_j = ds4_gpu_tensor_view(proj_buf, (uint64_t)j * proj_stride, proj_stride);
+            if (!R_j || !proj_j || !ds4_gpu_qwen4_mtp_combine_tensor(R_j, proj_j, E, hc)) ok = false;
+            ds4_gpu_tensor_free(proj_j);
+            ds4_gpu_tensor_free(R_j);
+        }
+        if (ok) {
+            g->R = R_chunk;
+            ok = qwen4_graph_hc_mix(g, m, l->hc_attn_norm, l->hc_attn_down, l->hc_attn_up, NULL, B) &&
+                 qwen4_graph_attention_cache(g, m, l, il, pos0 + t0, B);
+            g->R = R_save;
+        }
+        ds4_gpu_tensor_free(R_chunk);
+        ds4_gpu_tensor_free(proj_buf);
+        ds4_gpu_tensor_free(cat_buf);
+    }
+    if (!ds4_gpu_end_commands()) ok = false;
+    if (ok && pos0 + n_kv > g->mtp_pos) g->mtp_pos = pos0 + n_kv;
+    return ok;
+}
+
 static bool qwen4_graph_forward_tokens(ds4_qwen4_gpu_graph *g, const ds4_model *m, const ds4_weights *w,
                                        const int *tokens, uint32_t T, float *logits_out, bool all_rows) {
     if (!g || T == 0 || T > g->cap_tokens || g->pos + T > g->ctx_cap) return false;
@@ -66034,9 +66106,18 @@ static bool qwen4_graph_forward_tokens(ds4_qwen4_gpu_graph *g, const ds4_model *
         const bool ended = ds4_gpu_end_commands() != 0;
         ok = ok && ended && qwen4_stream_static_map(m, w, g->mtp_R != NULL) && ds4_gpu_begin_commands();
     }
-    if (ok && logits_out && all_rows) {
-        ok = qwen4_graph_hc_mix(g, m, w->output_hc_norm, w->output_hc_down, w->output_hc_up, NULL, T) &&
-             qwen4_gemv(g, g->logits, m, w->output, g->mixed, T);
+    const char *dump_mtp_path = getenv("DS4_QWEN4_DUMP_MTP_DATA");
+    const bool dump_mtp = (dump_mtp_path && dump_mtp_path[0] && T >= 1u);
+    if (ok && (dump_mtp || (logits_out && all_rows))) {
+        ok = qwen4_graph_hc_mix(g, m, w->output_hc_norm, w->output_hc_down, w->output_hc_up, NULL, T);
+        if (ok && logits_out && all_rows) {
+            ok = qwen4_gemv(g, g->logits, m, w->output, g->mixed, T);
+        } else if (ok && logits_out) {
+            ds4_gpu_tensor *last_m = ds4_gpu_tensor_view(g->mixed, (uint64_t)(T - 1u) * DS4_N_EMBD * sizeof(float),
+                                                         (uint64_t)DS4_N_EMBD * sizeof(float));
+            ok = last_m != NULL && qwen4_gemv(g, g->logits, m, w->output, last_m, 1);
+            ds4_gpu_tensor_free(last_m);
+        }
     } else if (ok && logits_out) {
         /* final mixer on the last token only */
         ds4_gpu_tensor *last = ds4_gpu_tensor_view(g->R, (uint64_t)(T - 1u) * hc_dim * sizeof(float),
@@ -66062,6 +66143,30 @@ static bool qwen4_graph_forward_tokens(ds4_qwen4_gpu_graph *g, const ds4_model *
         const uint64_t rows = all_rows ? T : 1u;
         ok = ds4_gpu_tensor_read(g->logits, 0, logits_out, rows * DS4_N_VOCAB * sizeof(float)) != 0;
     }
+    if (ok && dump_mtp) {
+        const uint64_t nR = (uint64_t)T * hc_dim;
+        const uint64_t nH = (uint64_t)T * DS4_N_EMBD;
+        float *bufR = (float *)malloc(nR * sizeof(float));
+        float *bufH = (float *)malloc(nH * sizeof(float));
+        uint16_t *f16R = (uint16_t *)malloc(nR * sizeof(uint16_t));
+        uint16_t *f16H = (uint16_t *)malloc(nH * sizeof(uint16_t));
+        if (bufR && bufH && f16R && f16H &&
+            ds4_gpu_tensor_read(g->R, 0, bufR, nR * sizeof(float)) &&
+            ds4_gpu_tensor_read(g->mixed, 0, bufH, nH * sizeof(float))) {
+            for (uint64_t i = 0; i < nR; i++) { __fp16 v = (__fp16)bufR[i]; memcpy(&f16R[i], &v, 2); }
+            for (uint64_t i = 0; i < nH; i++) { __fp16 v = (__fp16)bufH[i]; memcpy(&f16H[i], &v, 2); }
+            FILE *fp = fopen(dump_mtp_path, "ab");
+            if (fp) {
+                uint32_t hdr[4] = { 0x4D545031u, T, DS4_N_EMBD, DS4_N_HC };
+                fwrite(hdr, sizeof(uint32_t), 4, fp);
+                fwrite(tokens, sizeof(int32_t), T, fp);
+                fwrite(f16R, sizeof(uint16_t), nR, fp);
+                fwrite(f16H, sizeof(uint16_t), nH, fp);
+                fclose(fp);
+            }
+        }
+        free(bufR); free(bufH); free(f16R); free(f16H);
+    }
     if (timing) {
         static double acc[4];
         static int n_calls;
@@ -66071,6 +66176,12 @@ static bool qwen4_graph_forward_tokens(ds4_qwen4_gpu_graph *g, const ds4_model *
                     1e3 * acc[0] / 50, 1e3 * acc[1] / 50, 1e3 * acc[2] / 50, 1e3 * acc[3] / 50);
             memset(acc, 0, sizeof(acc));
         }
+    }
+    const char *no_prefill_kv = getenv("DS4_QWEN4_NO_MTP_PREFILL_KV");
+    if (ok && g->mtp_R && T >= 2u && !g->snap_after_first && !g->exact_verify_rows &&
+        !tree_active && !all_rows &&
+        !(no_prefill_kv && no_prefill_kv[0] && no_prefill_kv[0] != '0')) {
+        ok = qwen4_graph_mtp_prefill_kv(g, m, w, tokens, pos0, T);
     }
     if (ok) g->pos += tree_active ? 2u : T;
     g->tree_branch = false;
