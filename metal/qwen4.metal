@@ -700,6 +700,9 @@ kernel void kernel_qwen4_gdn_scan(
     for (uint i = 0; i < npt; i++) s[i] = srow[i];
 
     for (uint tok = 0; tok < args.n_tokens; tok++) {
+        if (args.pad2 != 0u && tok == 2u) {
+            for (uint i = 0; i < npt; i++) s[i] = snaprow[i];
+        }
         device const float *q = qkv + (uint64_t)tok * conv_dim + kh * D + dk0;
         device const float *k = q + args.n_k_head * D;
         device const float *v = qkv + (uint64_t)tok * conv_dim + 2 * args.n_k_head * D + h * D;
@@ -763,6 +766,9 @@ kernel void kernel_qwen4_gdn_scan_r4(
     for (uint r = 0; r < 4; r++) s[r] = *(device const float4 *)(srow + r * D);
 
     for (uint tok = 0; tok < args.n_tokens; tok++) {
+        if (args.pad2 != 0u && tok == 2u) {
+            for (uint r = 0; r < 4; r++) s[r] = *(device const float4 *)(snaprow + r * D);
+        }
         device const float *base = qkv + (uint64_t)tok * conv_dim;
         const float4 q = *(device const float4 *)(base + kh * D + dk0);
         const float4 k = *(device const float4 *)(base + (args.n_k_head + kh) * D + dk0);
@@ -943,10 +949,15 @@ kernel void kernel_qwen4_ple_conv(
 
     float hist[9];
     for (uint t = 0; t < H; t++) hist[t] = history[t * C + c];
+    const bool w_f16 = (args.weight_f16 & 1u) != 0u;
+    const bool tree_branch = (args.weight_f16 & 2u) != 0u;
     float taps[4];
-    for (uint t = 0; t < K; t++) taps[t] = (args.weight_f16 ? (float)((device const half *)weight)[c * K + t] : ((device const float *)weight)[c * K + t]);
+    for (uint t = 0; t < K; t++) taps[t] = (w_f16 ? (float)((device const half *)weight)[c * K + t] : ((device const float *)weight)[c * K + t]);
 
     for (uint tok = 0; tok < args.n_tokens; tok++) {
+        if (tree_branch && tok == 2u) {
+            for (uint t = 0; t < H; t++) hist[t] = snap_history[t * C + c];
+        }
         const float cur = normed[tok * C + c];
         float acc = taps[K - 1] * cur;
         for (uint k = 0; k + 1 < K; k++) acc += taps[k] * hist[H - (K - 1 - k) * dil];
@@ -1344,7 +1355,10 @@ kernel void kernel_qwen4_idx_block_key(
     threadgroup float row[128];
     for (uint i = 0; i < npt; i++) {
         float acc = 0.0f;
-        for (uint t = 0; t < args.ratio; t++) acc += ik_cache[((uint64_t)b * args.ratio + t) * Di + tiisg * npt + i];
+        for (uint t = 0; t < args.ratio; t++) {
+            const uint src_t = (args.pad0 != 0u && t + 1u == args.ratio) ? (t + 1u) : t;
+            acc += ik_cache[((uint64_t)b * args.ratio + src_t) * Di + tiisg * npt + i];
+        }
         v[i] = acc / (float)args.ratio;
     }
     float ss = 0.0f;
@@ -1359,7 +1373,7 @@ kernel void kernel_qwen4_idx_block_key(
         for (uint i = 0; i < args.n_rot; i++) row[i] = tmp[i];
     }
     simdgroup_barrier(mem_flags::mem_threadgroup);
-    device half *dst = block_key + (uint64_t)b * Di;
+    device half *dst = block_key + (uint64_t)(b + (args.pad0 != 0u ? 1u : 0u)) * Di;
     for (uint i = 0; i < npt; i++) dst[tiisg * npt + i] = (half)row[tiisg * npt + i];
 }
 
@@ -1388,12 +1402,15 @@ kernel void kernel_qwen4_idx_score(
     const uint tok = tgpig.y;
     if (b >= args.n_blocks || tok >= args.n_tokens) return;
     const uint Di = args.idx_dim;
-    const uint visible = (args.pos0 + tok + 1) / args.ratio;
+    const bool is_sib = (args.pad0 != 0xFFFFFFFFu && tok == args.pad0);
+    const uint lpos = is_sib ? (args.pos0 + tok - 1u) : (args.pos0 + tok);
+    const uint visible = (lpos + 1u) / args.ratio;
     if (b >= visible) {
         score[(uint64_t)tok * args.n_blocks + b] = -3.0e38f;
         return;
     }
-    device const half *key = block_key + (uint64_t)b * Di;
+    const uint kb = (is_sib && args.pad1 != 0xFFFFFFFFu && b == args.pad1) ? (b + 1u) : b;
+    device const half *key = block_key + (uint64_t)kb * Di;
     device const float *q = iq + (uint64_t)tok * args.n_idx_head * Di;
     float sum = 0.0f;
     for (uint h = 0; h < args.n_idx_head; h++) {
@@ -1597,16 +1614,21 @@ kernel void kernel_qwen4_idx_expand(
         ushort3 ntg [[threads_per_threadgroup]]) {
     const uint tok = tgpig.x;
     if (tok >= args.n_tokens) return;
-    const uint pos = args.pos0 + tok;
+    const bool is_sib = (args.pad0 != 0xFFFFFFFFu && tok == args.pad0);
+    const uint pos = is_sib ? (args.pos0 + tok - 1u) : (args.pos0 + tok);
     const uint n_blk = args.n_sel_blocks;
     const uint tail_start = ((pos + 1) / args.ratio) * args.ratio;
     device int32_t *dst = sel_tokens + (uint64_t)tok * args.sel_stride;
     device const int32_t *blk = sel_blocks + (uint64_t)tok * n_blk;
     for (uint i = tid; i < n_blk * args.ratio; i += ntg.x) {
-        dst[i] = blk[i / args.ratio] * (int32_t)args.ratio + (int32_t)(i % args.ratio);
+        int32_t tidx = blk[i / args.ratio] * (int32_t)args.ratio + (int32_t)(i % args.ratio);
+        if (is_sib && tidx == (int32_t)pos) tidx = (int32_t)(pos + 1u);
+        dst[i] = tidx;
     }
     for (uint t = tail_start + tid; t <= pos; t += ntg.x) {
-        dst[n_blk * args.ratio + (t - tail_start)] = (int32_t)t;
+        int32_t tidx = (int32_t)t;
+        if (is_sib && tidx == (int32_t)pos) tidx = (int32_t)(pos + 1u);
+        dst[n_blk * args.ratio + (t - tail_start)] = tidx;
     }
     if (tid == 0) n_sel[tok] = n_blk * args.ratio + (pos + 1 - tail_start);
 }
@@ -1663,7 +1685,8 @@ kernel void kernel_qwen4_attn_decode(
     const uint g0 = (uint)sgitg * hps;
     if (g0 >= group) return;
     const uint ng = min(hps, group - g0);
-    const uint n = args.use_sel ? n_sel[tok] : args.pos0 + tok + 1;
+    const bool sib = (args.pad1 != 0u && tok == 2u && !args.use_sel);
+    const uint n = args.use_sel ? n_sel[tok] : (sib ? (args.pos0 + 2u) : (args.pos0 + tok + 1u));
     const uint split_basis = args.use_sel ? args.sel_stride : n;
     const uint row_splits = args.exact_rows
         ? min((split_basis + 31u) / 32u, args.n_splits)
@@ -1690,7 +1713,7 @@ kernel void kernel_qwen4_attn_decode(
         for (uint i = 0; i < NPT; i++) acc[g][i] = 0.0f;
     }
     for (uint idx = k0; idx < k1; idx++) {
-        const uint p = args.use_sel ? (uint)sel[idx] : idx;
+        const uint p = args.use_sel ? (uint)sel[idx] : ((sib && idx == args.pos0 + 1u) ? (args.pos0 + 2u) : idx);
         device const half *kr = k_cache + ((uint64_t)p * Hkv + kvh) * D + tiisg * NPT;
         device const half *vr = v_cache + ((uint64_t)p * Hkv + kvh) * D + tiisg * NPT;
         float kv[NPT], vv[NPT];
@@ -1748,7 +1771,8 @@ kernel void kernel_qwen4_attn_merge(
     constexpr uint D = NPT * 32;
     const uint group = H / Hkv;
     const uint kvh = h / group, g = h % group;
-    const uint split_basis = args.use_sel ? args.sel_stride : args.pos0 + tok + 1;
+    const uint ltok = (args.pad1 != 0u && tok == 2u && !args.use_sel) ? 1u : tok;
+    const uint split_basis = args.use_sel ? args.sel_stride : args.pos0 + ltok + 1;
     const uint row_splits = args.exact_rows
         ? min((split_basis + 31u) / 32u, args.n_splits)
         : args.n_splits;
@@ -1811,7 +1835,8 @@ kernel void kernel_qwen4_attn_merge_wide(
     const uint H = args.n_head, Hkv = args.n_head_kv;
     const uint group = H / Hkv;
     const uint kvh = h / group, g = h % group;
-    const uint split_basis = args.use_sel ? args.sel_stride : args.pos0 + tok + 1;
+    const uint ltok = (args.pad1 != 0u && tok == 2u && !args.use_sel) ? 1u : tok;
+    const uint split_basis = args.use_sel ? args.sel_stride : args.pos0 + ltok + 1;
     const uint row_splits = args.exact_rows
         ? min((split_basis + 31u) / 32u, args.n_splits)
         : args.n_splits;
@@ -4301,9 +4326,10 @@ kernel void kernel_qwen4_gdn_front(
             const uint grp = cl / D, i = cl - grp * D;
             const uint c = (grp == 0 ? h * D : grp == 1 ? Hk * D + h * D : 2 * Hk * D + (h + (grp - 2) * Hk) * D) + i;
             const float raw = row[c];
+            device const float *st_src = (args.pad2 != 0u && tok == 2u) ? snap_state : state;
             float acc = conv_w[c * K + K - 1] * raw;
-            for (uint t = 0; t + 1 < K; t++) acc += conv_w[c * K + t] * state[t * C + c];
-            for (uint t = 0; t + 2 < K; t++) state[t * C + c] = state[(t + 1) * C + c];
+            for (uint t = 0; t + 1 < K; t++) acc += conv_w[c * K + t] * st_src[t * C + c];
+            for (uint t = 0; t + 2 < K; t++) state[t * C + c] = st_src[(t + 1) * C + c];
             state[(K - 2) * C + c] = raw;
             row[c] = qwen4_silu(acc);
             if (tok == args.snap_tok) {

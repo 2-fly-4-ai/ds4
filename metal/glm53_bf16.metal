@@ -149,6 +149,15 @@ kernel glm53_mul_mm_bf16_t kernel_mul_mm<
         glm53_bf16_block16, 1, glm53_dequantize_bf16,
         half, half4x4, float, float2x4>;
 
+#if defined(DS4_METAL_HAS_TENSOR)
+template [[host_name("kernel_mul_mm_bf16_f32_nax_direct_rhs")]]
+kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<32,  half, half4x4, glm53_bf16_block16, 1, glm53_dequantize_bf16, float, float4x4, float>;
+template [[host_name("kernel_mul_mm_bf16_f32_nax_direct_rhs_n64")]]
+kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<64,  half, half4x4, glm53_bf16_block16, 1, glm53_dequantize_bf16, float, float4x4, float>;
+template [[host_name("kernel_mul_mm_bf16_f32_nax_direct_rhs_n128")]]
+kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<128, half, half4x4, glm53_bf16_block16, 1, glm53_dequantize_bf16, float, float4x4, float>;
+#endif
+
 // One-time F32 -> BF16 conversion of a GLM-5.3-Flash layer's router
 // projection so the prefill router can run on the tuned BF16 tensor-unit
 // matmul.  Round-to-nearest even on the discarded low half; router weights

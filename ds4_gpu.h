@@ -4024,6 +4024,7 @@ int ds4_gpu_qwen4_mtp_stage_tensor(
         uint32_t n_embd, uint32_t n_hc, float eps);
 int ds4_gpu_qwen4_mtp_combine_tensor(
         ds4_gpu_tensor *R_out, const ds4_gpu_tensor *proj, uint32_t n_embd, uint32_t n_hc);
+void ds4_gpu_qwen4_set_tree_branch(int enable, uint32_t sibling_row, uint32_t alt_block);
 
 #ifdef __cplusplus
 }

@@ -147,13 +147,19 @@ typedef struct {
     uint64_t       row_start;
     uint64_t       row_end;
     uint64_t       cols;
+    double         sig_sum;
+    double         err_sum;
+    double         worst_row_snr;
 } conv_job;
 
 static void *conv_worker(void *arg) {
-    const conv_job *j = (const conv_job *)arg;
+    conv_job *j = (conv_job *)arg;
     const uint64_t cols = j->cols;
     const uint64_t nb = cols / 32u;
     const uint64_t src_rb = nb * 34u;
+    double sig_sum = 0.0;
+    double err_sum = 0.0;
+    double worst_row_snr = 1e9;
     for (uint64_t r = j->row_start; r < j->row_end; r++) {
         const uint8_t *rb = j->src + r * src_rb;
         float rmax = 0.0f;
@@ -171,30 +177,100 @@ static void *conv_worker(void *arg) {
         }
         const float sc = rmax > 0.0f ? (rmax / 127.0f) : 0.0f;
         const float inv = sc > 0.0f ? (1.0f / sc) : 0.0f;
-        j->dst_sc[r] = sc;
-        int8_t *out = j->dst_q + r * cols;
+        if (j->dst_sc) j->dst_sc[r] = sc;
+        int8_t *out = j->dst_q ? (j->dst_q + r * cols) : NULL;
+        double rsig = 0.0, rerr = 0.0;
         for (uint64_t b = 0; b < nb; b++) {
             const uint8_t *blk = rb + b * 34u;
-            const float ratio = fp16_to_f32(rd_u16(blk)) * inv;
+            const float d = fp16_to_f32(rd_u16(blk));
+            const float ratio = d * inv;
             const int8_t *qs = (const int8_t *)(blk + 2);
-            int8_t *ob = out + b * 32u;
+            int8_t *ob = out ? (out + b * 32u) : NULL;
             for (int i = 0; i < 32; i++) {
+                float orig = (float)qs[i] * d;
                 float v = rintf((float)qs[i] * ratio);
                 if (v < -127.0f) v = -127.0f;
                 if (v >  127.0f) v =  127.0f;
-                ob[i] = (int8_t)v;
+                int8_t q = (int8_t)v;
+                if (ob) ob[i] = q;
+                if (!out) {
+                    float diff = orig - (float)q * sc;
+                    rsig += (double)orig * (double)orig;
+                    rerr += (double)diff * (double)diff;
+                }
+            }
+        }
+        if (!out) {
+            sig_sum += rsig;
+            err_sum += rerr;
+            if (rsig > 1e-12 && rerr > 0.0) {
+                double rsnr = 10.0 * log10(rsig / rerr);
+                if (rsnr < worst_row_snr) worst_row_snr = rsnr;
             }
         }
     }
+    j->sig_sum = sig_sum;
+    j->err_sum = err_sum;
+    j->worst_row_snr = worst_row_snr;
     return NULL;
 }
 
+static double measure_tensor_snr(const uint8_t *src_ptr, uint64_t n_rows, uint64_t cols, double *worst_row_out) {
+    const int n_threads = 10;
+    pthread_t th[10];
+    conv_job jobs[10];
+    for (int t = 0; t < n_threads; t++) {
+        memset(&jobs[t], 0, sizeof(jobs[t]));
+        jobs[t].src = src_ptr;
+        jobs[t].row_start = (n_rows * (uint64_t)t) / (uint64_t)n_threads;
+        jobs[t].row_end   = (n_rows * (uint64_t)(t + 1)) / (uint64_t)n_threads;
+        jobs[t].cols = cols;
+        pthread_create(&th[t], NULL, conv_worker, &jobs[t]);
+    }
+    double sig = 0.0, err = 0.0, worst = 1e9;
+    for (int t = 0; t < n_threads; t++) {
+        pthread_join(th[t], NULL);
+        sig += jobs[t].sig_sum;
+        err += jobs[t].err_sum;
+        if (jobs[t].worst_row_snr < worst) worst = jobs[t].worst_row_snr;
+    }
+    if (worst_row_out) *worst_row_out = worst;
+    if (err <= 0.0) return 99.0;
+    return 10.0 * log10(sig / err);
+}
+
+static int is_dense_q8_candidate(const tensor_rec *r) {
+    if (r->src_type != DS4_TENSOR_Q8_0 || r->ndim != 2) return 0;
+    if ((r->dims[0] % 64u) != 0 || (r->dims[1] % 64u) != 0) return 0;
+    if (strcmp(r->name, "token_embd.weight") == 0 || strcmp(r->name, "output.weight") == 0) return 0;
+    if (strstr(r->name, "embed") != NULL) return 0;
+    return 1;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3) {
-        fprintf(stderr, "usage: %s input.gguf output.gguf\n", argv[0]);
+    int analyze_snr = 0;
+    int include_dense = 0;
+    double snr_min = 38.0;
+    const char *in_path = NULL;
+    const char *out_path = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--analyze-snr") == 0) {
+            analyze_snr = 1;
+        } else if (strcmp(argv[i], "--dense") == 0) {
+            include_dense = 1;
+        } else if (strcmp(argv[i], "--snr-min") == 0 && i + 1 < argc) {
+            snr_min = atof(argv[++i]);
+        } else if (!in_path) {
+            in_path = argv[i];
+        } else if (!out_path) {
+            out_path = argv[i];
+        }
+    }
+    if (!in_path || (!analyze_snr && !out_path)) {
+        fprintf(stderr, "usage: %s [--analyze-snr] [--dense] [--snr-min dB] input.gguf [output.gguf]\n", argv[0]);
         return 1;
     }
-    int ifd = open(argv[1], O_RDONLY);
+    int ifd = open(in_path, O_RDONLY);
     if (ifd < 0) { perror("open input"); return 1; }
     struct stat st;
     if (fstat(ifd, &st) != 0) { perror("fstat"); return 1; }
@@ -222,8 +298,6 @@ int main(int argc, char **argv) {
     const uint64_t kv_end = off;
 
     tensor_rec *recs = (tensor_rec *)calloc(n_tensors, sizeof(*recs));
-    uint64_t dst_rel = 0;
-    uint64_t n_conv = 0;
     for (uint64_t i = 0; i < n_tensors; i++) {
         tensor_rec *r = &recs[i];
         const uint64_t nl = rd_u64(mm + off); off += 8;
@@ -240,11 +314,74 @@ int main(int argc, char **argv) {
         r->src_type = rd_u32(mm + off); off += 4;
         r->src_rel_off = rd_u64(mm + off); off += 8;
         r->src_bytes = type_nbytes(r->src_type, r->elements);
-        r->convert = (r->src_type == DS4_TENSOR_Q8_0 && r->ndim == 3 &&
+    }
+    const uint64_t src_data_pos = align_up(off, alignment);
+    const uint64_t dst_data_pos = align_up(off, alignment);
+
+    if (analyze_snr) {
+        typedef struct { char suf[64]; int cnt; double min_snr, sum_snr, max_snr, min_wrow; uint64_t bytes; } grp_t;
+        grp_t grps[64]; int ng = 0;
+        for (uint64_t i = 0; i < n_tensors; i++) {
+            const tensor_rec *r = &recs[i];
+            if (r->src_type != DS4_TENSOR_Q8_0 || (r->dims[0] % 32u) != 0) continue;
+            const uint64_t cols = r->dims[0];
+            const uint64_t n_rows = r->elements / cols;
+            double wrow = 0.0;
+            double snr = measure_tensor_snr(mm + src_data_pos + r->src_rel_off, n_rows, cols, &wrow);
+            const char *dot = strchr(r->name, '.');
+            const char *suf = r->name;
+            if (strncmp(r->name, "blk.", 4) == 0 && dot) {
+                const char *dot2 = strchr(dot + 1, '.');
+                if (dot2) suf = dot2 + 1;
+            }
+            int gi = -1;
+            for (int k = 0; k < ng; k++) if (strcmp(grps[k].suf, suf) == 0) { gi = k; break; }
+            if (gi < 0 && ng < 64) {
+                gi = ng++;
+                snprintf(grps[gi].suf, sizeof(grps[gi].suf), "%s", suf);
+                grps[gi].cnt = 0; grps[gi].min_snr = 1e9; grps[gi].sum_snr = 0.0;
+                grps[gi].max_snr = -1e9; grps[gi].min_wrow = 1e9; grps[gi].bytes = 0;
+            }
+            if (gi >= 0) {
+                grps[gi].cnt++;
+                grps[gi].sum_snr += snr;
+                if (snr < grps[gi].min_snr) grps[gi].min_snr = snr;
+                if (snr > grps[gi].max_snr) grps[gi].max_snr = snr;
+                if (wrow < grps[gi].min_wrow) grps[gi].min_wrow = wrow;
+                grps[gi].bytes += r->src_bytes;
+            }
+        }
+        printf("%-32s %4s %9s %9s %9s %9s %8s\n", "tensor_group", "cnt", "min_dB", "avg_dB", "max_dB", "wrow_dB", "GiB");
+        for (int k = 0; k < ng; k++) {
+            printf("%-32s %4d %9.2f %9.2f %9.2f %9.2f %8.3f\n",
+                   grps[k].suf, grps[k].cnt, grps[k].min_snr,
+                   grps[k].sum_snr / grps[k].cnt, grps[k].max_snr,
+                   grps[k].min_wrow, (double)grps[k].bytes / 1073741824.0);
+        }
+        for (uint64_t i = 0; i < n_tensors; i++) free(recs[i].name);
+        free(recs); munmap((void *)mm, fsize); close(ifd);
+        return 0;
+    }
+
+    uint64_t dst_rel = 0;
+    uint64_t n_conv = 0;
+    for (uint64_t i = 0; i < n_tensors; i++) {
+        tensor_rec *r = &recs[i];
+        int is_moe = (r->src_type == DS4_TENSOR_Q8_0 && r->ndim == 3 &&
                       (r->dims[0] % 32u) == 0 &&
                       (ends_with(r->name, ".ffn_gate_exps.weight") ||
                        ends_with(r->name, ".ffn_up_exps.weight") ||
                        ends_with(r->name, ".ffn_down_exps.weight")));
+        int is_dense = include_dense && is_dense_q8_candidate(r);
+        if (is_dense) {
+            const uint64_t cols = r->dims[0];
+            const uint64_t n_rows = r->elements / cols;
+            double snr = measure_tensor_snr(mm + src_data_pos + r->src_rel_off, n_rows, cols, NULL);
+            if (snr < snr_min) {
+                is_dense = 0;
+            }
+        }
+        r->convert = is_moe || is_dense;
         if (r->convert) {
             const uint64_t n_rows = r->elements / r->dims[0];
             r->dst_type = DS4_TENSOR_Q8_ROW;
@@ -258,12 +395,10 @@ int main(int argc, char **argv) {
         r->dst_rel_off = dst_rel;
         dst_rel += r->dst_bytes;
     }
-    const uint64_t src_data_pos = align_up(off, alignment);
-    const uint64_t dst_data_pos = align_up(off, alignment);
-    fprintf(stderr, "Converting %llu/%llu routed MoE tensors to native Q8_ROW (alignment=%llu)\n",
-            (unsigned long long)n_conv, (unsigned long long)n_tensors, (unsigned long long)alignment);
+    fprintf(stderr, "Converting %llu/%llu tensors to native Q8_ROW (dense=%d snr_min=%.1f dB alignment=%llu)\n",
+            (unsigned long long)n_conv, (unsigned long long)n_tensors, include_dense, snr_min, (unsigned long long)alignment);
 
-    int ofd = open(argv[2], O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    int ofd = open(out_path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     if (ofd < 0) { perror("open output"); return 1; }
 
     /* Write header + KV verbatim */

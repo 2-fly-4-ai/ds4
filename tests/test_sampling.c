@@ -384,6 +384,38 @@ static void check_speculative_distribution(void) {
            (double)counts5[2] / trials,
            (double)counts5[3] / trials,
            (double)counts5[4] / trials);
+
+    /* Top-2 without-replacement tree residual cascade exactness test:
+     * marginal distribution must equal target5 identically while branch-1
+     * recovers rejected step-1 draws. */
+    uint32_t counts_tree[5] = {0};
+    uint32_t win0 = 0, win1 = 0;
+    rng = 0x91e4f02ab7c83519ULL;
+    for (uint32_t i = 0; i < trials; i++) {
+        int winner = -1;
+        const int token = ds4_test_speculative_tree2_sample(
+            target5, 5, draft3, 3, 1.0f, 0, 1.0f, 0.0f, &rng, &winner);
+        CHECK(token >= 0 && token < 5, "tree2 sample token %d", token);
+        if (token >= 0 && token < 5) counts_tree[token]++;
+        if (winner == 0) win0++;
+        else if (winner == 1) win1++;
+    }
+    for (uint32_t i = 0; i < 5; i++) {
+        const float observed = (float)counts_tree[i] / (float)trials;
+        CHECK(fabsf(observed - expected5[i]) < 0.006f,
+              "tree2 token=%u observed=%.6f expected=%.6f",
+              i, observed, expected5[i]);
+    }
+    CHECK(win1 > 0, "tree2 branch-1 should accept some rejected step-1 draws");
+    printf("tree2 speculative distribution: %.4f %.4f %.4f %.4f %.4f (accept=%.2f%%: b0=%.2f%% b1=%.2f%%)\n",
+           (double)counts_tree[0] / trials,
+           (double)counts_tree[1] / trials,
+           (double)counts_tree[2] / trials,
+           (double)counts_tree[3] / trials,
+           (double)counts_tree[4] / trials,
+           100.0 * (double)(win0 + win1) / trials,
+           100.0 * (double)win0 / trials,
+           100.0 * (double)win1 / trials);
 }
 
 int main(void) {
