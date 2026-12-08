@@ -125,7 +125,7 @@ def model_profiles() -> Dict[str, Profile]:
             [], disk_kv=False),
         "qwen27-q8": Profile(
             "qwen", 131072,
-            str(GGUF / "qwen-small-quality" / "Qwen3.8-27B-Q8_0.gguf"),
+            str(GGUF / "qwen-small-quality" / "Qwen3.8-27B-DS4-Q8_ROW.gguf"),
             [], disk_kv=False, mtp_head=str(qwen_mtp)),
         "qwen27-q4": Profile(
             "qwen", 131072,
