@@ -92,6 +92,7 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         for name in ("qwen4-35b", "qwen4-35b-vision"):
             profile = self.profiles[name]
             self.assertEqual(profile.model_id, "qwen4-35b-a3b")
+            self.assertEqual(Path(profile.model).name, "Qwen4-35B-A3B-Uncensored-DS4-Q8_ROW_MOE.gguf")
             command = self.supervisor._worker_command(profile)
             self.assertIn("--mtp", command)
             self.assertIn("--mtp-exact-sampling", command)

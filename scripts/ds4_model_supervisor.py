@@ -41,7 +41,7 @@ def model_profiles() -> Dict[str, Profile]:
     qwen_next = GGUF / "qwen38-q4k-tensor" / "Qwen3.8-Flash-Next-Q4KImatrixExperts-MXFP4Down-BF16Emb-BF16Control-Q8GDN-Q8QSA-Q8Shared-Q8Out-MTP.gguf"
     qwen_ple = GGUF / "qwen38-q4k-tensor" / "Qwen3.8-Flash-Next-PLE-Q4_1.gguf"
     qwen_vision = GGUF / "mmproj-Qwen3.8-Flash-Next-F16.gguf"
-    qwen4_35b = GGUF / "qwen4-35b-uncensored" / "Qwen4-35B-A3B-Uncensored-DS4-Q8_0.gguf"
+    qwen4_35b = GGUF / "qwen4-35b-uncensored" / "Qwen4-35B-A3B-Uncensored-DS4-Q8_ROW_MOE.gguf"
     qwen4_35b_vision = GGUF / "qwen4-35b-uncensored" / "mmproj-Qwen4-35B-A3B-Uncensored-F16.gguf"
     qwen_next_env = (
         ("DS4_QWEN4_MOE_MM_NAX", "2"),
