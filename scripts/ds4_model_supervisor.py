@@ -121,7 +121,7 @@ def model_profiles() -> Dict[str, Profile]:
         # allocation-tested 128K window to retain working-memory headroom.
         "qwen35": Profile(
             "qwen", 262144,
-            str(GGUF / "qwen-small-quality" / "35b-mtp" / "Qwen3.6-35B-A3B-Q8_0.gguf"),
+            str(GGUF / "qwen-small-quality" / "35b-mtp" / "Qwen3.6-35B-A3B-DS4-Q8_ROW_MOE.gguf"),
             [], disk_kv=False),
         "qwen27-q8": Profile(
             "qwen", 131072,
