@@ -1996,7 +1996,53 @@ static void test_qwen4_argmax(void) {
                    !ds4_gpu_qwen4_argmax_tensor(out, tmp, x, n + 1u), "argmax rejects invalid sizes");
         ds4_gpu_tensor_free(out); ds4_gpu_tensor_free(tmp); ds4_gpu_tensor_free(x); free(v);
     }
-    printf("Qwen predictor argmax: CPU indices, ties, special values and guards passed\n");
+    /* GLM-5.3 GPU top-2 kernel: exact parity on best_id, best_v, second_v (ties, NaN, sizes). */
+    const uint32_t t2_sizes[] = { 1u, 2u, 31u, 4096u, 4097u, 151552u };
+    for (size_t si = 0; si < sizeof(t2_sizes) / sizeof(t2_sizes[0]); si++) {
+        const uint32_t n = t2_sizes[si];
+        const uint32_t chunks = (n + 4095u) / 4096u;
+        float *v = malloc((size_t)n * sizeof(float));
+        require_ok(v != NULL, "glm top2 host alloc");
+        ds4_gpu_tensor *x = ds4_gpu_tensor_alloc((uint64_t)n * sizeof(float));
+        ds4_gpu_tensor *tmp = ds4_gpu_tensor_alloc((uint64_t)chunks * 16u);
+        ds4_gpu_tensor *out = ds4_gpu_tensor_alloc(16u);
+        require_ok(x && tmp && out, "glm top2 gpu alloc");
+        for (int mode = 0; mode < 3; mode++) {
+            uint64_t st = 0x517cc1b727220a95ull ^ ((uint64_t)n * 31u + (uint64_t)mode * 131u);
+            for (uint32_t j = 0; j < n; j++) {
+                st = st * 6364136223846793005ull + 1442695040888963407ull;
+                v[j] = (float)((int32_t)(st >> 40) - (1 << 23)) * 1.0e-5f;
+            }
+            if (mode == 1 && n >= 2u) {
+                v[0] = 42.5f; v[n - 1u] = 42.5f; /* exact tie */
+            } else if (mode == 2 && n >= 4u) {
+                const uint32_t qnan = 0x7fc00000u;
+                memcpy(v + 1, &qnan, sizeof(qnan));
+                v[2] = -9999.0f; v[n - 2u] = 100.25f; v[n - 1u] = 99.75f;
+            }
+            int32_t exp_id = 0;
+            float exp_b = -3.40282347e+38f, exp_s = -3.40282347e+38f;
+            for (uint32_t j = 0; j < n; j++) {
+                uint32_t bits; memcpy(&bits, v + j, sizeof(bits));
+                if ((bits & 0x7fffffffu) > 0x7f800000u) continue;
+                if (v[j] > exp_b) { exp_s = exp_b; exp_b = v[j]; exp_id = (int32_t)j; }
+                else if (v[j] > exp_s) { exp_s = v[j]; }
+            }
+            struct { float best_v, second_v; int32_t best_id, pad; } got = {0};
+            require_ok(ds4_gpu_tensor_write(x, 0, v, (uint64_t)n * sizeof(float)) &&
+                       ds4_gpu_begin_commands() &&
+                       ds4_gpu_glm53_top2_tensor(out, tmp, x, n) &&
+                       ds4_gpu_end_commands() &&
+                       ds4_gpu_tensor_read(out, 0, &got, sizeof(got)), "glm top2 dispatch");
+            if (got.best_id != exp_id || got.best_v != exp_b || got.second_v != exp_s) {
+                fprintf(stderr, "FAIL glm top2 n=%u mode=%d: got (id=%d b=%.8g s=%.8g) exp (id=%d b=%.8g s=%.8g)\n",
+                        n, mode, got.best_id, got.best_v, got.second_v, exp_id, exp_b, exp_s);
+                exit(1);
+            }
+        }
+        ds4_gpu_tensor_free(out); ds4_gpu_tensor_free(tmp); ds4_gpu_tensor_free(x); free(v);
+    }
+    printf("Qwen predictor argmax + GLM top2: CPU indices, ties, special values and guards passed\n");
 }
 
 static void check_exact_bits(const char *label, const ds4_gpu_tensor *a, const ds4_gpu_tensor *b, uint64_t n) {

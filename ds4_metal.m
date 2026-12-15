@@ -52940,6 +52940,41 @@ int ds4_gpu_glm53_mtp_stage_batch_tensor(
     }
 }
 
+int ds4_gpu_glm53_top2_tensor(
+        ds4_gpu_tensor *out_slot, ds4_gpu_tensor *scratch,
+        const ds4_gpu_tensor *logits, uint32_t n_vocab) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    if (!out_slot || !scratch || !logits || n_vocab == 0 || n_vocab > INT32_MAX) return 0;
+    const uint32_t chunks = (n_vocab + 4095u) / 4096u;
+    if (!glm53_gpu_tensor_has(logits, n_vocab, sizeof(float)) ||
+        ds4_gpu_tensor_bytes(scratch) < (uint64_t)chunks * 16u ||
+        ds4_gpu_tensor_bytes(out_slot) < 16u) {
+        return 0;
+    }
+    @autoreleasepool {
+        id<MTLComputePipelineState> pipeline = ds4_gpu_get_pipeline("kernel_glm53_top2");
+        if (!pipeline) return 0;
+        struct { uint32_t n, finish; } args = { n_vocab, 0u };
+        int owned = 0;
+        id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+        if (!cb) return 0;
+        id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+        [enc setComputePipelineState:pipeline];
+        [enc setBytes:&args length:sizeof(args) atIndex:0];
+        [enc setBuffer:ds4_gpu_tensor_buffer(logits) offset:ds4_gpu_tensor_offset(logits) atIndex:1];
+        [enc setBuffer:ds4_gpu_tensor_buffer(scratch) offset:ds4_gpu_tensor_offset(scratch) atIndex:2];
+        [enc setBuffer:ds4_gpu_tensor_buffer(out_slot) offset:ds4_gpu_tensor_offset(out_slot) atIndex:3];
+        [enc dispatchThreadgroups:MTLSizeMake(chunks, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
+        args.n = chunks;
+        args.finish = 1u;
+        [enc setBytes:&args length:sizeof(args) atIndex:0];
+        [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        ds4_gpu_end_compute_encoder(cb, enc);
+        return ds4_gpu_finish_command_buffer(cb, owned, "GLM53 top2");
+    }
+}
+
 int ds4_gpu_qwen4_gdn_front_tensor(
         ds4_gpu_tensor *qkv, ds4_gpu_tensor *state, const ds4_gpu_tensor *mixed,
         ds4_gpu_tensor *ga, ds4_gpu_tensor *gb,

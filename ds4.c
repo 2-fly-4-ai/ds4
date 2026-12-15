@@ -21695,9 +21695,8 @@ static int qwen_mtp_draft_one_metal(float *logits_out, int *tok_out, float *hidd
         if (ok && !qwen_gpu_matmul(g_mtp_pool.logits, head, mtp->draft_lm_head, n_embd, draft_out_dim, g_mtp_pool.normed, 1)) ok = 0;
         if (ok && tok_out && !ds4_gpu_indexer_topk_tensor(g_mtp_pool.argmax, g_mtp_pool.logits, QWEN_MTP_DRAFT_REAL, 1, 1)) ok = 0;
     } else {
-        if (ok && !ds4_gpu_matmul_quant_tensor(g_mtp_pool.logits, base_map, base_size, base_weights->output->abs_offset,
-                                               base_weights->output->type, n_embd, n_vocab,
-                                               g_mtp_pool.normed, 1)) ok = 0;
+        if (ok && !qwen_gpu_matmul(g_mtp_pool.logits, model, base_weights->output,
+                                   n_embd, n_vocab, g_mtp_pool.normed, 1)) ok = 0;
         if (ok && tok_out && !ds4_gpu_indexer_topk_tensor(g_mtp_pool.argmax, g_mtp_pool.logits, n_vocab, 1, 1)) ok = 0;
     }
 
@@ -21827,6 +21826,121 @@ static int qwen_mtp_draft_one_metal(float *logits_out, int *tok_out, float *hidd
 }
 
 __attribute__((unused))
+static bool qwen_mtp_has_block(const qwen_mtp_weights_t *mtp) {
+    return mtp && !(getenv("DS4_QWEN_MTP_NO_BLOCK") && getenv("DS4_QWEN_MTP_NO_BLOCK")[0] != '0') &&
+           mtp->attn_norm && mtp->attn_q && mtp->attn_k && mtp->attn_v &&
+           mtp->attn_out && mtp->ffn_norm &&
+           ((mtp->ffn_gate && mtp->ffn_up && mtp->ffn_down) || mtp->moe.ffn_gate_inp);
+}
+
+/* Fast batched K/V-only prompt prefill for Qwen3.6/3.8 transformer-block MTP
+ * heads: populates g_mtp_pool.k_cache / v_cache for positions pos0..pos0+n_tok-1
+ * in a single command buffer while skipping attn_out, FFN/MoE, and output head. */
+static int qwen_mtp_prefill_kv_chunk_metal(
+        const ds4_model          *model,
+        const ds4_weights        *base_weights,
+        const qwen_mtp_weights_t *mtp,
+        const float              *hidden_rows,
+        const int                *next_tokens,
+        uint32_t                  pos0,
+        uint32_t                  n_tok) {
+    if (n_tok == 0) return 1;
+    if (!qwen_mtp_is_valid(mtp) || !qwen_mtp_has_block(mtp)) return 1;
+    if (!qwen_mtp_metal_ensure_pool() || !g_qwen_pool.inited) return 0;
+    if (pos0 + n_tok > g_mtp_pool.kv_cap || n_tok > g_qwen_pool.batch_cap) return 0;
+    if (!base_weights || !base_weights->token_embd) return 0;
+
+    const ds4_model *head = qwen_mtp_src(mtp, model);
+    const void *map = head->map;
+    const uint64_t map_size = head->size;
+    const void *base_map = model->map;
+    const uint64_t base_size = model->size;
+    const uint32_t n_embd = DS4_N_EMBD, n_vocab = DS4_N_VOCAB;
+    const uint32_t n_head = DS4_N_HEAD, n_head_kv = DS4_N_HEAD_KV, head_dim = 256u;
+    const uint64_t q_out = mtp->attn_q->dim[1];
+    const uint32_t gated_q = (q_out == (uint64_t)n_head * head_dim * 2u) ? 1u : 0u;
+    const uint64_t kv_dim = (uint64_t)n_head_kv * head_dim;
+    const uint64_t emb_bytes = (uint64_t)n_embd * sizeof(float);
+
+    ds4_gpu_tensor *concat_batch = NULL;
+    if (mtp->eh_proj) {
+        concat_batch = ds4_gpu_tensor_alloc((uint64_t)n_tok * 2u * emb_bytes);
+        if (!concat_batch) return 0;
+    }
+
+    pthread_mutex_lock(&g_mtp_pool.mu);
+    int ok = ds4_gpu_tensor_write(g_qwen_pool.batch_cur, 0, hidden_rows,
+                                  (uint64_t)n_tok * emb_bytes);
+    if (ok && !ds4_gpu_begin_commands()) ok = 0;
+
+    /* Stage enorm(embed(next_tokens[t])) and hnorm(output_norm(hidden[t])). */
+    for (uint32_t t = 0; ok && t < n_tok; t++) {
+        ds4_gpu_tensor *h_row = ds4_gpu_tensor_view(g_qwen_pool.batch_cur,
+                                                    (uint64_t)t * emb_bytes, emb_bytes);
+        ds4_gpu_tensor *e_dst = concat_batch
+            ? ds4_gpu_tensor_view(concat_batch, (uint64_t)t * 2u * emb_bytes, emb_bytes)
+            : ds4_gpu_tensor_view(g_qwen_pool.batch_normed, (uint64_t)t * emb_bytes, emb_bytes);
+        ds4_gpu_tensor *h_dst = concat_batch
+            ? ds4_gpu_tensor_view(concat_batch, ((uint64_t)t * 2u + 1u) * emb_bytes, emb_bytes)
+            : ds4_gpu_tensor_view(g_qwen_pool.batch_attn_out, (uint64_t)t * emb_bytes, emb_bytes);
+        if (!h_row || !e_dst || !h_dst) ok = 0;
+        if (ok && !ds4_gpu_embed_token_quant_tensor(g_mtp_pool.e_emb, base_map, base_size,
+                                                    base_weights->token_embd->abs_offset,
+                                                    base_weights->token_embd->type,
+                                                    n_vocab, next_tokens[t], n_embd)) ok = 0;
+        if (ok && !ds4_gpu_rms_norm_weight_tensor(e_dst, g_mtp_pool.e_emb, map, map_size,
+                                                  mtp->enorm->abs_offset, n_embd, 1e-6f)) ok = 0;
+        if (ok && qwen_mtp_target_norm_on() && base_weights->output_norm) {
+            if (!ds4_gpu_rms_norm_weight_tensor(g_mtp_pool.fused, h_row, base_map, base_size,
+                                                base_weights->output_norm->abs_offset, n_embd, 1e-6f)) ok = 0;
+            if (ok && !ds4_gpu_rms_norm_weight_tensor(h_dst, g_mtp_pool.fused, map, map_size,
+                                                      mtp->hnorm->abs_offset, n_embd, 1e-6f)) ok = 0;
+        } else if (ok && !ds4_gpu_rms_norm_weight_tensor(h_dst, h_row, map, map_size,
+                                                         mtp->hnorm->abs_offset, n_embd, 1e-6f)) ok = 0;
+        ds4_gpu_tensor_free(h_row);
+        ds4_gpu_tensor_free(e_dst);
+        ds4_gpu_tensor_free(h_dst);
+    }
+
+    if (ok && mtp->eh_proj) {
+        if (!qwen_gpu_matmul(g_qwen_pool.batch_cur, head, mtp->eh_proj,
+                             2u * n_embd, n_embd, concat_batch, n_tok)) ok = 0;
+    } else if (ok) {
+        if (!qwen_gpu_matmul(g_qwen_pool.batch_cur, head, mtp->e_proj,
+                             n_embd, n_embd, g_qwen_pool.batch_normed, n_tok)) ok = 0;
+        if (ok && !qwen_gpu_matmul(g_qwen_pool.batch_normed, head, mtp->h_proj,
+                                   n_embd, n_embd, g_qwen_pool.batch_attn_out, n_tok)) ok = 0;
+        if (ok && !ds4_gpu_add_tensor(g_qwen_pool.batch_cur, g_qwen_pool.batch_cur,
+                                      g_qwen_pool.batch_normed, (uint64_t)n_tok * n_embd)) ok = 0;
+    }
+
+    if (ok && !ds4_gpu_rms_norm_weight_rows_tensor(g_qwen_pool.batch_normed, g_qwen_pool.batch_cur,
+                                                   map, map_size, mtp->attn_norm->abs_offset,
+                                                   n_embd, n_tok, 1e-6f)) ok = 0;
+    if (ok && !qwen_gpu_matmul(g_qwen_pool.batch_k, head, mtp->attn_k,
+                               n_embd, kv_dim, g_qwen_pool.batch_normed, n_tok)) ok = 0;
+    if (ok && !qwen_gpu_matmul(g_qwen_pool.batch_v, head, mtp->attn_v,
+                               n_embd, kv_dim, g_qwen_pool.batch_normed, n_tok)) ok = 0;
+    if (ok && !ds4_gpu_qwen_full_attn_rows_tensor(
+            g_qwen_pool.batch_mid, g_qwen_pool.batch_q, g_qwen_pool.batch_k,
+            g_qwen_pool.batch_v, g_qwen_pool.batch_heads,
+            g_mtp_pool.k_cache, g_mtp_pool.v_cache,
+            map, map_size,
+            mtp->attn_q_norm ? mtp->attn_q_norm->abs_offset : 0,
+            mtp->attn_k_norm ? mtp->attn_k_norm->abs_offset : 0,
+            mtp->attn_q_norm != NULL, mtp->attn_k_norm != NULL,
+            gated_q, pos0, 0, g_mtp_pool.kv_cap, n_tok)) ok = 0;
+
+    if (ok) {
+        if (!ds4_gpu_end_commands()) ok = 0;
+    } else {
+        (void)ds4_gpu_end_commands();
+    }
+    pthread_mutex_unlock(&g_mtp_pool.mu);
+    ds4_gpu_tensor_free(concat_batch);
+    return ok;
+}
+
 static int qwen_mtp_draft_one_metal_legacy(float *logits_out, float *hidden_out, const ds4_model *model, const ds4_weights *base_weights, const qwen_mtp_weights_t *mtp, const float *hidden_in, int next_token, uint32_t pos) {
     if (!qwen_mtp_is_valid(mtp) || !hidden_in) return 0;
     const void *map = model->map;
@@ -52102,6 +52216,8 @@ typedef struct ds4_glm_gpu_graph {
     int             mtp_ready;
     bool            mtp_enabled;
     ds4_gpu_tensor *mtp_prompt_tail_h;
+    ds4_gpu_tensor *mtp_top2;
+    ds4_gpu_tensor *mtp_top2_scratch;
     uint32_t        mtp_prefill_tail_pos;
     ds4_gpu_tensor *layer_indexer_key_cache[DS4_MAX_LAYER];
     ds4_gpu_tensor *layer_indexer_tail_k[DS4_MAX_LAYER];
@@ -53903,6 +54019,8 @@ static void glm_graph_free(ds4_glm_gpu_graph *g) {
     ds4_gpu_tensor_free(g->mtp_concat);
     ds4_gpu_tensor_free(g->mtp_selected);
     ds4_gpu_tensor_free(g->mtp_prompt_tail_h);
+    ds4_gpu_tensor_free(g->mtp_top2);
+    ds4_gpu_tensor_free(g->mtp_top2_scratch);
     for (uint32_t il = 0; il < DS4_MAX_LAYER; il++) {
         ds4_gpu_tensor_free(g->mtp_kda_conv_shadow[il]);
         ds4_gpu_tensor_free(g->mtp_kda_recurrent_shadow[il]);
@@ -53914,6 +54032,8 @@ static void glm_graph_free(ds4_glm_gpu_graph *g) {
     g->mtp_concat = NULL;
     g->mtp_selected = NULL;
     g->mtp_prompt_tail_h = NULL;
+    g->mtp_top2 = NULL;
+    g->mtp_top2_scratch = NULL;
     g->mtp_prefill_tail_pos = UINT32_MAX;
     g->mtp_kda_outofplace = false;
     g->mtp_selected_host = NULL;
@@ -58582,6 +58702,9 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
     g->mtp_concat = ds4_gpu_tensor_alloc(2ull * DS4_N_EMBD * sizeof(float));
     g->mtp_selected = ds4_gpu_tensor_alloc((uint64_t)cache_cap * sizeof(int32_t));
     g->mtp_prompt_tail_h = ds4_gpu_tensor_alloc((uint64_t)DS4_N_EMBD * sizeof(float));
+    const uint32_t top2_chunks = (DS4_N_VOCAB + 4095u) / 4096u;
+    g->mtp_top2 = ds4_gpu_tensor_alloc(16u);
+    g->mtp_top2_scratch = ds4_gpu_tensor_alloc((uint64_t)top2_chunks * 16u);
     const uint64_t kda_backup_bytes = glm53_graph_kda_state_bytes(g);
     if (g->glm53 && kda_backup_bytes != 0) {
         g->mtp_kda_backup = ds4_gpu_tensor_alloc(kda_backup_bytes);
@@ -58616,6 +58739,8 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
         ds4_gpu_tensor_free(g->mtp_concat);
         ds4_gpu_tensor_free(g->mtp_selected);
         ds4_gpu_tensor_free(g->mtp_prompt_tail_h);
+        ds4_gpu_tensor_free(g->mtp_top2);
+        ds4_gpu_tensor_free(g->mtp_top2_scratch);
         for (uint32_t il = 0; il < DS4_MAX_LAYER; il++) {
             ds4_gpu_tensor_free(g->mtp_kda_conv_shadow[il]);
             ds4_gpu_tensor_free(g->mtp_kda_recurrent_shadow[il]);
@@ -58630,6 +58755,8 @@ static bool glm_graph_mtp_ensure(ds4_glm_gpu_graph *g) {
         g->mtp_concat = NULL;
         g->mtp_selected = NULL;
         g->mtp_prompt_tail_h = NULL;
+        g->mtp_top2 = NULL;
+        g->mtp_top2_scratch = NULL;
         g->mtp_kda_backup = NULL;
         g->mtp_selected_host = NULL;
         g->mtp_logits_host = NULL;
@@ -58712,7 +58839,23 @@ static bool glm_graph_mtp_matmul(
  * by greedy argmax.  A NULL draft_out is the cache-only accepted-path fast
  * path: later MTP attention needs the stored KV, but none of the attention,
  * FFN, or output-head result from this position.  Clobbers decode scratch. */
-static bool glm_graph_mtp_step_hidden(
+static uint32_t glm_mtp_draft_rows(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        const char *env = getenv("DS4_GLM_MTP_DRAFT_ROWS");
+        int v = (env && env[0]) ? atoi(env) : 0;
+        if (v < 0) v = 0;
+        cached = v;
+    }
+    uint32_t rows = DS4_N_VOCAB;
+    if (cached > 0 && (uint32_t)cached < rows) {
+        rows = ((uint32_t)cached + 31u) & ~31u;
+        if (rows == 0 || rows > DS4_N_VOCAB) rows = DS4_N_VOCAB;
+    }
+    return rows;
+}
+
+static bool glm_graph_mtp_step_ex(
         ds4_glm_gpu_graph    *g,
         const ds4_model      *model,
         const ds4_weights    *weights,
@@ -58720,7 +58863,9 @@ static bool glm_graph_mtp_step_hidden(
         int                   next_token,
         uint32_t              pos,
         uint32_t              min_pos,
-        int                  *draft_out) {
+        int                  *draft_out,
+        bool                  want_logits,
+        uint32_t             *head_rows_out) {
     if (!g || !model || !weights) return false;
     if (DS4_N_NEXTN_PREDICT == 0) return false;
     const uint32_t cache_cap = glm_graph_mtp_cache_cap(g);
@@ -58820,22 +58965,8 @@ static bool glm_graph_mtp_step_hidden(
     const char *mtp_stage = "begin";
 #define DS4_GLM_MTP_STAGE(name_) do { if (ok) mtp_stage = (name_); } while (0)
     bool ok = glm_graph_begin_commands_if_needed();
-    /* MTP input: concat(enorm(embed(next_token)), hnorm(h)) -> eh_proj. */
-    if (ok && !input_ready) {
-        ok = glm_graph_mtp_embed_token(g,
-                                       model,
-                                       weights,
-                                       next_token,
-                                       g->next);
-    }
-    DS4_GLM_MTP_STAGE("enorm");
-    if (ok) ok = ds4_gpu_rms_norm_weight_tensor(enorm_view,
-                                                g->next,
-                                                model->map,
-                                                model->size,
-                                                l->nextn_enorm->abs_offset,
-                                                DS4_N_EMBD,
-                                                DS4_RMS_EPS) != 0;
+    /* Compute hnorm BEFORE embedding next_token into g->next so callers can
+     * safely chain hidden_override == g->next without clobbering it. */
     DS4_GLM_MTP_STAGE("hnorm");
     const ds4_gpu_tensor *target_hidden = hidden_override ? hidden_override : g->cur;
     if (ok && !hidden_override && g->glm53) {
@@ -58851,6 +58982,22 @@ static bool glm_graph_mtp_step_hidden(
                                                 model->map,
                                                 model->size,
                                                 l->nextn_hnorm->abs_offset,
+                                                DS4_N_EMBD,
+                                                DS4_RMS_EPS) != 0;
+    /* MTP input: concat(enorm(embed(next_token)), hnorm(h)) -> eh_proj. */
+    if (ok && !input_ready) {
+        ok = glm_graph_mtp_embed_token(g,
+                                       model,
+                                       weights,
+                                       next_token,
+                                       g->next);
+    }
+    DS4_GLM_MTP_STAGE("enorm");
+    if (ok) ok = ds4_gpu_rms_norm_weight_tensor(enorm_view,
+                                                g->next,
+                                                model->map,
+                                                model->size,
+                                                l->nextn_enorm->abs_offset,
                                                 DS4_N_EMBD,
                                                 DS4_RMS_EPS) != 0;
     DS4_GLM_MTP_STAGE("eh_proj");
@@ -59122,21 +59269,45 @@ static bool glm_graph_mtp_step_hidden(
                                                 DS4_N_EMBD,
                                                 DS4_RMS_EPS) != 0;
     DS4_GLM_MTP_STAGE("head");
+    const uint32_t head_rows = glm_mtp_draft_rows();
     if (ok) ok = glm_graph_mtp_matmul(g,
                                       g->logits,
                                       model,
                                       weights->output,
                                       DS4_N_EMBD,
-                                      DS4_N_VOCAB,
+                                      head_rows,
                                       g->output_norm);
+    bool use_gpu_top2 = false;
+#ifdef __APPLE__
+    use_gpu_top2 = !want_logits && g->mtp_top2 != NULL &&
+                   g->mtp_top2_scratch != NULL &&
+                   !getenv("DS4_GLM_MTP_CPU_TOP2");
+    if (ok && use_gpu_top2) {
+        DS4_GLM_MTP_STAGE("top2");
+        ok = ds4_gpu_glm53_top2_tensor(g->mtp_top2,
+                                       g->mtp_top2_scratch,
+                                       g->logits,
+                                       head_rows) != 0;
+    }
+#endif
     DS4_GLM_MTP_STAGE("end");
     if (ok) ok = ds4_gpu_end_commands() != 0;
     else (void)ds4_gpu_synchronize();
+    struct {
+        float best_v;
+        float second_v;
+        int32_t best_id;
+        int32_t pad;
+    } top2_res = { -FLT_MAX, -FLT_MAX, 0, 0 };
     if (ok) {
-        ok = ds4_gpu_tensor_read(g->logits,
-                                 0,
-                                 g->mtp_logits_host,
-                                 (uint64_t)DS4_N_VOCAB * sizeof(float)) != 0;
+        if (use_gpu_top2) {
+            ok = ds4_gpu_tensor_read(g->mtp_top2, 0, &top2_res, sizeof(top2_res)) != 0;
+        } else {
+            ok = ds4_gpu_tensor_read(g->logits,
+                                     0,
+                                     g->mtp_logits_host,
+                                     (uint64_t)head_rows * sizeof(float)) != 0;
+        }
     }
     ds4_gpu_tensor_free(enorm_view);
     ds4_gpu_tensor_free(hnorm_view);
@@ -59146,10 +59317,16 @@ static bool glm_graph_mtp_step_hidden(
         return false;
     }
 #undef DS4_GLM_MTP_STAGE
+    if (head_rows_out) *head_rows_out = head_rows;
+    if (use_gpu_top2) {
+        g->mtp_last_margin = top2_res.best_v - top2_res.second_v;
+        *draft_out = (int)top2_res.best_id;
+        return true;
+    }
     int best = 0;
     float best_v = g->mtp_logits_host[0];
     float second_v = -FLT_MAX;
-    for (uint32_t i = 1; i < DS4_N_VOCAB; i++) {
+    for (uint32_t i = 1; i < head_rows; i++) {
         if (g->mtp_logits_host[i] > best_v) {
             second_v = best_v;
             best_v = g->mtp_logits_host[i];
@@ -59161,6 +59338,19 @@ static bool glm_graph_mtp_step_hidden(
     g->mtp_last_margin = best_v - second_v;
     *draft_out = best;
     return true;
+}
+
+static bool glm_graph_mtp_step_hidden(
+        ds4_glm_gpu_graph    *g,
+        const ds4_model      *model,
+        const ds4_weights    *weights,
+        const ds4_gpu_tensor *hidden_override,
+        int                   next_token,
+        uint32_t              pos,
+        uint32_t              min_pos,
+        int                  *draft_out) {
+    return glm_graph_mtp_step_ex(g, model, weights, hidden_override, next_token,
+                                 pos, min_pos, draft_out, false, NULL);
 }
 
 static bool glm_graph_mtp_step(
@@ -81595,6 +81785,97 @@ static int glm_session_logits_argmax(const float *logits) {
     return best;
 }
 
+static void qwen4_spec_hold_next(ds4_session *s, int token, float temperature, int top_k,
+                                 float top_p, float min_p);
+static int qwen4_spec_next_parent(ds4_session *s, bool exact, float temperature, int top_k,
+                                  float top_p, float min_p, uint64_t *rng);
+
+static bool glm_spec_dist_enabled(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *env = getenv("DS4_GLM_MTP_DIST");
+        /* Default 0: with held-sample parent + margin gate, GLM-5.3 point-mass
+         * exact sampling hits ~98% accept with GPU top-2 (zero 606 KB readback).
+         * Set DS4_GLM_MTP_DIST=1 to opt into sparse top-64 draft sampling. */
+        v = (env && env[0] && strcmp(env, "0") != 0) ? 1 : 0;
+    }
+    return v != 0;
+}
+
+static int glm_mtp_depth_setting(void) {
+    static int cached = -1;
+    if (cached < 0) {
+        const char *env = getenv("DS4_GLM_MTP_DEPTH");
+        int d = (env && env[0]) ? atoi(env) : 1;
+        if (d < 1) d = 1;
+        if (d > 2) d = 2;
+        cached = d;
+    }
+    return cached;
+}
+
+static bool glm_session_draft_one_or_two(
+        ds4_session          *s,
+        int                   parent,
+        uint32_t              pos,
+        bool                  exact_dist,
+        float                 temperature,
+        int                   top_k,
+        float                 top_p,
+        float                 min_p,
+        uint64_t             *rng,
+        int                   depth) {
+    ds4_engine *e = s->engine;
+    ds4_glm_gpu_graph *g = &s->glm_graph;
+    s->glm_mtp_have = 0;
+    s->glm_mtp_have2 = false;
+    s->qwen4_spec_q[0].valid = false;
+    s->qwen4_spec_q[1].valid = false;
+    int d1 = -1;
+    uint32_t hr1 = 0u;
+    if (!glm_graph_mtp_step_ex(g, &e->model, &e->weights, NULL, parent, pos,
+                               s->glm_mtp_min_pos, &d1, exact_dist, &hr1)) {
+        return false;
+    }
+    if (exact_dist) {
+        if (!rng || hr1 == 0u ||
+            !sample_spec_build_draft_dist(g->mtp_logits_host, hr1,
+                                          temperature, top_k, top_p, min_p,
+                                          rng, &s->qwen4_spec_q[0])) {
+            return false;
+        }
+        d1 = s->qwen4_spec_q[0].token;
+    }
+    s->glm_mtp_draft = d1;
+    s->glm_mtp_parent = parent;
+    s->glm_mtp_draft_margin = g->mtp_last_margin;
+    s->glm_mtp_have = 1;
+
+    const uint32_t cache_cap = glm_graph_mtp_cache_cap(g);
+    if (depth >= 2 && g->glm53 && pos + 2u < cache_cap &&
+        d1 >= 0 && d1 < (int)DS4_N_VOCAB) {
+        int d2 = -1;
+        uint32_t hr2 = 0u;
+        if (glm_graph_mtp_step_ex(g, &e->model, &e->weights, g->next, d1,
+                                  pos + 1u, s->glm_mtp_min_pos, &d2,
+                                  exact_dist, &hr2)) {
+            if (exact_dist) {
+                if (rng && hr2 > 0u &&
+                    sample_spec_build_draft_dist(g->mtp_logits_host, hr2,
+                                                 temperature, top_k, top_p, min_p,
+                                                 rng, &s->qwen4_spec_q[1])) {
+                    s->glm_mtp_draft2 = s->qwen4_spec_q[1].token;
+                    s->glm_mtp_have2 = true;
+                }
+            } else {
+                s->glm_mtp_draft2 = d2;
+                s->glm_mtp_have2 = true;
+            }
+        }
+    }
+    return true;
+}
+
 static bool speculative_point_accept(float target_p, float draft_p,
                                      uint64_t *rng);
 static int speculative_point_replacement(ds4_session *s,
@@ -81645,9 +81926,12 @@ static int ds4_session_glm_spec_cycle_impl(
     const uint64_t hc_row_values =
         (uint64_t)DS4_N_EMBD * (g->glm53 ? DS4_N_HC : 1u);
     const uint64_t hc_row_bytes = hc_row_values * sizeof(float);
+    const bool exact = exact_sampling && temperature > 0.0f;
+    const bool use_exact_dist = exact && glm_spec_dist_enabled();
+    const int mtp_depth = g->glm53 ? glm_mtp_depth_setting() : 1;
     if (!s->glm_mtp_hc) {
-        s->glm_mtp_hc = malloc(2ull * hc_row_bytes);
-        s->glm_mtp_logits0 = malloc((size_t)DS4_N_VOCAB * sizeof(float));
+        s->glm_mtp_hc = malloc(3ull * hc_row_bytes);
+        s->glm_mtp_logits0 = malloc(2ull * (size_t)DS4_N_VOCAB * sizeof(float));
         if (!s->glm_mtp_hc || !s->glm_mtp_logits0) {
             if (errlen) snprintf(err, errlen, "glm mtp: out of memory");
             return -1;
@@ -81656,6 +81940,9 @@ static int ds4_session_glm_spec_cycle_impl(
     s->glm_mtp_rollback_valid = false;
     if (s->glm_mtp_have && first_token != s->glm_mtp_parent) {
         s->glm_mtp_have = 0;
+        s->glm_mtp_have2 = false;
+        s->qwen4_spec_q[0].valid = false;
+        s->qwen4_spec_q[1].valid = false;
     }
     if (!s->glm_mtp_have || accepted_cap < 2 ||
         pos + 2 > g->ctx_size ||
@@ -81676,19 +81963,22 @@ static int ds4_session_glm_spec_cycle_impl(
         const int rc = ds4_session_eval_internal(s, first_token, false, err, errlen);
         s->glm_spec_inside = 0;
         if (rc != 0) return -1;
-        const int n1 = glm_session_logits_argmax(s->logits);
+        const int n1 = exact
+            ? qwen4_spec_next_parent(s, true, temperature, top_k, top_p, min_p, rng)
+            : glm_session_logits_argmax(s->logits);
         if (!s->glm_mtp_min_pos_valid || s->glm_mtp_min_pos > pos) {
             s->glm_mtp_min_pos = pos;
             s->glm_mtp_min_pos_valid = true;
         }
-        int d = -1;
-        s->glm_mtp_have = 0;
-        if (glm_graph_mtp_step(g, &e->model, &e->weights, n1, pos,
-                               s->glm_mtp_min_pos, &d)) {
-            s->glm_mtp_draft = d;
-            s->glm_mtp_parent = n1;
-            s->glm_mtp_draft_margin = g->mtp_last_margin;
-            s->glm_mtp_have = 1;
+        if (n1 >= 0 && n1 != eos_token) {
+            (void)glm_session_draft_one_or_two(s, n1, pos, use_exact_dist,
+                                               temperature, top_k, top_p, min_p,
+                                               rng, mtp_depth);
+        } else {
+            s->glm_mtp_have = 0;
+            s->glm_mtp_have2 = false;
+            s->qwen4_spec_q[0].valid = false;
+            s->qwen4_spec_q[1].valid = false;
         }
         accepted[0] = first_token;
         return 1;
@@ -81696,16 +81986,23 @@ static int ds4_session_glm_spec_cycle_impl(
 
     const double t0 = timing ? now_sec() : 0.0;
     s->glm_mtp_have = 0;
+    const bool have_d2_raw = s->glm_mtp_have2;
+    s->glm_mtp_have2 = false;
+    const ds4_spec_draft_dist q1 = s->qwen4_spec_q[0];
+    const ds4_spec_draft_dist q2 = s->qwen4_spec_q[1];
+    s->qwen4_spec_q[0].valid = false;
+    s->qwen4_spec_q[1].valid = false;
     s->glm_mtp_last_gate_skip = false;
     const int d = s->glm_mtp_draft;
+    const int d2 = s->glm_mtp_draft2;
     const float draft_margin = s->glm_mtp_draft_margin;
     const char *margin_env = getenv("DS4_GLM_MTP_MARGIN_GATE");
     const char *adapt_env = getenv("DS4_GLM_MTP_ADAPT");
     const bool adapt_forced_off =
         adapt_env && adapt_env[0] && strcmp(adapt_env, "0") == 0;
-    if (g->glm53 &&
-        (keep_reject_prefix || s->glm_mtp_adapt_confirmed ||
-         adapt_forced_off)) {
+    const bool check_margin_gate = g->glm53 &&
+        (keep_reject_prefix || s->glm_mtp_adapt_confirmed || adapt_forced_off);
+    if (check_margin_gate) {
         char *endp = NULL;
         const float threshold =
             (margin_env && margin_env[0]) ? strtof(margin_env, &endp) : 1.0f;
@@ -81735,7 +82032,12 @@ static int ds4_session_glm_spec_cycle_impl(
             return rc;
         }
     }
-    int toks[2] = { first_token, d };
+    const bool deep2 = g->glm53 && mtp_depth >= 2 && have_d2_raw &&
+                       accepted_cap >= 3 && d != eos_token &&
+                       pos + 3u <= g->ctx_size &&
+                       (g->compact_cache_cap == 0 || pos + 2u < g->compact_cache_cap);
+    const uint32_t n_verify = deep2 ? 3u : 2u;
+    int toks[3] = { first_token, d, d2 };
     bool verified = false;
     bool kda_saved = false;
     bool kda_shadow = false;
@@ -81761,7 +82063,7 @@ static int ds4_session_glm_spec_cycle_impl(
             g->mtp_kda_outofplace = kda_shadow;
             g->mtp_kda_keep_prefix1 = kda_shadow && keep_reject_prefix;
             if (!glm53_graph_use_indexed_prefill(g) &&
-                glm_graph_span_fits_full_attention(g, pos, 2u)) {
+                glm_graph_span_fits_full_attention(g, pos, n_verify)) {
                 verified = glm_graph_forward_tokens(g,
                                                      &e->model,
                                                      &e->weights,
@@ -81770,14 +82072,14 @@ static int ds4_session_glm_spec_cycle_impl(
                                                      NULL,
                                                      0,
                                                      pos,
-                                                     2,
+                                                     n_verify,
                                                      s->glm_mtp_hc,
                                                      batch_head ? NULL : s->logits,
                                                      NULL,
                                                      NULL,
                                                      pos,
                                                      0,
-                                                     2);
+                                                     n_verify);
             } else {
                 verified = glm_graph_forward_indexed_tokens(g,
                                                              &e->model,
@@ -81787,14 +82089,14 @@ static int ds4_session_glm_spec_cycle_impl(
                                                              NULL,
                                                              0,
                                                              pos,
-                                                             2,
+                                                             n_verify,
                                                              s->glm_mtp_hc,
                                                              batch_head ? NULL : s->logits,
                                                              NULL,
                                                              NULL,
                                                              pos,
                                                              0,
-                                                             2);
+                                                             n_verify);
             }
             g->mtp_kda_outofplace = false;
             g->mtp_kda_keep_prefix1 = false;
@@ -81826,7 +82128,7 @@ static int ds4_session_glm_spec_cycle_impl(
         return -1;
     }
     const double t1 = timing ? now_sec() : 0.0;
-    /* Row0 logits through the shared head. */
+    /* Output-head logits for verified rows. */
     if (!glm_graph_mtp_ensure(g)) {
         if (g->glm53 && kda_saved) {
             if (!kda_shadow) (void)glm53_graph_copy_kda_state(g, false);
@@ -81837,14 +82139,46 @@ static int ds4_session_glm_spec_cycle_impl(
     }
     ds4_gpu_tensor *h0 = NULL;
     bool head_ok = false;
+    bool greedy_top_ids_valid = false;
+    int32_t greedy_top_ids[3] = { -1, -1, -1 };
+    float *logits_row0 = s->glm_mtp_logits0;
+    float *logits_row1 = s->glm_mtp_logits0 + (size_t)DS4_N_VOCAB;
+    float *logits_all_tmp = NULL;
     if (batch_head) {
-        head_ok = glm53_graph_forward_output_head_rows(g,
-                                                       &e->model,
-                                                       &e->weights,
-                                                       s->glm_mtp_hc,
-                                                       2,
-                                                       s->glm_mtp_logits0,
-                                                       s->logits);
+        if (!exact && !getenv("DS4_GLM_MTP_NO_LAZY_ROW0")) {
+            /* Greedy mode: use GPU top1 for all rows + read only last row
+             * logits! Saves a 606 KB readback + 151K CPU scan on every
+             * accepted step; row0/row1 logits stay in g->session_batch_logits
+             * for lazy readback on reject. */
+            head_ok = glm53_graph_forward_output_head_rows_top1_last(
+                    g, &e->model, &e->weights, s->glm_mtp_hc,
+                    n_verify, greedy_top_ids, s->logits);
+            greedy_top_ids_valid = head_ok;
+        } else if (n_verify == 3u) {
+            logits_all_tmp = malloc(3ull * (size_t)DS4_N_VOCAB * sizeof(float));
+            if (!logits_all_tmp) {
+                head_ok = false;
+            } else {
+                head_ok = glm53_graph_forward_output_head_rows_all(
+                        g, &e->model, &e->weights, s->glm_mtp_hc,
+                        3u, logits_all_tmp);
+                if (head_ok) {
+                    memcpy(logits_row0, logits_all_tmp, (size_t)DS4_N_VOCAB * sizeof(float));
+                    memcpy(logits_row1, logits_all_tmp + (size_t)DS4_N_VOCAB, (size_t)DS4_N_VOCAB * sizeof(float));
+                    memcpy(s->logits, logits_all_tmp + 2ull * (size_t)DS4_N_VOCAB, (size_t)DS4_N_VOCAB * sizeof(float));
+                }
+                free(logits_all_tmp);
+                logits_all_tmp = NULL;
+            }
+        } else {
+            head_ok = glm53_graph_forward_output_head_rows(g,
+                                                           &e->model,
+                                                           &e->weights,
+                                                           s->glm_mtp_hc,
+                                                           2u,
+                                                           logits_row0,
+                                                           s->logits);
+        }
     } else if (g->glm53) {
         head_ok = ds4_gpu_tensor_write(g->hc_cur,
                                        0,
@@ -81854,7 +82188,7 @@ static int ds4_session_glm_spec_cycle_impl(
                                                 &e->model,
                                                 &e->weights,
                                                 g->hc_cur,
-                                                s->glm_mtp_logits0);
+                                                logits_row0);
     } else {
         h0 = ds4_gpu_tensor_view(g->mtp_concat,
                                  0,
@@ -81868,7 +82202,7 @@ static int ds4_session_glm_spec_cycle_impl(
                                                 &e->model,
                                                 &e->weights,
                                                 h0,
-                                                s->glm_mtp_logits0);
+                                                logits_row0);
         ds4_gpu_tensor_free(h0);
     }
     if (!head_ok) {
@@ -81880,18 +82214,20 @@ static int ds4_session_glm_spec_cycle_impl(
         return -1;
     }
     const double t_head = timing ? now_sec() : 0.0;
-    const int n1 = glm_session_logits_argmax(s->glm_mtp_logits0);
+    const int n1 = greedy_top_ids_valid ? (int)greedy_top_ids[0]
+                                        : glm_session_logits_argmax(logits_row0);
     int replacement = -1;
-    int accept = n1 == d;
-    if (exact_sampling) {
-        if (!rng ||
-            !sample_build_probabilities(s->glm_mtp_logits0,
-                                        DS4_N_VOCAB,
-                                        temperature,
-                                        top_k,
-                                        top_p,
-                                        min_p,
-                                        s->sample_probs)) {
+    int accept = (n1 == d);
+    if (exact) {
+        bool acc1 = false;
+        const bool ok_eval = rng && ((use_exact_dist && q1.valid && q1.token == d)
+            ? sample_spec_dist_eval(logits_row0, DS4_N_VOCAB, temperature,
+                                    top_k, top_p, min_p, &q1, rng,
+                                    &acc1, &replacement)
+            : sample_spec_point_eval(logits_row0, DS4_N_VOCAB, temperature,
+                                     top_k, top_p, min_p, d, rng,
+                                     &acc1, &replacement));
+        if (!ok_eval || (!acc1 && replacement < 0)) {
             if (g->glm53 && kda_saved) {
                 if (!kda_shadow) (void)glm53_graph_copy_kda_state(g, false);
             }
@@ -81899,23 +82235,126 @@ static int ds4_session_glm_spec_cycle_impl(
             s->checkpoint_valid = false;
             return -1;
         }
-        accept = speculative_point_accept(s->sample_probs[d], 1.0f, rng);
-        if (!accept) {
-            replacement = speculative_point_replacement(s, d, rng);
-            if (replacement < 0) {
-                if (g->glm53 && kda_saved) {
-                    if (!kda_shadow) (void)glm53_graph_copy_kda_state(g, false);
+        accept = acc1 ? 1 : 0;
+    }
+    int accept2 = 0;
+    int replacement2 = -1;
+    int n2_row1 = -1;
+    if (accept && n_verify == 3u) {
+        n2_row1 = greedy_top_ids_valid ? (int)greedy_top_ids[1]
+                                       : glm_session_logits_argmax(logits_row1);
+        if (exact) {
+            bool acc2 = false;
+            const bool ok_eval2 = rng && ((use_exact_dist && q2.valid && q2.token == d2)
+                ? sample_spec_dist_eval(logits_row1, DS4_N_VOCAB, temperature,
+                                        top_k, top_p, min_p, &q2, rng,
+                                        &acc2, &replacement2)
+                : sample_spec_point_eval(logits_row1, DS4_N_VOCAB, temperature,
+                                         top_k, top_p, min_p, d2, rng,
+                                         &acc2, &replacement2));
+            if (!ok_eval2 || (!acc2 && replacement2 < 0)) {
+                if (g->glm53 && kda_saved && !kda_shadow) {
+                    (void)glm53_graph_copy_kda_state(g, false);
                 }
-                if (errlen) snprintf(err, errlen, "glm mtp: replacement sampling failed");
+                if (errlen) snprintf(err, errlen, "glm mtp: row1 target distribution failed");
                 s->checkpoint_valid = false;
                 return -1;
             }
+            accept2 = acc2 ? 1 : 0;
+        } else {
+            accept2 = (n2_row1 == d2);
         }
     }
     token_vec_push(&s->checkpoint, first_token);
     s->checkpoint_valid = true;
     int n_committed = 1;
-    if (accept) {
+    if (accept && n_verify == 3u && accept2) {
+        if (g->glm53 && kda_shadow) {
+            glm53_graph_swap_kda_shadows(g);
+        }
+        token_vec_push(&s->checkpoint, d);
+        token_vec_push(&s->checkpoint, d2);
+        ds4_session_glm_note_dense_cache(s, pos, 3);
+        n_committed = 3;
+        const int n3 = exact
+            ? qwen4_spec_next_parent(s, true, temperature, top_k, top_p, min_p, rng)
+            : (greedy_top_ids_valid ? (int)greedy_top_ids[2]
+                                    : glm_session_logits_argmax(s->logits));
+        int dummy = -1;
+        ds4_gpu_tensor *target_hidden = g->glm53 ? g->hc_cur : g->cur;
+        const bool cu =
+            ds4_gpu_tensor_write(target_hidden, 0, s->glm_mtp_hc,
+                                 hc_row_bytes) != 0 &&
+            glm_graph_mtp_step(g, &e->model, &e->weights, d, pos,
+                               s->glm_mtp_min_pos,
+                               cache_only ? NULL : &dummy) &&
+            ds4_gpu_tensor_write(target_hidden, 0,
+                                 s->glm_mtp_hc + hc_row_values,
+                                 hc_row_bytes) != 0 &&
+            glm_graph_mtp_step(g, &e->model, &e->weights, d2, pos + 1u,
+                               s->glm_mtp_min_pos,
+                               cache_only ? NULL : &dummy) &&
+            ds4_gpu_tensor_write(target_hidden, 0,
+                                 s->glm_mtp_hc + 2ull * hc_row_values,
+                                 hc_row_bytes) != 0 &&
+            (n3 < 0 || n3 == eos_token ||
+             glm_session_draft_one_or_two(s, n3, pos + 2u, use_exact_dist,
+                                          temperature, top_k, top_p, min_p,
+                                          rng, mtp_depth));
+        (void)cu;
+        accepted[0] = first_token;
+        accepted[1] = d;
+        accepted[2] = d2;
+    } else if (accept && n_verify == 3u && !accept2) {
+        /* d1 accepted, d2 rejected: layer_kda_* holds exact post-token-0 state
+         * (from keep_prefix1), so advance KDA by replaying d1 at pos+1. */
+        bool replay1_ok = true;
+        if (g->glm53) {
+            if (!kda_shadow || !keep_reject_prefix) {
+                replay1_ok = (kda_shadow || glm53_graph_copy_kda_state(g, false)) &&
+                    glm_graph_forward_token(g, &e->model, &e->weights,
+                                            first_token, NULL, pos,
+                                            NULL, NULL, false);
+            }
+            if (replay1_ok) {
+                replay1_ok = glm_graph_forward_token(g, &e->model, &e->weights,
+                                                     d, NULL, pos + 1u,
+                                                     NULL, s->logits, false);
+            }
+        }
+        if (!replay1_ok) {
+            if (errlen) snprintf(err, errlen, "glm mtp: depth2 partial replay failed");
+            s->checkpoint_valid = false;
+            return -1;
+        }
+        token_vec_push(&s->checkpoint, d);
+        ds4_session_glm_note_dense_cache(s, pos, 2);
+        n_committed = 2;
+        accepted[0] = first_token;
+        accepted[1] = d;
+        int next_parent = -1;
+        if (exact) {
+            qwen4_spec_hold_next(s, replacement2, temperature, top_k, top_p, min_p);
+            next_parent = replacement2;
+        } else {
+            next_parent = n2_row1;
+        }
+        int dummy = -1;
+        ds4_gpu_tensor *target_hidden = g->glm53 ? g->hc_cur : g->cur;
+        if (ds4_gpu_tensor_write(target_hidden, 0, s->glm_mtp_hc, hc_row_bytes) != 0 &&
+            glm_graph_mtp_step(g, &e->model, &e->weights, d, pos,
+                               s->glm_mtp_min_pos,
+                               cache_only ? NULL : &dummy) &&
+            ds4_gpu_tensor_write(target_hidden, 0,
+                                 s->glm_mtp_hc + hc_row_values,
+                                 hc_row_bytes) != 0 &&
+            next_parent >= 0 && next_parent != eos_token) {
+            (void)glm_session_draft_one_or_two(s, next_parent, pos + 1u,
+                                               use_exact_dist,
+                                               temperature, top_k, top_p, min_p,
+                                               rng, mtp_depth);
+        }
+    } else if (accept) {
         if (g->glm53 && kda_shadow) {
             glm53_graph_swap_kda_shadows(g);
         }
@@ -81923,8 +82362,11 @@ static int ds4_session_glm_spec_cycle_impl(
         ds4_session_glm_note_dense_cache(s, pos, 2);
         n_committed = 2;
         /* s->logits already holds row1 (position pos+1) logits. */
-        const int n2 = glm_session_logits_argmax(s->logits);
-        int dummy = -1, nd = -1;
+        const int n2 = exact
+            ? qwen4_spec_next_parent(s, true, temperature, top_k, top_p, min_p, rng)
+            : (greedy_top_ids_valid ? (int)greedy_top_ids[1]
+                                    : glm_session_logits_argmax(s->logits));
+        int dummy = -1;
         ds4_gpu_tensor *target_hidden = g->glm53 ? g->hc_cur : g->cur;
         const bool cu =
             ds4_gpu_tensor_write(target_hidden, 0, s->glm_mtp_hc,
@@ -81936,25 +82378,31 @@ static int ds4_session_glm_spec_cycle_impl(
                                  0,
                                  s->glm_mtp_hc + hc_row_values,
                                  hc_row_bytes) != 0 &&
-            glm_graph_mtp_step(g, &e->model, &e->weights, n2, pos + 1u,
-                               s->glm_mtp_min_pos, &nd);
-        if (cu) {
-            s->glm_mtp_draft = nd;
-            s->glm_mtp_parent = n2;
-            s->glm_mtp_draft_margin = g->mtp_last_margin;
-            s->glm_mtp_have = 1;
-        }
+            (n2 < 0 || n2 == eos_token ||
+             glm_session_draft_one_or_two(s, n2, pos + 1u, use_exact_dist,
+                                          temperature, top_k, top_p, min_p,
+                                          rng, mtp_depth));
+        (void)cu;
         accepted[0] = first_token;
         accepted[1] = d;
     } else {
         bool replay_ok = true;
         if (g->glm53) {
             if (kda_shadow && keep_reject_prefix) {
-                memcpy(s->logits, s->glm_mtp_logits0,
-                       (size_t)DS4_N_VOCAB * sizeof(float));
-                replay_ok = ds4_gpu_tensor_write(g->hc_cur, 0,
-                                                 s->glm_mtp_hc,
-                                                 hc_row_bytes) != 0;
+                if (greedy_top_ids_valid) {
+                    /* Lazy readback of row0 logits still sitting in GPU buffer. */
+                    replay_ok = ds4_gpu_tensor_read(
+                            g->session_batch_logits, 0, s->logits,
+                            (uint64_t)DS4_N_VOCAB * sizeof(float)) != 0;
+                } else {
+                    memcpy(s->logits, logits_row0,
+                           (size_t)DS4_N_VOCAB * sizeof(float));
+                }
+                if (replay_ok) {
+                    replay_ok = ds4_gpu_tensor_write(g->hc_cur, 0,
+                                                     s->glm_mtp_hc,
+                                                     hc_row_bytes) != 0;
+                }
             } else {
                 replay_ok = (kda_shadow ||
                              glm53_graph_copy_kda_state(g, false)) &&
@@ -81969,7 +82417,7 @@ static int ds4_session_glm_spec_cycle_impl(
                                                     false);
             }
         } else {
-            memcpy(s->logits, s->glm_mtp_logits0,
+            memcpy(s->logits, logits_row0,
                    (size_t)DS4_N_VOCAB * sizeof(float));
         }
         if (!replay_ok) {
@@ -81977,7 +82425,23 @@ static int ds4_session_glm_spec_cycle_impl(
             s->checkpoint_valid = false;
             return -1;
         }
-        if (exact_sampling) {
+        if (exact && g->glm53 && kda_shadow && keep_reject_prefix &&
+            !getenv("DS4_GLM_MTP_NO_HELD_REPL")) {
+            /* Fast exact reject (same as Qwen4): KDA & s->logits are already
+             * at post-first_token (pos+1); hold replacement for caller's
+             * ds4_session_sample() and draft directly from replacement instead
+             * of paying an extra ~50ms forward_token pass! */
+            ds4_session_glm_note_dense_cache(s, pos, 1);
+            qwen4_spec_hold_next(s, replacement, temperature, top_k, top_p, min_p);
+            accepted[0] = first_token;
+            n_committed = 1;
+            if (replacement >= 0 && replacement != eos_token) {
+                (void)glm_session_draft_one_or_two(s, replacement, pos,
+                                                   use_exact_dist,
+                                                   temperature, top_k, top_p, min_p,
+                                                   rng, mtp_depth);
+            }
+        } else if (exact) {
             if (!glm_graph_forward_token(g,
                                          &e->model,
                                          &e->weights,
@@ -81997,54 +82461,44 @@ static int ds4_session_glm_spec_cycle_impl(
             accepted[0] = first_token;
             accepted[1] = replacement;
 
-            const int next = glm_session_logits_argmax(s->logits);
-            int nd = -1;
-            s->glm_mtp_have = 0;
-            if (replacement != eos_token &&
-                glm_graph_mtp_step(g,
-                                   &e->model,
-                                   &e->weights,
-                                   next,
-                                   pos + 1u,
-                                   s->glm_mtp_min_pos,
-                                   &nd)) {
-                s->glm_mtp_draft = nd;
-                s->glm_mtp_parent = next;
-                s->glm_mtp_draft_margin = g->mtp_last_margin;
-                s->glm_mtp_have = 1;
+            const int next = qwen4_spec_next_parent(s, true, temperature, top_k,
+                                                    top_p, min_p, rng);
+            if (replacement != eos_token && next >= 0 && next != eos_token) {
+                (void)glm_session_draft_one_or_two(s, next, pos + 1u,
+                                                   use_exact_dist,
+                                                   temperature, top_k, top_p, min_p,
+                                                   rng, mtp_depth);
             }
         } else {
             ds4_session_glm_note_dense_cache(s, pos, 1);
+            ds4_gpu_tensor *target_hidden = g->glm53 ? g->hc_cur : g->cur;
+            const bool hidden_ready = g->glm53 ||
+                ds4_gpu_tensor_write(target_hidden,
+                                     0,
+                                     s->glm_mtp_hc,
+                                     hc_row_bytes) != 0;
+            if (hidden_ready && n1 >= 0 && n1 != eos_token) {
+                (void)glm_session_draft_one_or_two(s, n1, pos, false,
+                                                   0.0f, 0, 0.0f, 0.0f,
+                                                   NULL, mtp_depth);
+            }
+            accepted[0] = first_token;
         }
-        int nd = -1;
-        ds4_gpu_tensor *target_hidden = g->glm53 ? g->hc_cur : g->cur;
-        const bool hidden_ready = exact_sampling || g->glm53 ||
-            ds4_gpu_tensor_write(target_hidden,
-                                 0,
-                                 s->glm_mtp_hc,
-                                 hc_row_bytes) != 0;
-        const bool cu = !exact_sampling && hidden_ready &&
-            glm_graph_mtp_step(g, &e->model, &e->weights, n1, pos,
-                               s->glm_mtp_min_pos, &nd);
-        if (cu) {
-            s->glm_mtp_draft = nd;
-            s->glm_mtp_parent = n1;
-            s->glm_mtp_draft_margin = g->mtp_last_margin;
-            s->glm_mtp_have = 1;
-        }
-        if (!exact_sampling) accepted[0] = first_token;
     }
     if (timing) {
         const double t2 = now_sec();
         char *dt = ds4_token_text(e, d, NULL);
         char *nt = ds4_token_text(e, n1, NULL);
         fprintf(stderr,
-                "ds4: glm mtp cycle: verify2 %.1f ms, head+draft %.1f ms, %s "
+                "ds4: glm mtp cycle: verify%u %.1f ms, head+draft %.1f ms, %s "
                 "[save %.1f forward %.1f row0-head %.1f post %.1f] "
                 "margin %.6g (draft %d '%s' vs true %d '%s')\n",
+                n_verify,
                 (t1 - t0) * 1000.0, (t2 - t1) * 1000.0,
-                accept ? (exact_sampling ? "EXACT_ACCEPT" : "ACCEPT") :
-                         (exact_sampling ? "exact_reject" : "reject"),
+                (accept && n_verify == 3u && accept2) ?
+                    (exact ? "EXACT_ACCEPT2" : "ACCEPT2") :
+                accept ? (exact ? "EXACT_ACCEPT" : "ACCEPT") :
+                         (exact ? "exact_reject" : "reject"),
                 (t_save - t0) * 1000.0,
                 (t1 - t_save) * 1000.0,
                 (t_head - t1) * 1000.0,
@@ -82053,7 +82507,7 @@ static int ds4_session_glm_spec_cycle_impl(
         free(dt);
         free(nt);
     }
-    if (g->glm53 && kda_saved && n_committed == 2) {
+    if (g->glm53 && kda_saved && n_committed == 2 && n_verify == 2u) {
         s->glm_mtp_rollback_pos = pos;
         s->glm_mtp_rollback_dense_len = dense_before;
         s->glm_mtp_rollback_first_token = first_token;
@@ -82096,6 +82550,10 @@ static bool ds4_session_glm_mtp_rewind(ds4_session *s, int pos) {
     s->glm_mtp_rollback_valid = false;
     s->glm_mtp_rollback_shadow = false;
     s->glm_mtp_have = 0;
+    s->glm_mtp_have2 = false;
+    s->qwen4_spec_q[0].valid = false;
+    s->qwen4_spec_q[1].valid = false;
+    s->qwen4_next_pos = 0;
     return ok;
 }
 
@@ -84178,13 +84636,17 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                 return 1;
             }
             const char *mtp_prefill_env = getenv("DS4_QWEN_MTP_PREFILL");
-            bool mtp_prefill = mtp_prefill_env && mtp_prefill_env[0] != '0' &&
+            const bool mtp_prefill_off =
+                (getenv("DS4_QWEN_NO_MTP_PREFILL") != NULL) ||
+                (mtp_prefill_env && mtp_prefill_env[0] == '0');
+            bool mtp_prefill = !mtp_prefill_off &&
                 getenv("DS4_MTP_SPEC_DISABLE") == NULL &&
                 qwen_has_mtp(&e->model) && qwen_mtp_metal_ensure_pool();
             qwen_mtp_weights_t mtp_prefill_w;
             memset(&mtp_prefill_w, 0, sizeof(mtp_prefill_w));
             if (mtp_prefill) qwen_mtp_bind(&mtp_prefill_w, &e->model);
-            if (mtp_prefill && !qwen_mtp_is_valid(&mtp_prefill_w))
+            if (mtp_prefill && (!qwen_mtp_is_valid(&mtp_prefill_w) ||
+                                !qwen_mtp_has_block(&mtp_prefill_w)))
                 mtp_prefill = false;
             uint32_t prefill_batch_cap = g_qwen_pool.batch_cap;
             const char *batch_cap_override = getenv("DS4_QWEN_PREFILL_BATCH_CAP");
@@ -84287,17 +84749,16 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                     }
                 }
                 if (mtp_prefill && row_hidden) {
-                    for (uint32_t r = 0; r < rows; r++) {
-                        const int at = i + (int)r;
-                        if (at + 1 >= prompt->len) break;
-                        if (!qwen_mtp_draft_one_metal(
-                                NULL, NULL, NULL, &e->model, &e->weights,
-                                &mtp_prefill_w, row_hidden + (size_t)r * DS4_N_EMBD,
-                                prompt->v[at + 1], (uint32_t)at, 0, 1)) {
-                            qwen_mtp_metal_reset_kv();
-                            mtp_prefill = false;
-                            break;
-                        }
+                    uint32_t kv_rows = rows;
+                    if (i + (int)kv_rows >= prompt->len) {
+                        kv_rows = (prompt->len - 1 > i) ? (uint32_t)(prompt->len - 1 - i) : 0u;
+                    }
+                    if (kv_rows > 0u &&
+                        !qwen_mtp_prefill_kv_chunk_metal(
+                            &e->model, &e->weights, &mtp_prefill_w,
+                            row_hidden, prompt->v + i + 1, (uint32_t)i, kv_rows)) {
+                        qwen_mtp_metal_reset_kv();
+                        mtp_prefill = false;
                     }
                 }
                 free(row_hidden);
@@ -92288,14 +92749,27 @@ static bool qwen_sampled_mtp_supported(const ds4_session *s) {
     (void)s;
     return false;
 #else
-    /* Guard by audited matrix layouts, not merely by greedy winners. Q8 and
-     * Q4_64A use scalar-order rows in the sampled verifier; NVFP4/BF16
-     * already preserves the serial reduction order. */
-    if (!s || !s->engine || DS4_N_EXPERT != 0) return false;
+    /* Guard by audited matrix layouts, not merely by greedy winners. Q8,
+     * Q8_ROW, and Q4_64A (plus Qwen3.6-35B MoE Q8/Q8_ROW) use audited rows
+     * in the sampled verifier; NVFP4/BF16 preserves the serial order. */
+    if (!s || !s->engine) return false;
     const ds4_weights *w = &s->engine->weights;
     if (!w->output) return false;
     const uint32_t output_type = w->output->type;
-    if (output_type != DS4_TENSOR_Q8_0 &&
+    if (DS4_N_EXPERT != 0) {
+        if (output_type != DS4_TENSOR_Q8_0 && output_type != DS4_TENSOR_Q8_ROW)
+            return false;
+        for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
+            const ds4_layer_weights *l = &w->layer[il];
+            const ds4_tensor *ex[] = {l->ffn_gate_exps, l->ffn_up_exps, l->ffn_down_exps};
+            for (unsigned i = 0; i < 3; i++)
+                if (!ex[i] || (ex[i]->type != DS4_TENSOR_Q8_0 && ex[i]->type != DS4_TENSOR_Q8_ROW))
+                    return false;
+        }
+        return true;
+    }
+    const bool is_q8_family = (output_type == DS4_TENSOR_Q8_0 || output_type == DS4_TENSOR_Q8_ROW);
+    if (!is_q8_family &&
         output_type != DS4_TENSOR_Q4_64A &&
         output_type != DS4_TENSOR_NVFP4) return false;
     const uint32_t ffn_type = output_type;
@@ -92304,8 +92778,12 @@ static bool qwen_sampled_mtp_supported(const ds4_session *s) {
     for (uint32_t il = 0; il < DS4_N_LAYER; il++) {
         const ds4_layer_weights *l = &w->layer[il];
         const ds4_tensor *ff[] = {l->ffn_gate, l->ffn_up, l->ffn_down};
-        for (unsigned i = 0; i < 3; i++)
-            if (!ff[i] || ff[i]->type != ffn_type) return false;
+        for (unsigned i = 0; i < 3; i++) {
+            if (!ff[i]) return false;
+            if (is_q8_family) {
+                if (ff[i]->type != DS4_TENSOR_Q8_0 && ff[i]->type != DS4_TENSOR_Q8_ROW) return false;
+            } else if (ff[i]->type != ffn_type) return false;
+        }
         const ds4_tensor *proj[] = {
             l->qwen_linear_attn ? l->attn_qkv : l->attn_q_b,
             l->qwen_linear_attn ? l->attn_gate : l->attn_k_b,
@@ -92313,8 +92791,12 @@ static bool qwen_sampled_mtp_supported(const ds4_session *s) {
             l->qwen_linear_attn ? l->ssm_alpha : l->attn_output,
             l->qwen_linear_attn ? l->ssm_beta : l->attn_output,
         };
-        for (unsigned i = 0; i < 5; i++)
-            if (!proj[i] || proj[i]->type != proj_type) return false;
+        for (unsigned i = 0; i < 5; i++) {
+            if (!proj[i]) return false;
+            if (is_q8_family) {
+                if (proj[i]->type != DS4_TENSOR_Q8_0 && proj[i]->type != DS4_TENSOR_Q8_ROW) return false;
+            } else if (proj[i]->type != proj_type) return false;
+        }
     }
     return true;
 #endif
@@ -92379,6 +92861,32 @@ static int ds4_session_eval_qwen_nextn(
     }
 
     int drafts[8] = {0};
+    ds4_spec_draft_dist draft_dists[8];
+    memset(draft_dists, 0, sizeof(draft_dists));
+    const bool has_packed_head = mtp_w.draft_lm_head_q &&
+                                 mtp_w.draft_lm_head_scales &&
+                                 mtp_w.draft_lm_head_biases &&
+                                 mtp_w.draft_lm_head_q->dim[0] == 320 &&
+                                 mtp_w.draft_lm_head_q->dim[1] >= (uint64_t)QWEN_MTP_DRAFT_REAL &&
+                                 mtp_w.draft_lm_head_scales->dim[0] == 80 &&
+                                 mtp_w.draft_lm_head_biases->dim[0] == 80;
+    const bool has_compact_head = has_packed_head || (mtp_w.draft_lm_head &&
+                                  qwen_gpu_matvec_ok(mtp_w.draft_lm_head) &&
+                                  mtp_w.draft_lm_head->dim[0] == DS4_N_EMBD &&
+                                  mtp_w.draft_lm_head->dim[1] >= (uint64_t)QWEN_MTP_DRAFT_REAL);
+    const bool has_rerank = mtp_w.draft_rerank &&
+                            qwen_gpu_matvec_ok(mtp_w.draft_rerank) &&
+                            mtp_w.draft_rerank->dim[0] == DS4_N_EMBD &&
+                            mtp_w.draft_rerank->dim[1] >= (uint64_t)QWEN_MTP_DRAFT_REAL;
+    const bool use_ofou = has_compact_head && has_rerank;
+    const bool use_dist = sampled && !use_ofou && !has_packed_head &&
+                          !getenv("DS4_QWEN_MTP_NO_DIST");
+    const uint32_t draft_logits_rows = has_rerank ? (uint32_t)mtp_w.draft_rerank->dim[1]
+        : (has_compact_head ? (uint32_t)mtp_w.draft_lm_head->dim[1] : DS4_N_VOCAB);
+    const bool map_compact_ids = has_rerank || has_compact_head;
+    float *draft_logits_buf = use_dist
+        ? xmalloc((size_t)draft_logits_rows * sizeof(float)) : NULL;
+
     const double draft_start = sampled ? now_sec() : 0;
     int drafted = 0;
     int cur_token = first_token;
@@ -92387,16 +92895,36 @@ static int ds4_session_eval_qwen_nextn(
     for (int d = 0; d < k; d++) {
         int draft = -1;
         if (!qwen_mtp_draft_one_metal(
-                NULL, &draft, NULL, &e->model, &e->weights, &mtp_w,
+                draft_logits_buf, &draft, NULL, &e->model, &e->weights, &mtp_w,
                 d == 0 ? s->qwen_hidden : NULL,
                 cur_token, cur_pos, (uint32_t)d, d == 0)) {
             break;
+        }
+        if (use_dist) {
+            const uint32_t eval_rows = map_compact_ids
+                ? (uint32_t)QWEN_MTP_DRAFT_REAL : draft_logits_rows;
+            if (sample_spec_build_draft_dist(draft_logits_buf, eval_rows,
+                                             temperature, top_k, top_p, min_p,
+                                             rng, &draft_dists[drafted])) {
+                if (map_compact_ids) {
+                    draft_dists[drafted].token =
+                        qwen_mtp_map_draft_id(draft_dists[drafted].token);
+                    for (uint32_t ci = 0; ci < draft_dists[drafted].n; ci++) {
+                        draft_dists[drafted].cand[ci].id =
+                            qwen_mtp_map_draft_id(draft_dists[drafted].cand[ci].id);
+                    }
+                    sample_sort_candidates_id_asc(draft_dists[drafted].cand,
+                                                  draft_dists[drafted].n);
+                }
+                draft = draft_dists[drafted].token;
+            }
         }
         drafts[drafted++] = draft;
         cur_token = draft;
         cur_pos++;
         if (draft == eos_token) break;
     }
+    free(draft_logits_buf);
     if (drafted == 0) {
         if (ds4_session_eval(s, first_token, err, errlen) != 0) return -1;
         accepted[0] = first_token;
@@ -92427,22 +92955,39 @@ static int ds4_session_eval_qwen_nextn(
     const double sample_start = sampled ? now_sec() : 0;
     s->qwen_mtp_round.verify_sec = sample_start - verify_start;
     int matched = 0;
+    int held_replacement = -1;
     while (matched < drafted) {
-        /* Drafts are deterministic proposals, not samples from the target.
-         * Draw from the ordinary target distribution and only reuse a row
-         * when its sample matches the proposal. Rejected draws are replayed
-         * by the caller from the same logits/RNG state. This preserves the
-         * sampler, including top-k/top-p/min-p, without greedy substitutions
-         * or a second, draft-dependent rejection-sampling RNG stream. */
-        const uint64_t before = sampled ? *rng : 0;
-        const int next = sampled ? sample_top_p_min_p(
-            verify_logits + (size_t)matched * DS4_N_VOCAB, DS4_N_VOCAB,
-            temperature, top_k, top_p, min_p, rng, s->sample_probs) :
-            full_logits ? sample_argmax(verify_logits + (size_t)matched * DS4_N_VOCAB,
-                                       DS4_N_VOCAB) : verify_argmax[matched];
-        if (next != drafts[matched]) {
-            if (sampled) *rng = before;
-            break;
+        if (sampled && use_dist && draft_dists[matched].valid &&
+            draft_dists[matched].token == drafts[matched]) {
+            /* Exact Leviathan/Chen distribution-aware rejection sampling:
+             * marginal output equals target p identically while accepting at
+             * sum min(p, q) instead of single-draw agreement. */
+            bool acc = false;
+            int repl = -1;
+            if (!sample_spec_dist_eval(
+                    verify_logits + (size_t)matched * DS4_N_VOCAB, DS4_N_VOCAB,
+                    temperature, top_k, top_p, min_p,
+                    &draft_dists[matched], rng, &acc, &repl)) {
+                s->checkpoint_valid = false;
+                free(verify_logits);
+                snprintf(err, errlen, "Qwen NextN exact sampling failed");
+                return -1;
+            }
+            if (!acc) {
+                held_replacement = repl;
+                break;
+            }
+        } else {
+            const uint64_t before = sampled ? *rng : 0;
+            const int next = sampled ? sample_top_p_min_p(
+                verify_logits + (size_t)matched * DS4_N_VOCAB, DS4_N_VOCAB,
+                temperature, top_k, top_p, min_p, rng, s->sample_probs) :
+                full_logits ? sample_argmax(verify_logits + (size_t)matched * DS4_N_VOCAB,
+                                           DS4_N_VOCAB) : verify_argmax[matched];
+            if (next != drafts[matched]) {
+                if (sampled) *rng = before;
+                break;
+            }
         }
         matched++;
         if (s->qwen_spec_stop_after &&
@@ -92482,6 +93027,9 @@ static int ds4_session_eval_qwen_nextn(
     for (int i = 0; i < matched; i++) {
         accepted[i + 1] = drafts[i];
         token_vec_push(&s->checkpoint, drafts[i]);
+    }
+    if (held_replacement >= 0) {
+        qwen4_spec_hold_next(s, held_replacement, temperature, top_k, top_p, min_p);
     }
     s->checkpoint_valid = true;
     s->mtp_draft_valid = false;
@@ -92652,6 +93200,7 @@ static int ds4_session_eval_speculative_argmax_impl(
                     return -1;
                 }
             }
+            if (accepted_cap > max_tokens) accepted_cap = max_tokens;
             int rc = ds4_session_glm_spec_cycle(s, first_token, accepted,
                                                 accepted_cap, err, errlen);
 #if defined(__APPLE__)
@@ -94551,6 +95100,7 @@ int ds4_session_eval_speculative(ds4_session *s, int first_token,
                 return -1;
             }
         }
+        if (accepted_cap > max_tokens) accepted_cap = max_tokens;
         const int rc = ds4_session_glm_spec_cycle_adaptive(
                 s,
                 first_token,

@@ -240,3 +240,102 @@ kernel void kernel_glm53_mtp_stage_batch(
         }
     }
 }
+
+struct ds4_metal_args_glm53_top2 {
+    uint32_t n;
+    uint32_t finish;
+};
+
+struct ds4_glm53_top2_slot {
+    float best_v;
+    float second_v;
+    int32_t best_id;
+    int32_t pad;
+};
+
+static inline void glm53_top2_merge(
+        thread float &b1, thread int32_t &id1, thread float &s1,
+        float b2, int32_t id2, float s2) {
+    if (id2 < 0) return;
+    if (id1 < 0) {
+        b1 = b2; id1 = id2; s1 = s2;
+        return;
+    }
+    /* Deterministic ascending-index tie break matching the sequential CPU loop:
+     * strictly greater value wins; equal values keep the smaller index and
+     * promote the other to second_v. */
+    const bool take2 = (id2 < id1) ? !(b1 > b2) : (b2 > b1);
+    if (take2) {
+        const float cand = (b1 > s2) ? b1 : s2;
+        b1 = b2;
+        id1 = id2;
+        s1 = cand;
+    } else {
+        if (b2 > s1) s1 = b2;
+    }
+}
+
+kernel void kernel_glm53_top2(
+        constant ds4_metal_args_glm53_top2 & args,
+        device const float                 * logits,
+        device ds4_glm53_top2_slot         * partials,
+        device ds4_glm53_top2_slot         * out_slot,
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort tid  [[thread_index_in_threadgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]],
+        ushort tiisg [[thread_index_in_simdgroup]]) {
+    float best_v = -FLT_MAX;
+    float second_v = -FLT_MAX;
+    int32_t best_id = -1;
+
+    if (args.finish == 0u) {
+        const uint base = tgpig.x * 4096u;
+        const uint end = min(base + 4096u, args.n);
+        for (uint i = base + tid; i < end; i += 256u) {
+            const float v = logits[i];
+            if (isnan(v)) continue;
+            glm53_top2_merge(best_v, best_id, second_v, v, (int32_t)i, -FLT_MAX);
+        }
+    } else {
+        for (uint i = tid; i < args.n; i += 256u) {
+            const ds4_glm53_top2_slot sl = partials[i];
+            glm53_top2_merge(best_v, best_id, second_v, sl.best_v, sl.best_id, sl.second_v);
+        }
+    }
+
+    threadgroup float tg_b[256];
+    threadgroup float tg_s[256];
+    threadgroup int32_t tg_id[256];
+    tg_b[tid] = best_v;
+    tg_s[tid] = second_v;
+    tg_id[tid] = best_id;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    for (ushort step = 128u; step > 0u; step >>= 1u) {
+        if (tid < step) {
+            float b1 = tg_b[tid];
+            float s1 = tg_s[tid];
+            int32_t id1 = tg_id[tid];
+            glm53_top2_merge(b1, id1, s1, tg_b[tid + step], tg_id[tid + step], tg_s[tid + step]);
+            tg_b[tid] = b1;
+            tg_s[tid] = s1;
+            tg_id[tid] = id1;
+        }
+        threadgroup_barrier(mem_flags::mem_threadgroup);
+    }
+
+    if (tid == 0u) {
+        ds4_glm53_top2_slot res;
+        res.best_v = tg_b[0];
+        res.second_v = tg_s[0];
+        res.best_id = tg_id[0] < 0 ? 0 : tg_id[0];
+        res.pad = 0;
+        if (args.finish == 0u) {
+            partials[tgpig.x] = res;
+        } else {
+            out_slot[0] = res;
+        }
+    }
+    (void)sgitg;
+    (void)tiisg;
+}
