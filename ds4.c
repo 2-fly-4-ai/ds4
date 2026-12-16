@@ -84657,7 +84657,8 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                 e->weights.layer[0].ffn_gate &&
                 e->weights.layer[0].ffn_gate->type != DS4_TENSOR_Q8_0 &&
                 e->weights.layer[0].ffn_gate->type != DS4_TENSOR_Q8_ROW &&
-                (e->quality || e->weights.layer[0].ffn_gate->type != DS4_TENSOR_NVFP4) &&
+                (e->quality || (e->weights.layer[0].ffn_gate->type != DS4_TENSOR_NVFP4 &&
+                                e->weights.layer[0].ffn_gate->type != DS4_TENSOR_Q4_64A)) &&
                 prefill_batch_cap > 16u) {
                 prefill_batch_cap = 16u;
             }

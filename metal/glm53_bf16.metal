@@ -156,6 +156,115 @@ template [[host_name("kernel_mul_mm_bf16_f32_nax_direct_rhs_n64")]]
 kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<64,  half, half4x4, glm53_bf16_block16, 1, glm53_dequantize_bf16, float, float4x4, float>;
 template [[host_name("kernel_mul_mm_bf16_f32_nax_direct_rhs_n128")]]
 kernel mul_mm_mpp_direct_rhs_t kernel_mul_mm_mpp_direct_rhs<128, half, half4x4, glm53_bf16_block16, 1, glm53_dequantize_bf16, float, float4x4, float>;
+
+// Vectorized f32 -> bfloat conversion for TurboNAX native BF16 NAX GEMM.
+kernel void kernel_f32_to_bf16_rows(
+        constant glm53_bf16_matmul_args &args [[buffer(0)]],
+        device const float              *src  [[buffer(1)]],
+        device bfloat                   *dst  [[buffer(2)]],
+        uint gid [[thread_position_in_grid]]) {
+    const uint64_t total4 = ((uint64_t)args.n_rows * args.in_dim) >> 2;
+    if ((uint64_t)gid >= total4) return;
+    const float4 v = ((device const float4 *)src)[gid];
+    ((device bfloat4 *)dst)[gid] = bfloat4(v);
+}
+
+// TurboNAX-inspired (credit: davidtai/turbonax src/kernels/gemm.metal) native
+// bfloat x bfloat -> float M5 NAX GEMM: direct device tensors, zero threadgroup
+// staging, zero K-loop barriers, 2D L2 tile swizzling (NO_DEAD_TG).
+template <int BM, int BN, int NSG, int SWZ>
+kernel void kernel_mul_mm_bf16_tnx(
+        constant glm53_bf16_matmul_args &args [[buffer(0)]],
+        device const bfloat             *W    [[buffer(1)]], /* [out_dim, in_dim] */
+        device const bfloat             *X    [[buffer(2)]], /* [n_rows, in_dim] */
+        device float                    *dst  [[buffer(3)]], /* [n_rows, out_dim] */
+        uint3 tgpig [[threadgroup_position_in_grid]]) {
+    const int N_out = int(args.out_dim);
+    const int M_tok = int(args.n_rows);
+    const int K     = int(args.in_dim);
+    const int TM = (M_tok + BM - 1) / BM;
+    const int TN = (N_out + BN - 1) / BN;
+    const int t  = int(tgpig.x);
+    if (t >= TM * TN) return;
+
+    const int GRP = min(1 << SWZ, TM);
+    const int full_m_tiles = (TM / GRP) * GRP * TN;
+    int tm_base, band_h, t_band;
+    if (t < full_m_tiles) {
+        const int row_band = t / (GRP * TN);
+        tm_base = row_band * GRP;
+        band_h  = GRP;
+        t_band  = t % (GRP * TN);
+    } else {
+        tm_base = (TM / GRP) * GRP;
+        band_h  = TM - tm_base;
+        t_band  = t - full_m_tiles;
+    }
+    const int GC = min(1 << SWZ, TN);
+    const int BC_FULL = TN / GC;
+    const int full_n_tiles = band_h * (BC_FULL * GC);
+    int tn_base, w_;
+    if (t_band < full_n_tiles) {
+        const int col_blk = t_band / (band_h * GC);
+        tn_base = col_blk * GC;
+        w_      = t_band % (band_h * GC);
+    } else {
+        tn_base = BC_FULL * GC;
+        w_      = t_band - full_n_tiles;
+    }
+    const int tm = tm_base + (w_ % band_h);
+    const int tn = tn_base + (w_ / band_h);
+    const int m0 = tm * BM;
+    const int n0 = tn * BN;
+    const int rows = min(BM, M_tok - m0);
+    const int cols = min(BN, N_out - n0);
+
+    tensor<device bfloat, dextents<int32_t, 2>, tensor_inline> tA(
+        (device bfloat *)X + size_t(m0) * size_t(K),
+        dextents<int32_t, 2>(K, rows), array<int32_t, 2>({1, K}));
+    tensor<device bfloat, dextents<int32_t, 2>, tensor_inline> tB(
+        (device bfloat *)W + size_t(n0) * size_t(K),
+        dextents<int32_t, 2>(K, cols), array<int32_t, 2>({1, K}));
+
+    constexpr auto desc = matmul2d_descriptor(
+        BM, BN, static_cast<int>(dynamic_extent), false, true, false,
+        matmul2d_descriptor::mode::multiply);
+    matmul2d<desc, execution_simdgroups<NSG>> op;
+    auto cT = op.template get_destination_cooperative_tensor<decltype(tA), decltype(tB), float>();
+    op.run(tA, tB, cT);
+
+    if (rows == BM && cols == BN) {
+        tensor<device float, dextents<int32_t, 2>, tensor_inline> tD(
+            dst + size_t(m0) * size_t(N_out) + size_t(n0),
+            dextents<int32_t, 2>(BN, BM), array<int32_t, 2>({1, N_out}));
+        cT.store(tD);
+    } else {
+        #pragma unroll
+        for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+            if (cT.is_valid_element(i)) {
+                auto idx = cT.get_multidimensional_index(i);
+                const int rr = m0 + idx[1];
+                const int cc = n0 + idx[0];
+                if (rr < M_tok && cc < N_out) {
+                    dst[size_t(rr) * size_t(N_out) + size_t(cc)] = cT[i];
+                }
+            }
+        }
+    }
+}
+
+template [[host_name("kernel_mul_mm_bf16_tnx_64x128_sg4")]]
+kernel void kernel_mul_mm_bf16_tnx<64, 128, 4, 3>(
+    constant glm53_bf16_matmul_args &, device const bfloat *,
+    device const bfloat *, device float *, uint3);
+template [[host_name("kernel_mul_mm_bf16_tnx_64x64_sg4")]]
+kernel void kernel_mul_mm_bf16_tnx<64, 64, 4, 3>(
+    constant glm53_bf16_matmul_args &, device const bfloat *,
+    device const bfloat *, device float *, uint3);
+template [[host_name("kernel_mul_mm_bf16_tnx_32x64_sg4")]]
+kernel void kernel_mul_mm_bf16_tnx<32, 64, 4, 2>(
+    constant glm53_bf16_matmul_args &, device const bfloat *,
+    device const bfloat *, device float *, uint3);
 #endif
 
 // One-time F32 -> BF16 conversion of a GLM-5.3-Flash layer's router

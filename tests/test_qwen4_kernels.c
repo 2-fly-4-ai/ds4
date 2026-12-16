@@ -712,7 +712,46 @@ static void test_gdn(arena_t *a, uint32_t Hk, uint32_t Hv, uint32_t D, uint32_t 
                 if(was_off)setenv("DS4_QWEN_GDN_R4_DISABLE","1",1);
                 printf("  GDN_R4_EXACT Hk=%u Hv=%u T=%u\n",Hk,Hv,step);
                 free(initial);for(int arm=0;arm<2;arm++){free(states[arm]);free(outs[arm]);free(snaps[arm]);}ds4_gpu_tensor_free(snap);
-            } else require_ok(ds4_gpu_qwen4_gdn_scan_tensor(vout, gstate, vqkv, va, vb, step, Hk, Hv, D, NULL, 0u, NULL, 0u, NULL, 0u), "gdn scan");
+            } else {
+                const bool test_wy = (mode == 0 && D == 128u && step >= 64u && !getenv("DS4_QWEN4_NO_GDN_CHUNK"));
+                if (test_wy) {
+                    const size_t sb = (size_t)Hv * D * D * sizeof(float);
+                    const size_t ob = (size_t)step * Hv * D * sizeof(float);
+                    float *init_s = malloc(sb), *wy_s = malloc(sb), *wy_o = malloc(ob);
+                    require_ok(init_s && wy_s && wy_o, "GDN WY parity alloc");
+                    require_ok(ds4_gpu_tensor_read(gstate, 0, init_s, sb), "GDN WY init read");
+                    require_ok(ds4_gpu_qwen4_gdn_scan_tensor(vout, gstate, vqkv, va, vb, step, Hk, Hv, D, NULL, 0u, NULL, 0u, NULL, 0u), "gdn wy scan");
+                    require_ok(ds4_gpu_qwen4_gdn_out_tensor(vout, vz, a->base, a->size, norm_off, step, Hv, D, 1e-6f), "gdn wy out");
+                    require_ok(ds4_gpu_tensor_read(gstate, 0, wy_s, sb) && ds4_gpu_tensor_read(vout, 0, wy_o, ob), "GDN WY read");
+                    double dot_o = 0.0, na_o = 0.0, nb_o = 0.0, max_o = 0.0, sc_o = 0.0;
+                    for (uint64_t ii = 0; ii < (uint64_t)step * vd; ii++) {
+                        double a0 = wy_o[ii], b0 = ref_out[ii], d0 = fabs(a0 - b0);
+                        dot_o += a0 * b0; na_o += a0 * a0; nb_o += b0 * b0;
+                        if (d0 > max_o) max_o = d0;
+                        if (fabs(b0) > sc_o) sc_o = fabs(b0);
+                    }
+                    double dot_s = 0.0, na_s = 0.0, nb_s = 0.0, max_s = 0.0, sc_s = 0.0;
+                    for (uint64_t ii = 0; ii < (uint64_t)Hv * D * D; ii++) {
+                        double a0 = wy_s[ii], b0 = ref_state[ii], d0 = fabs(a0 - b0);
+                        dot_s += a0 * b0; na_s += a0 * a0; nb_s += b0 * b0;
+                        if (d0 > max_s) max_s = d0;
+                        if (fabs(b0) > sc_s) sc_s = fabs(b0);
+                    }
+                    const double cos_o = dot_o / (sqrt(na_o * nb_o) + 1e-30);
+                    const double cos_s = dot_s / (sqrt(na_s * nb_s) + 1e-30);
+                    printf("  gdn %u/%u/%u T=%u wy-nax: out cos=%.7f rel=%.2e | state cos=%.7f rel=%.2e\n",
+                           Hk, Hv, D, step, cos_o, max_o / (sc_o + 1e-30), cos_s, max_s / (sc_s + 1e-30));
+                    require_ok(cos_o >= 0.99998 && (max_o / (sc_o + 1e-30)) < 1.5e-2, "GDN WY output parity");
+                    require_ok(cos_s >= 0.99998 && (max_s / (sc_s + 1e-30)) < 1.5e-2, "GDN WY state parity");
+                    require_ok(ds4_gpu_tensor_write(gstate, 0, init_s, sb), "GDN WY restore state");
+                    free(init_s); free(wy_s); free(wy_o);
+                    setenv("DS4_QWEN4_NO_GDN_CHUNK", "1", 1);
+                    require_ok(ds4_gpu_qwen4_gdn_scan_tensor(vout, gstate, vqkv, va, vb, step, Hk, Hv, D, NULL, 0u, NULL, 0u, NULL, 0u), "gdn scan exact");
+                    unsetenv("DS4_QWEN4_NO_GDN_CHUNK");
+                } else {
+                    require_ok(ds4_gpu_qwen4_gdn_scan_tensor(vout, gstate, vqkv, va, vb, step, Hk, Hv, D, NULL, 0u, NULL, 0u, NULL, 0u), "gdn scan");
+                }
+            }
             require_ok(ds4_gpu_qwen4_gdn_out_tensor(vout, vz, a->base, a->size, norm_off, step, Hv, D, 1e-6f), "gdn out");
             ds4_gpu_tensor_free(vout); ds4_gpu_tensor_free(vz); ds4_gpu_tensor_free(vb); ds4_gpu_tensor_free(va); ds4_gpu_tensor_free(vqkv);
         }

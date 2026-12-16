@@ -2754,6 +2754,120 @@ kernel void kernel_mul_mm_q8_row_int8_nax(
 template [[host_name("kernel_mul_mm_q8_row_int8_nax")]]      kernel void kernel_mul_mm_q8_row_int8_nax<32>(constant ds4_q8_row_mm_args &, device const int8_t *, device const float *, device const int8_t *, device const float *, device float *, threadgroup int8_t *, uint3, ushort);
 template [[host_name("kernel_mul_mm_q8_row_int8_nax_n64")]]  kernel void kernel_mul_mm_q8_row_int8_nax<64>(constant ds4_q8_row_mm_args &, device const int8_t *, device const float *, device const int8_t *, device const float *, device float *, threadgroup int8_t *, uint3, ushort);
 template [[host_name("kernel_mul_mm_q8_row_int8_nax_n128")]] kernel void kernel_mul_mm_q8_row_int8_nax<128>(constant ds4_q8_row_mm_args &, device const int8_t *, device const float *, device const int8_t *, device const float *, device float *, threadgroup int8_t *, uint3, ushort);
+
+// TurboNAX-inspired (credit: davidtai/turbonax) direct device-tensor INT8 NAX
+// GEMM: zero threadgroup weight staging, zero K-loop barriers, 2D L2 tile
+// swizzling with NO_DEAD_TG compact bands, and dynamic_extent hardware K-loop.
+// Computes dst[tok * M + out_row] = (X[tok, :] . W[out_row, :]) * w_scale * x_scale.
+template <int BM, int BN, int NSG, int SWZ>
+kernel void kernel_mul_mm_q8_row_int8_nax_tnx(
+        constant ds4_q8_row_mm_args & args [[buffer(0)]],
+        device const int8_t * W [[buffer(1)]],
+        device const float  * w_scale [[buffer(2)]],
+        device const int8_t * X [[buffer(3)]],
+        device const float  * x_scale [[buffer(4)]],
+        device float        * dst [[buffer(5)]],
+        uint3 tgpig [[threadgroup_position_in_grid]]) {
+    const int N_out = args.M; /* output cols (weight rows) */
+    const int M_tok = args.N; /* token rows */
+    const int K     = args.K;
+    const int TM = (M_tok + BM - 1) / BM;
+    const int TN = (N_out + BN - 1) / BN;
+    const int t  = int(tgpig.x);
+    if (t >= TM * TN) return;
+
+    const int GRP = min(1 << SWZ, TM);
+    const int full_m_tiles = (TM / GRP) * GRP * TN;
+    int tm_base, band_h, t_band;
+    if (t < full_m_tiles) {
+        const int row_band = t / (GRP * TN);
+        tm_base = row_band * GRP;
+        band_h  = GRP;
+        t_band  = t % (GRP * TN);
+    } else {
+        tm_base = (TM / GRP) * GRP;
+        band_h  = TM - tm_base;
+        t_band  = t - full_m_tiles;
+    }
+    const int GC = min(1 << SWZ, TN);
+    const int BC_FULL = TN / GC;
+    const int full_n_tiles = band_h * (BC_FULL * GC);
+    int tn_base, w_;
+    if (t_band < full_n_tiles) {
+        const int col_blk = t_band / (band_h * GC);
+        tn_base = col_blk * GC;
+        w_      = t_band % (band_h * GC);
+    } else {
+        tn_base = BC_FULL * GC;
+        w_      = t_band - full_n_tiles;
+    }
+    const int tm = tm_base + (w_ % band_h);
+    const int tn = tn_base + (w_ / band_h);
+    const int m0 = tm * BM;
+    const int n0 = tn * BN;
+    const int rows = min(BM, M_tok - m0);
+    const int cols = min(BN, N_out - n0);
+
+    tensor<device int8_t, dextents<int32_t, 2>, tensor_inline> tA(
+        (device int8_t *)X + size_t(m0) * size_t(K),
+        dextents<int32_t, 2>(K, rows), array<int32_t, 2>({1, K}));
+    tensor<device int8_t, dextents<int32_t, 2>, tensor_inline> tB(
+        (device int8_t *)W + size_t(n0) * size_t(K),
+        dextents<int32_t, 2>(K, cols), array<int32_t, 2>({1, K}));
+
+    constexpr auto desc = matmul2d_descriptor(
+        BM, BN, static_cast<int>(dynamic_extent), false, true, false,
+        matmul2d_descriptor::mode::multiply);
+    matmul2d<desc, execution_simdgroups<NSG>> op;
+    auto cT = op.template get_destination_cooperative_tensor<decltype(tA), decltype(tB), int32_t>();
+    op.run(tA, tB, cT);
+
+    auto cF = op.template get_destination_cooperative_tensor<decltype(tA), decltype(tB), float>();
+    if (rows == BM && cols == BN) {
+        #pragma unroll
+        for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+            if (cT.is_valid_element(i)) {
+                auto idx = cT.get_multidimensional_index(i);
+                cF[i] = float(cT[i]) * w_scale[n0 + idx[0]] * x_scale[m0 + idx[1]];
+            }
+        }
+        tensor<device float, dextents<int32_t, 2>, tensor_inline> tD(
+            dst + size_t(m0) * size_t(N_out) + size_t(n0),
+            dextents<int32_t, 2>(BN, BM), array<int32_t, 2>({1, N_out}));
+        cF.store(tD);
+    } else {
+        #pragma unroll
+        for (uint16_t i = 0; i < cT.get_capacity(); ++i) {
+            if (cT.is_valid_element(i)) {
+                auto idx = cT.get_multidimensional_index(i);
+                const int rr = m0 + idx[1];
+                const int cc = n0 + idx[0];
+                if (rr < M_tok && cc < N_out) {
+                    dst[size_t(rr) * size_t(N_out) + size_t(cc)] =
+                        float(cT[i]) * w_scale[cc] * x_scale[rr];
+                }
+            }
+        }
+    }
+}
+
+template [[host_name("kernel_mul_mm_q8_row_int8_nax_tnx_64x128_sg8")]]
+kernel void kernel_mul_mm_q8_row_int8_nax_tnx<64, 128, 8, 3>(
+    constant ds4_q8_row_mm_args &, device const int8_t *, device const float *,
+    device const int8_t *, device const float *, device float *, uint3);
+template [[host_name("kernel_mul_mm_q8_row_int8_nax_tnx_128x64_sg8")]]
+kernel void kernel_mul_mm_q8_row_int8_nax_tnx<128, 64, 8, 3>(
+    constant ds4_q8_row_mm_args &, device const int8_t *, device const float *,
+    device const int8_t *, device const float *, device float *, uint3);
+template [[host_name("kernel_mul_mm_q8_row_int8_nax_tnx_32x64_sg4")]]
+kernel void kernel_mul_mm_q8_row_int8_nax_tnx<32, 64, 4, 2>(
+    constant ds4_q8_row_mm_args &, device const int8_t *, device const float *,
+    device const int8_t *, device const float *, device float *, uint3);
+
+template [[host_name("kernel_mul_mm_q8_row_int8_nax_tnx_64x64_sg4")]]
+kernel void kernel_mul_mm_q8_row_int8_nax_tnx<64, 64, 4, 3>(
+    constant ds4_q8_row_mm_args &, device const int8_t *, device const float *,
+    device const int8_t *, device const float *, device float *, uint3);
 #endif
 
 struct ds4_q8_row_mv_args {
