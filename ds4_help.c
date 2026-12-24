@@ -150,7 +150,7 @@ static void print_model_runtime(FILE *fp, const help_colors *c,
     opt(fp, c, "--ple FILE", "Qwen external PLE table; kept CPU-mapped outside Metal residency.");
     opt(fp, c, "--engram FILE", "DeepSeek V4.1 Engram tables; kept CPU-mapped outside Metal residency.");
     if (tool == DS4_HELP_DS4 || tool == DS4_HELP_AGENT || tool == DS4_HELP_SERVER) {
-        opt(fp, c, "--vision FILE", "Vision encoder GGUF for the selected model.");
+        opt(fp, c, "--vision FILE", "Supply a vision encoder GGUF or override the one built into Qwen4-35B or Mistral 5.");
     }
 #ifdef DS4_ROCM_BUILD
     opt(fp, c, "--metal | --rocm | --cpu", "Select the backend explicitly.");
@@ -211,8 +211,9 @@ static void print_sampling(FILE *fp, const help_colors *c, bool full) {
     opt(fp, c, "--min-p F", "Keep tokens scoring at least F times the top token.");
     opt(fp, c, "--seed N", "Sampling seed for reproducible non-greedy runs.");
     para(fp, c, "GLM CLI and agent runs default to temperature 1.0, top-p 0.95, and min-p 0 unless those options are set explicitly.");
-    opt(fp, c, "--think", "Use normal thinking mode.");
-    opt(fp, c, "--think-max", "Use Think Max when context is large enough.");
+    opt(fp, c, "--think", "Use normal thinking mode (V4.1: effort 75).");
+    opt(fp, c, "--think-low", "Use low reasoning effort on Mistral 5 or Qwen.");
+    opt(fp, c, "--think-max", "Use maximum thinking (V4.1: 100; V4: requires ctx >= 393216).");
     opt(fp, c, "--nothink", "Disable thinking and ask for direct replies.");
     if (full) {
         opt(fp, c, "-sys, --system TEXT", "System prompt. Empty string disables the default where supported.");

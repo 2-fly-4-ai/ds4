@@ -312,10 +312,14 @@ bool ds4_engine_is_glm_dsa(ds4_engine *e);
 bool ds4_engine_is_glm53(ds4_engine *e);
 bool ds4_engine_is_qwen4(ds4_engine *e);
 bool ds4_model_is_qwen4_35b(void);
+bool ds4_engine_is_qwen4_35b(ds4_engine *e);
 bool ds4_engine_is_qwen(ds4_engine *e);
 bool ds4_engine_is_deepseek41(ds4_engine *e);
+bool ds4_engine_is_mistral5(ds4_engine *e);
+const char *ds4_engine_mistral5_model_id(ds4_engine *e);
 /* Official V4.1 numeric reasoning-effort prefix (NULL when thinking is off). */
 const char *ds4_deepseek41_reasoning_effort_text(ds4_think_mode mode);
+const char *ds4_mistral5_settings(ds4_think_mode mode);
 /* Active Qwen profile's reasoning-effort instruction (NULL when omitted). */
 const char *ds4_qwen4_reasoning_effort_text(ds4_think_mode mode);
 const char *ds4_backend_name(ds4_backend backend);
@@ -377,6 +381,7 @@ bool ds4_tokens_starts_with(const ds4_tokens *tokens, const ds4_tokens *prefix);
 void ds4_tokenize_text(ds4_engine *e, const char *text, ds4_tokens *out);
 void ds4_tokenize_rendered_chat(ds4_engine *e, const char *text, ds4_tokens *out);
 void ds4_chat_begin(ds4_engine *e, ds4_tokens *tokens);
+void ds4_chat_append_think_prefix(ds4_engine *e, ds4_tokens *tokens, ds4_think_mode think_mode);
 void ds4_encode_chat_prompt(
         ds4_engine *e,
         const char *system,
@@ -595,6 +600,8 @@ int ds4_session_eval_chain_greedy(ds4_session *s, int max_tokens,
                                   void *on_token_ctx,
                                   bool *completed,
                                   char *err, size_t errlen);
+bool ds4_session_can_eval_argmax(const ds4_session *s);
+int ds4_session_eval_argmax(ds4_session *s, int token, char *err, size_t errlen);
 
 typedef struct {
     ds4_session *session;
