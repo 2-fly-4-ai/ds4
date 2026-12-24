@@ -46,6 +46,7 @@
 #include "ds4_image.h"
 #include "ds4_tp.h"
 #if !defined(DS4_NO_GPU)
+#define DS4_HAS_QWEN4_GPU 1
 #define DS4_HAS_MISTRAL5_GPU 1
 #endif
 
