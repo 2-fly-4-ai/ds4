@@ -53821,6 +53821,8 @@ enum {
     M5_K_ATTN_MERGE,
     M5_K_MOE_ROUTER,
     M5_K_EXPERT_MM,
+    M5_K_EXPERT_MM_MXFP4,
+    M5_K_EXPERT_MM_Q2K,
     M5_K_MOE_UP_SQRELU,
     M5_K_MOE_DOWN_ACCUM,
     M5_K_MOE_UP_MXFP4,
@@ -53866,6 +53868,8 @@ static const char *const m5_kernel_names[M5_K_COUNT] = {
     "kernel_m5_attn_merge",
     "kernel_m5_moe_router",
     "kernel_m5_expert_mm",
+    "kernel_m5_expert_mm_mxfp4",
+    "kernel_m5_expert_mm_q2k",
     "kernel_m5_moe_experts_up_sqrelu",
     "kernel_m5_moe_experts_down_accum",
     "kernel_m5_moe_up_sqrelu_mxfp4",
@@ -54430,13 +54434,19 @@ int ds4_gpu_m5_expert_mm_tensor(
         !(pool ? qwen4_bind_tensor(&b[4], pool, bytes, "m5 pool") :
                  qwen4_bind_weight(&b[4], map, size, offset, bytes, "m5 weights")) ||
         !qwen4_bind_tensor(&b[5], out, pairs * rows * 4, "m5 output")) return 0;
+    if (type == 39u || type == 10u) {
+        const int kernel = type == 39u ? M5_K_EXPERT_MM_MXFP4 : M5_K_EXPERT_MM_Q2K;
+        // Schedule a given expert's route tiles together to reuse its weights.
+        return m5_dispatch(kernel, &args, sizeof(args), b, 6,
+                           MTLSizeMake(rows / 32u, tiles, ne), MTLSizeMake(128, 1, 1));
+    }
     static int r64 = -1;
     if (r64 < 0) r64 = !(getenv("DS4_M5_EXPERT_R64") && getenv("DS4_M5_EXPERT_R64")[0] == '0');
     if (r64 && rows % 64u == 0)
         return m5_dispatch(M5_K_EXPERT_MM64, &args, sizeof(args), b, 6,
                            MTLSizeMake(rows / 64u, ne, tiles), MTLSizeMake(256, 1, 1));
     return m5_dispatch(M5_K_EXPERT_MM, &args, sizeof(args), b, 6,
-                       MTLSizeMake(rows / 32u, ne, tiles), MTLSizeMake(128, 1, 1));
+                       MTLSizeMake(rows / 32u, tiles, ne), MTLSizeMake(128, 1, 1));
 }
 
 int ds4_gpu_m5_moe_experts_up_sqrelu_tensor(
