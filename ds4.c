@@ -79154,6 +79154,19 @@ static bool m5_graph_dense_mm(ds4_gpu_tensor *out, const ds4_model *m, const ds4
         rc = ds4_gpu_matmul_f16_tensor(out, m->map, m->size, w->abs_offset, in_dim, out_dim, x, T);
         break;
     case DS4_TENSOR_F32:
+#ifdef __APPLE__
+        /* Batches: the per-row matvec, reading each weight block once per
+         * 8 rows (bit-identical). DS4_M5_F32_TOK=0 disables it. */
+        {
+            static int f32_tok = -1;
+            if (f32_tok < 0) f32_tok = !(getenv("DS4_M5_F32_TOK") && getenv("DS4_M5_F32_TOK")[0] == '0');
+            if (f32_tok && T > 8u &&
+                ds4_gpu_m5_matmul_f32_tok_tensor(out, m->map, m->size, w->abs_offset, in_dim, out_dim, x, T)) {
+                rc = 1;
+                break;
+            }
+        }
+#endif
         rc = ds4_gpu_matmul_f32_tensor(out, m->map, m->size, w->abs_offset, in_dim, out_dim, x, T);
         break;
     case DS4_TENSOR_Q4_0:
@@ -79176,7 +79189,7 @@ static bool m5_mixer_input(ds4_m5_gpu_graph *g, const ds4_model *m,
     ds4_gpu_tensor *out[] = {g->q_buf, g->k_buf, g->v_buf, g->dec_buf, g->beta_buf, g->gate_buf};
     const ds4_tensor *w[] = {gdp ? l->m5_gdp_q : l->attn_q, gdp ? l->m5_gdp_k : l->attn_k,
                              gdp ? l->m5_gdp_v : l->attn_v, l->m5_gdp_decay, l->m5_gdp_beta, l->m5_gdp_gate};
-#if !defined(__APPLE__) && !defined(DS4_ROCM_BUILD)
+#ifndef DS4_ROCM_BUILD
     if (T <= 2 && w[0]->type == DS4_TENSOR_Q8_0) {
         uint64_t offs[6];
         uint32_t rows[6];
@@ -80236,11 +80249,18 @@ static bool m5_save_latent(const ds4_m5_gpu_graph *g, const char *dir, uint32_t 
 static bool m5_select_keys(ds4_m5_gpu_graph *g, uint32_t il, uint32_t T,
                            uint32_t pos, uint32_t heads, uint32_t dim) {
     const uint32_t k = g_ds4_m5.dsa_top_k;
-    const uint64_t rows = ds4_gpu_tensor_bytes(g->idx_scores) / sizeof(float) / (pos + T);
+    uint64_t rows = ds4_gpu_tensor_bytes(g->idx_scores) / sizeof(float) / (pos + T);
     if (rows >= T)
         return ds4_gpu_m5_dsa_select_tensor(g->idx_sel, g->idx_scores,
                 g->idx_qi, g->idx_wi, g->idx_k[il], T, pos, heads, dim, k);
     if (!rows) return false;
+    /* Flash scores 16 rows per wide tile. Keep any 1-7 row tail on its
+     * original non-matrix path, which rounds the dot products differently. */
+    if (heads == 8 && dim == 128 && rows > 32 && rows < 128 && rows % 16 &&
+        T % 16 == 0 && ds4_gpu_device_is_m5_apple_silicon()) {
+        const uint32_t tail = T % rows;
+        if (!tail || tail >= 8) rows = rows < 64 ? 32 : rows - rows % 16;
+    }
 
     const uint64_t qb = (uint64_t)heads * dim * sizeof(float);
     const uint64_t wb = heads * sizeof(float), sb = k * sizeof(int32_t);
