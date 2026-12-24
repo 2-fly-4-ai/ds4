@@ -13755,6 +13755,18 @@ static char *build_toolless_thinking_visible_text(const request *r,
 
     size_t pt_len = strlen(r->prompt_text);
     if (r->model_syntax == SERVER_MODEL_SYNTAX_QWEN) {
+        if (ds4_model_is_qwen4_35b()) {
+            /* Upstream antirez/ds4 PR #1419: Qwen4-35B omits the newline
+             * inside <think>...</think> in its chat protocol. */
+            const char *gen = "<|im_start|>assistant\n<think>";
+            const size_t gen_len = strlen(gen);
+            if (pt_len < gen_len || memcmp(r->prompt_text + pt_len - gen_len, gen, gen_len) != 0) return NULL;
+            buf visible = {0};
+            buf_append(&visible, r->prompt_text, pt_len);
+            buf_puts(&visible, "</think>");
+            append_trimmed_text(&visible, content ? content : "");
+            return buf_take(&visible);
+        }
         /* the next request renders this turn as an empty think block plus the
          * trimmed content, closed by <|im_end|>. Generation stopped on that
          * <|im_end|> without evaluating it, so leave it out of the key: the

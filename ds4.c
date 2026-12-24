@@ -51293,6 +51293,36 @@ static bool sample_fast_top_p(
     return true;
 }
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+enum { SAMPLE_MIN_P_CAP = 256 };
+
+/* Upstream antirez/ds4 PR #1469: skip 16-logit groups whose max fails the
+ * log-space min-p test. Preserves token order and falls back on overflow. */
+static uint32_t sample_min_p_ids(const float *logits, uint32_t n_vocab,
+                                 float peak, float temperature, float reject,
+                                 uint32_t *ids) {
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < n_vocab;) {
+        if (n_vocab - i >= 16u) {
+            const float *p = logits + i;
+            const float32x4_t a = vmaxq_f32(vld1q_f32(p), vld1q_f32(p + 4));
+            const float32x4_t b = vmaxq_f32(vld1q_f32(p + 8), vld1q_f32(p + 12));
+            if ((vmaxvq_f32(vmaxq_f32(a, b)) - peak) / temperature <= reject) {
+                i += 16u;
+                continue;
+            }
+        }
+        const uint32_t end = n_vocab - i < 16u ? n_vocab : i + 16u;
+        for (; i < end; i++) {
+            if ((logits[i] - peak) / temperature <= reject) continue;
+            if (n == SAMPLE_MIN_P_CAP) return n_vocab;
+            ids[n++] = i;
+        }
+    }
+    return n;
+}
+#endif
+
 static int sample_full_vocab(
         const float *logits,
         uint32_t     n_vocab,
@@ -51394,7 +51424,21 @@ static int sample_full_vocab(
             }
         }
 
-        for (uint32_t i = 0; i < n_vocab; i++) {
+        const uint32_t *ids = NULL;
+        uint32_t limit = n_vocab;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+        uint32_t candidates[SAMPLE_MIN_P_CAP];
+        if (have_reject_scaled && n_vocab > SAMPLE_MIN_P_CAP && finite == n_vocab) {
+            limit = sample_min_p_ids(logits, n_vocab, max_logit, temperature,
+                                     reject_scaled, candidates);
+            if (limit < n_vocab) {
+                ids = candidates;
+                for (uint32_t i = 0; i < n_vocab; i++) prob_scratch[i] = -1.0f;
+            }
+        }
+#endif
+        for (uint32_t j = 0; j < limit; j++) {
+            const uint32_t i = ids ? ids[j] : j;
             const float v = logits[i];
             prob_scratch[i] = -1.0f;
             if (!isfinite(v)) continue;
@@ -51407,7 +51451,8 @@ static int sample_full_vocab(
         }
         if (sum <= 0.0f || !isfinite(sum)) return best;
         float r = sample_rng_f32(rng) * sum;
-        for (uint32_t i = 0; i < n_vocab; i++) {
+        for (uint32_t j = 0; j < limit; j++) {
+            const uint32_t i = ids ? ids[j] : j;
             const float p = prob_scratch[i];
             if (p < 0.0f) continue;
             r -= p;
