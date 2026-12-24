@@ -3817,8 +3817,14 @@ int ds4_gpu_qwen4_hc_combine_norm_tensor(
         ds4_gpu_tensor *xn, ds4_gpu_tensor *inj_part, const ds4_gpu_tensor *R,
         const void *model_map, uint64_t model_size, uint64_t gamma_offset, uint64_t inject_offset,
         uint32_t weight_type, uint32_t n_tokens, uint32_t n_embd, uint32_t n_hc, uint32_t n_inject, float eps);
+#define DS4_QWEN4_SNAP_MULTI (UINT32_MAX - 1u)
+
 int ds4_gpu_qwen4_conv_stream_tensor(
         ds4_gpu_tensor *x, ds4_gpu_tensor *state,
+        const void *model_map, uint64_t model_size, uint64_t weight_offset,
+        uint32_t n_tokens, uint32_t n_channels, uint32_t conv_kernel, bool apply_silu);
+int ds4_gpu_qwen4_conv_stream_snap_tensor(
+        ds4_gpu_tensor *x, ds4_gpu_tensor *state, ds4_gpu_tensor *snap_state,
         const void *model_map, uint64_t model_size, uint64_t weight_offset,
         uint32_t n_tokens, uint32_t n_channels, uint32_t conv_kernel, bool apply_silu);
 int ds4_gpu_qwen4_gdn_prep_tensor(

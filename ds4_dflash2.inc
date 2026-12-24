@@ -468,6 +468,18 @@ int ds4_gpu_dflash2_sdpa(
         const ds4_gpu_tensor *k_ctx, const ds4_gpu_tensor *v_ctx,
         const ds4_gpu_tensor *k_prop, const ds4_gpu_tensor *v_prop,
         uint32_t L, uint32_t n_head, uint32_t n_kv, uint32_t head_dim);
+int ds4_gpu_dflash2_rope_neox(
+        ds4_gpu_tensor *x, uint32_t n_tok, uint32_t n_head,
+        uint32_t head_dim, uint32_t pos0, float freq_base);
+int ds4_gpu_dflash2_sdpa_ctx(
+        ds4_gpu_tensor *out, const ds4_gpu_tensor *q,
+        const ds4_gpu_tensor *k_ctx, const ds4_gpu_tensor *v_ctx,
+        const ds4_gpu_tensor *k_prop, const ds4_gpu_tensor *v_prop,
+        uint32_t L, uint32_t n_ctx, uint32_t n_head, uint32_t n_kv, uint32_t head_dim, uint32_t causal);
+int ds4_gpu_dflash2_topk16(
+        ds4_gpu_tensor *out_val, ds4_gpu_tensor *out_idx,
+        const ds4_gpu_tensor *logits,
+        uint32_t n_rows, uint32_t n_vocab, uint32_t top_k, uint32_t n_tg);
 
 static int dflash2_tensure(ds4_gpu_tensor **t, uint64_t *cap, uint64_t bytes) {
     if (*t && *cap >= bytes) return 1;

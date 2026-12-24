@@ -604,6 +604,43 @@ kernel void kernel_qwen4_conv_stream(
     for (uint t = 0; t + 1 < K; t++) state[t * C + c] = win[t];
 }
 
+/* Variant for multi-token speculative verify (DFlash2): snapshots conv window
+ * after each token tok < n_tokens - 1 into snap_state[tok][K-1][C]. */
+kernel void kernel_qwen4_conv_stream_snap(
+        constant ds4_metal_args_qwen4_conv_stream & args,
+        device float       *x,          /* [T][C] */
+        device float       *state,      /* [K-1][C] */
+        device const float *weight,     /* [C][K] */
+        device float       *snap_state, /* [T-1][K-1][C] */
+        uint3 tgpig [[threadgroup_position_in_grid]],
+        ushort tid [[thread_index_in_threadgroup]],
+        ushort3 ntg [[threads_per_threadgroup]]) {
+    const uint c = tgpig.x * ntg.x + tid;
+    if (c >= args.n_channels) return;
+    const uint C = args.n_channels;
+    const uint K = args.conv_kernel;
+    const uint64_t snap_stride = (uint64_t)(K - 1u) * C;
+
+    float win[3];
+    for (uint t = 0; t + 1 < K; t++) win[t] = state[t * C + c];
+    float taps[4];
+    for (uint t = 0; t < K; t++) taps[t] = weight[c * K + t];
+
+    for (uint tok = 0; tok < args.n_tokens; tok++) {
+        const float raw = x[tok * C + c];
+        float acc = taps[K - 1] * raw;
+        for (uint t = 0; t + 1 < K; t++) acc += taps[t] * win[t];
+        for (uint t = 0; t + 2 < K; t++) win[t] = win[t + 1];
+        win[K - 2] = raw;
+        x[tok * C + c] = args.apply_silu ? qwen4_silu(acc) : acc;
+        if (tok + 1u < args.n_tokens) {
+            device float *sd = snap_state + (uint64_t)tok * snap_stride;
+            for (uint t = 0; t + 1 < K; t++) sd[t * C + c] = win[t];
+        }
+    }
+    for (uint t = 0; t + 1 < K; t++) state[t * C + c] = win[t];
+}
+
 struct ds4_metal_args_qwen4_gdn_prep {
     uint32_t n_tokens;
     uint32_t n_k_head;
@@ -700,7 +737,7 @@ kernel void kernel_qwen4_gdn_scan(
     for (uint i = 0; i < npt; i++) s[i] = srow[i];
 
     for (uint tok = 0; tok < args.n_tokens; tok++) {
-        if (args.pad2 != 0u && tok == 2u) {
+        if (args.pad2 == 1u && tok == 2u) {
             for (uint i = 0; i < npt; i++) s[i] = snaprow[i];
         }
         device const float *q = qkv + (uint64_t)tok * conv_dim + kh * D + dk0;
@@ -723,14 +760,22 @@ kernel void kernel_qwen4_gdn_scan(
         }
         o = simd_sum(o);
         if (tiisg == 0) out[((uint64_t)tok * args.n_v_head + h) * D + dv] = o;
-        if (tok == args.snap_tok) {
-            for (uint i = 0; i < npt; i++) snaprow[i] = s[i];
-        }
-        if (tok == args.snap2_tok) {
-            for (uint i = 0; i < npt; i++) snap2row[i] = s[i];
-        }
-        if (tok == args.snap3_tok) {
-            for (uint i = 0; i < npt; i++) snap3row[i] = s[i];
+        if (args.pad2 == 2u) {
+            if (tok + 1u < args.n_tokens) {
+                const uint64_t state_elems = (uint64_t)args.n_v_head * D * D;
+                device float *ms = snaprow + (uint64_t)tok * state_elems;
+                for (uint i = 0; i < npt; i++) ms[i] = s[i];
+            }
+        } else {
+            if (tok == args.snap_tok) {
+                for (uint i = 0; i < npt; i++) snaprow[i] = s[i];
+            }
+            if (tok == args.snap2_tok) {
+                for (uint i = 0; i < npt; i++) snap2row[i] = s[i];
+            }
+            if (tok == args.snap3_tok) {
+                for (uint i = 0; i < npt; i++) snap3row[i] = s[i];
+            }
         }
     }
     for (uint i = 0; i < npt; i++) srow[i] = s[i];
@@ -766,7 +811,7 @@ kernel void kernel_qwen4_gdn_scan_r4(
     for (uint r = 0; r < 4; r++) s[r] = *(device const float4 *)(srow + r * D);
 
     for (uint tok = 0; tok < args.n_tokens; tok++) {
-        if (args.pad2 != 0u && tok == 2u) {
+        if (args.pad2 == 1u && tok == 2u) {
             for (uint r = 0; r < 4; r++) s[r] = *(device const float4 *)(snaprow + r * D);
         }
         device const float *base = qkv + (uint64_t)tok * conv_dim;
@@ -783,14 +828,20 @@ kernel void kernel_qwen4_gdn_scan_r4(
         if (tiisg == 0) {
             *(device float4 *)(out + ((uint64_t)tok * args.n_v_head + h) * D + dv0) = float4(o[0], o[1], o[2], o[3]);
         }
-        if (tok == args.snap_tok) {
-            for (uint r = 0; r < 4; r++) *(device float4 *)(snaprow + r * D) = s[r];
-        }
-        if (tok == args.snap2_tok) {
-            for (uint r = 0; r < 4; r++) *(device float4 *)(snap2row + r * D) = s[r];
-        }
-        if (tok == args.snap3_tok) {
-            for (uint r = 0; r < 4; r++) *(device float4 *)(snap3row + r * D) = s[r];
+        if (args.pad2 == 2u && tok + 1u < args.n_tokens) {
+            const uint64_t state_elems = (uint64_t)args.n_v_head * D * D;
+            device float *mrow = snap_state + (uint64_t)tok * state_elems + ((uint64_t)h * D + dv0) * D + dk0;
+            for (uint r = 0; r < 4; r++) *(device float4 *)(mrow + r * D) = s[r];
+        } else {
+            if (tok == args.snap_tok) {
+                for (uint r = 0; r < 4; r++) *(device float4 *)(snaprow + r * D) = s[r];
+            }
+            if (tok == args.snap2_tok) {
+                for (uint r = 0; r < 4; r++) *(device float4 *)(snap2row + r * D) = s[r];
+            }
+            if (tok == args.snap3_tok) {
+                for (uint r = 0; r < 4; r++) *(device float4 *)(snap3row + r * D) = s[r];
+            }
         }
     }
     for (uint r = 0; r < 4; r++) *(device float4 *)(srow + r * D) = s[r];
@@ -988,14 +1039,21 @@ kernel void kernel_qwen4_ple_conv(
         for (uint t = 0; t + 1 < H; t++) hist[t] = hist[t + 1];
         hist[H - 1] = cur;
         R[tok * C + c] += gated[tok * C + c] + qwen4_silu(acc);
-        if (tok == args.snap_tok) {
-            for (uint t = 0; t < H; t++) snap_history[t * C + c] = hist[t];
-        }
-        if (tok == args.snap2_tok) {
-            for (uint t = 0; t < H; t++) snap2_history[t * C + c] = hist[t];
-        }
-        if (tok == args.snap3_tok) {
-            for (uint t = 0; t < H; t++) snap3_history[t * C + c] = hist[t];
+        if ((args.weight_f16 & 4u) != 0u) {
+            if (tok + 1u < args.n_tokens) {
+                device float *ms = snap_history + (uint64_t)tok * (uint64_t)H * C;
+                for (uint t = 0; t < H; t++) ms[t * C + c] = hist[t];
+            }
+        } else {
+            if (tok == args.snap_tok) {
+                for (uint t = 0; t < H; t++) snap_history[t * C + c] = hist[t];
+            }
+            if (tok == args.snap2_tok) {
+                for (uint t = 0; t < H; t++) snap2_history[t * C + c] = hist[t];
+            }
+            if (tok == args.snap3_tok) {
+                for (uint t = 0; t < H; t++) snap3_history[t * C + c] = hist[t];
+            }
         }
     }
     for (uint t = 0; t < H; t++) history[t * C + c] = hist[t];
@@ -5153,20 +5211,26 @@ kernel void kernel_qwen4_gdn_front(
             const uint grp = cl / D, i = cl - grp * D;
             const uint c = (grp == 0 ? h * D : grp == 1 ? Hk * D + h * D : 2 * Hk * D + (h + (grp - 2) * Hk) * D) + i;
             const float raw = row[c];
-            device const float *st_src = (args.pad2 != 0u && tok == 2u) ? snap_state : state;
+            device const float *st_src = (args.pad2 == 1u && tok == 2u) ? snap_state : state;
             float acc = conv_w[c * K + K - 1] * raw;
             for (uint t = 0; t + 1 < K; t++) acc += conv_w[c * K + t] * st_src[t * C + c];
             for (uint t = 0; t + 2 < K; t++) state[t * C + c] = st_src[(t + 1) * C + c];
             state[(K - 2) * C + c] = raw;
             row[c] = qwen4_silu(acc);
-            if (tok == args.snap_tok) {
-                for (uint t = 0; t + 1 < K; t++) snap_state[t * C + c] = state[t * C + c];
-            }
-            if (tok == args.snap2_tok) {
-                for (uint t = 0; t + 1 < K; t++) snap2_state[t * C + c] = state[t * C + c];
-            }
-            if (tok == args.snap3_tok) {
-                for (uint t = 0; t + 1 < K; t++) snap3_state[t * C + c] = state[t * C + c];
+            if (args.pad2 == 2u && tok + 1u < args.n_tokens) {
+                const uint64_t hist_elems = (uint64_t)(K - 1u) * C;
+                device float *msnap = snap_state + (uint64_t)tok * hist_elems;
+                for (uint t = 0; t + 1 < K; t++) msnap[t * C + c] = state[t * C + c];
+            } else {
+                if (tok == args.snap_tok) {
+                    for (uint t = 0; t + 1 < K; t++) snap_state[t * C + c] = state[t * C + c];
+                }
+                if (tok == args.snap2_tok) {
+                    for (uint t = 0; t + 1 < K; t++) snap2_state[t * C + c] = state[t * C + c];
+                }
+                if (tok == args.snap3_tok) {
+                    for (uint t = 0; t + 1 < K; t++) snap3_state[t * C + c] = state[t * C + c];
+                }
             }
         }
         threadgroup_barrier(mem_flags::mem_device);

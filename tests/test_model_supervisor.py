@@ -23,7 +23,7 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         self.assertEqual(set(self.profiles), {
             "deepseek-v4", "deepseek-v4-vision", "deepseek-v41",
             "glm53", "glm53-vision", "qwen-next", "qwen-next-vision",
-            "qwen4-35b", "qwen4-35b-vision",
+            "qwen4-35b", "qwen4-35b-vision", "qwen4-35b-dflash",
             "qwen35", "qwen27-q8", "qwen27-q4", "darkstar-qwen27",
             "glm53-uncensored", "glm53-uncensored-vision",
         })
@@ -103,6 +103,13 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
             self.assertEqual(env["DS4_QWEN4_MTP_DEPTH"], "auto")
             self.assertEqual(env["DS4_METAL_Q8_ROW_INT8"], "1")
         self.assertIn("--vision", self.profiles["qwen4-35b-vision"].extra)
+        df = self.profiles["qwen4-35b-dflash"]
+        self.assertEqual(df.model_id, "qwen4-35b-a3b")
+        self.assertEqual(df.context, 262144)
+        df_cmd = self.supervisor._worker_command(df)
+        self.assertIn("--dflash", df_cmd)
+        self.assertEqual(Path(df_cmd[df_cmd.index("--dflash") + 1]).name, "Qwen4-35B-A3B-DFlash2.gguf")
+        self.assertTrue(any(Path(p).name == "Qwen4-35B-A3B-DFlash2.gguf" for p in self.supervisor._dependencies(df)))
         for name in ("qwen-next", "qwen-next-vision"):
             env = self.supervisor._worker_environment(self.profiles[name])
             self.assertEqual(env["DS4_METAL_Q8_ROW_INT8"], "1")

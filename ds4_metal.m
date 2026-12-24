@@ -21456,6 +21456,101 @@ int ds4_gpu_dflash2_sdpa(
     return ds4_gpu_finish_command_buffer(cb, owned, "dflash2 sdpa");
 }
 
+int ds4_gpu_dflash2_rope_neox(
+        ds4_gpu_tensor *x,
+        uint32_t n_tok,
+        uint32_t n_head,
+        uint32_t head_dim,
+        uint32_t pos0,
+        float freq_base) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    if (!x || n_tok == 0 || n_head == 0 || head_dim == 0 || (head_dim & 1u) != 0) return 0;
+    id<MTLComputePipelineState> pipe = ds4_gpu_get_pipeline("kernel_dflash2_rope_neox");
+    if (!pipe) return 0;
+    int owned = 0;
+    id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+    if (!cb) return 0;
+    struct { uint32_t n_tok, n_head, head_dim, pos0; float freq_base; uint32_t pad0; } args = {
+        n_tok, n_head, head_dim, pos0, freq_base, 0u
+    };
+    const uint32_t total = n_tok * n_head * (head_dim >> 1);
+    const NSUInteger tg = 256;
+    id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+    [enc setComputePipelineState:pipe];
+    [enc setBytes:&args length:sizeof(args) atIndex:0];
+    [enc setBuffer:ds4_gpu_tensor_buffer(x) offset:ds4_gpu_tensor_offset(x) atIndex:1];
+    [enc dispatchThreads:MTLSizeMake(total, 1, 1)
+         threadsPerThreadgroup:MTLSizeMake(total < tg ? total : tg, 1, 1)];
+    ds4_gpu_end_compute_encoder(cb, enc);
+    return ds4_gpu_finish_command_buffer(cb, owned, "dflash2 rope neox");
+}
+
+int ds4_gpu_dflash2_sdpa_ctx(
+        ds4_gpu_tensor *out,
+        const ds4_gpu_tensor *q,
+        const ds4_gpu_tensor *k_ctx,
+        const ds4_gpu_tensor *v_ctx,
+        const ds4_gpu_tensor *k_prop,
+        const ds4_gpu_tensor *v_prop,
+        uint32_t L,
+        uint32_t n_ctx,
+        uint32_t n_head,
+        uint32_t n_kv,
+        uint32_t head_dim,
+        uint32_t causal) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    if (!out || !q || !k_ctx || !v_ctx || !k_prop || !v_prop) return 0;
+    if (L == 0 || n_head == 0 || n_kv == 0 || head_dim < 32u || head_dim > 128u || (head_dim % 32u) != 0) return 0;
+    if ((n_head % n_kv) != 0) return 0;
+    id<MTLComputePipelineState> pipe = ds4_gpu_get_pipeline("kernel_dflash2_sdpa_ctx");
+    if (!pipe) return 0;
+    int owned = 0;
+    id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+    if (!cb) return 0;
+    struct { uint32_t n_tok, n_ctx, n_head, n_kv, head_dim, causal; } args = { L, n_ctx, n_head, n_kv, head_dim, causal };
+    id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+    [enc setComputePipelineState:pipe];
+    [enc setBytes:&args length:sizeof(args) atIndex:0];
+    [enc setBuffer:ds4_gpu_tensor_buffer(q) offset:ds4_gpu_tensor_offset(q) atIndex:1];
+    [enc setBuffer:ds4_gpu_tensor_buffer(k_ctx) offset:ds4_gpu_tensor_offset(k_ctx) atIndex:2];
+    [enc setBuffer:ds4_gpu_tensor_buffer(v_ctx) offset:ds4_gpu_tensor_offset(v_ctx) atIndex:3];
+    [enc setBuffer:ds4_gpu_tensor_buffer(k_prop) offset:ds4_gpu_tensor_offset(k_prop) atIndex:4];
+    [enc setBuffer:ds4_gpu_tensor_buffer(v_prop) offset:ds4_gpu_tensor_offset(v_prop) atIndex:5];
+    [enc setBuffer:ds4_gpu_tensor_buffer(out) offset:ds4_gpu_tensor_offset(out) atIndex:6];
+    [enc dispatchThreadgroups:MTLSizeMake(n_head, L, 1)
+         threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
+    ds4_gpu_end_compute_encoder(cb, enc);
+    return ds4_gpu_finish_command_buffer(cb, owned, "dflash2 sdpa ctx");
+}
+
+int ds4_gpu_dflash2_topk16(
+        ds4_gpu_tensor *out_val,
+        ds4_gpu_tensor *out_idx,
+        const ds4_gpu_tensor *logits,
+        uint32_t n_rows,
+        uint32_t n_vocab,
+        uint32_t top_k,
+        uint32_t n_tg) {
+    if (!g_initialized && !ds4_gpu_init()) return 0;
+    if (!out_val || !out_idx || !logits || n_rows == 0 || n_vocab == 0 || top_k == 0 || top_k > 16u || n_tg == 0) return 0;
+    id<MTLComputePipelineState> pipe = ds4_gpu_get_pipeline("kernel_dflash2_topk16");
+    if (!pipe) return 0;
+    int owned = 0;
+    id<MTLCommandBuffer> cb = ds4_gpu_command_buffer(&owned);
+    if (!cb) return 0;
+    struct { uint32_t n_rows, n_vocab, top_k, n_tg; } args = { n_rows, n_vocab, top_k, n_tg };
+    id<MTLComputeCommandEncoder> enc = ds4_gpu_compute_encoder(cb);
+    [enc setComputePipelineState:pipe];
+    [enc setBytes:&args length:sizeof(args) atIndex:0];
+    [enc setBuffer:ds4_gpu_tensor_buffer(logits) offset:ds4_gpu_tensor_offset(logits) atIndex:1];
+    [enc setBuffer:ds4_gpu_tensor_buffer(out_val) offset:ds4_gpu_tensor_offset(out_val) atIndex:2];
+    [enc setBuffer:ds4_gpu_tensor_buffer(out_idx) offset:ds4_gpu_tensor_offset(out_idx) atIndex:3];
+    [enc dispatchThreadgroups:MTLSizeMake(n_tg, n_rows, 1)
+         threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+    ds4_gpu_end_compute_encoder(cb, enc);
+    return ds4_gpu_finish_command_buffer(cb, owned, "dflash2 topk16");
+}
+
 /* TurboNAX-inspired (credit: davidtai/turbonax) chunkwise WY GDN prefill helper
  * shared by Qwen3.5 (Hv=32) and Qwen3.8-27B / Darkstar-27B (Hv=48) batched rows. */
 static int ds4_gpu_qwen_gdn_wy_core_encode(
@@ -51599,6 +51694,7 @@ enum {
     QWEN4_K_HC_COMBINE_NORM_F32,
     QWEN4_K_HC_COMBINE_NORM_Q8,
     QWEN4_K_CONV_STREAM,
+    QWEN4_K_CONV_STREAM_SNAP,
     QWEN4_K_GDN_PREP,
     QWEN4_K_GDN_SCAN,
     QWEN4_K_GDN_SCAN_R4,
@@ -51687,6 +51783,7 @@ static const char *const qwen4_kernel_names[QWEN4_K_COUNT] = {
     "kernel_qwen4_hc_combine_norm_f32",
     "kernel_qwen4_hc_combine_norm_q8",
     "kernel_qwen4_conv_stream",
+    "kernel_qwen4_conv_stream_snap",
     "kernel_qwen4_gdn_prep",
     "kernel_qwen4_gdn_scan",
     "kernel_qwen4_gdn_scan_r4",
@@ -52008,6 +52105,27 @@ int ds4_gpu_qwen4_conv_stream_tensor(
                           MTLSizeMake((n_channels + 255) / 256, 1, 1), MTLSizeMake(256, 1, 1), 0);
 }
 
+int ds4_gpu_qwen4_conv_stream_snap_tensor(
+        ds4_gpu_tensor *x, ds4_gpu_tensor *state, ds4_gpu_tensor *snap_state,
+        const void *model_map, uint64_t model_size, uint64_t weight_offset,
+        uint32_t n_tokens, uint32_t n_channels, uint32_t conv_kernel, bool apply_silu) {
+    struct { uint32_t n_tokens, n_channels, conv_kernel, apply_silu; } args =
+        { n_tokens, n_channels, conv_kernel, apply_silu ? 1u : 0u };
+    qwen4_bind b[4];
+    const uint64_t st_bytes = (uint64_t)(conv_kernel - 1u) * n_channels * sizeof(float);
+    const uint64_t snap_bytes = n_tokens > 1u ? (uint64_t)(n_tokens - 1u) * st_bytes : st_bytes;
+    if (n_tokens == 0 || n_channels == 0 || conv_kernel < 2 || conv_kernel > 4 || !snap_state ||
+        !qwen4_bind_tensor(&b[0], x, (uint64_t)n_tokens * n_channels * sizeof(float), "conv input") ||
+        !qwen4_bind_tensor(&b[1], state, st_bytes, "conv state") ||
+        !qwen4_bind_weight(&b[2], model_map, model_size, weight_offset,
+                           (uint64_t)n_channels * conv_kernel * sizeof(float), "conv weight") ||
+        !qwen4_bind_tensor(&b[3], snap_state, snap_bytes, "conv multi snapshot")) {
+        return 0;
+    }
+    return qwen4_dispatch(QWEN4_K_CONV_STREAM_SNAP, &args, sizeof(args), b, 4,
+                          MTLSizeMake((n_channels + 255) / 256, 1, 1), MTLSizeMake(256, 1, 1), 0);
+}
+
 int ds4_gpu_qwen4_gdn_prep_tensor(
         ds4_gpu_tensor *qkv, ds4_gpu_tensor *a, ds4_gpu_tensor *b,
         const void *model_map, uint64_t model_size, uint64_t ssm_a_offset, uint64_t dt_bias_offset,
@@ -52114,10 +52232,13 @@ int ds4_gpu_qwen4_gdn_scan_tensor(
         ds4_gpu_tensor *snap2_state, uint32_t snap2_tok,
         ds4_gpu_tensor *snap3_state, uint32_t snap3_tok) {
     const uint64_t conv_dim = (uint64_t)(2u * n_k_head + n_v_head) * head_dim;
+    const bool multi_snap = (snap_state != NULL && snap_tok == DS4_QWEN4_SNAP_MULTI);
     struct { uint32_t n_tokens, n_k_head, n_v_head, head_dim, snap_tok, snap2_tok, snap3_tok, pad2; } args =
         { n_tokens, n_k_head, n_v_head, head_dim,
-          snap_state ? snap_tok : UINT32_MAX, snap2_state ? snap2_tok : UINT32_MAX,
-          snap3_state ? snap3_tok : UINT32_MAX, (g_qwen4_tree_branch && snap_state) ? 1u : 0u };
+          (snap_state && !multi_snap) ? snap_tok : UINT32_MAX,
+          (snap2_state && !multi_snap) ? snap2_tok : UINT32_MAX,
+          (snap3_state && !multi_snap) ? snap3_tok : UINT32_MAX,
+          multi_snap ? 2u : ((g_qwen4_tree_branch && snap_state) ? 1u : 0u) };
     const uint64_t state_bytes = (uint64_t)n_v_head * head_dim * head_dim * sizeof(float);
     qwen4_bind bd[8];
     if (n_tokens == 0 || head_dim < 32 || head_dim > 128 || (head_dim % 32) != 0 || n_k_head == 0 ||
@@ -52129,7 +52250,8 @@ int ds4_gpu_qwen4_gdn_scan_tensor(
         return 0;
     }
     if (snap_state) {
-        if (!qwen4_bind_tensor(&bd[5], snap_state, state_bytes, "gdn snapshot")) return 0;
+        const uint64_t need = multi_snap && n_tokens > 1u ? (uint64_t)(n_tokens - 1u) * state_bytes : state_bytes;
+        if (!qwen4_bind_tensor(&bd[5], snap_state, need, "gdn snapshot")) return 0;
     } else {
         bd[5] = bd[3];
     }
@@ -52156,9 +52278,9 @@ int ds4_gpu_qwen4_gdn_scan_tensor(
     }
     /* Reuse K/Q loads across four state columns; preserve the 16-row lookup
      * verifier's existing numerical route at intermediate batch widths. */
-    const bool decode_r4 = n_tokens <= 4u && !g_quality_mode && ds4_gpu_device_is_m5_apple_silicon() &&
+    const bool decode_r4 = n_tokens <= 8u && !g_quality_mode && ds4_gpu_device_is_m5_apple_silicon() &&
         !getenv("DS4_QWEN_GDN_R4_DISABLE");
-    if (head_dim == 128u && (n_tokens > (g_prompt_verifier_mv16_active ? 16u : 8u) || decode_r4)) {
+    if (head_dim == 128u && ((!multi_snap && n_tokens > (g_prompt_verifier_mv16_active ? 16u : 8u)) || decode_r4)) {
         return qwen4_dispatch(QWEN4_K_GDN_SCAN_R4, &args, sizeof(args), bd, 8,
                               MTLSizeMake(head_dim / 4, n_v_head, 1), MTLSizeMake(32, 1, 1), 0);
     }
@@ -52216,11 +52338,13 @@ int ds4_gpu_qwen4_ple_conv_tensor(
         ds4_gpu_tensor *snap2_history, uint32_t snap2_tok,
         ds4_gpu_tensor *snap3_history, uint32_t snap3_tok) {
     const uint32_t wsize = weight_type == 1u ? 2u : weight_type == 0u ? 4u : 0u;
+    const bool multi_snap = (snap_history != NULL && snap_tok == DS4_QWEN4_SNAP_MULTI);
     struct { uint32_t n_tokens, n_channels, conv_kernel, dilation, weight_f16, snap_tok, snap2_tok, snap3_tok; } args =
         { n_tokens, n_channels, conv_kernel, dilation,
-          (weight_type == 1u ? 1u : 0u) | ((g_qwen4_tree_branch && snap_history) ? 2u : 0u),
-          snap_history ? snap_tok : UINT32_MAX, snap2_history ? snap2_tok : UINT32_MAX,
-          snap3_history ? snap3_tok : UINT32_MAX };
+          (weight_type == 1u ? 1u : 0u) | (multi_snap ? 4u : ((g_qwen4_tree_branch && snap_history) ? 2u : 0u)),
+          (snap_history && !multi_snap) ? snap_tok : UINT32_MAX,
+          (snap2_history && !multi_snap) ? snap2_tok : UINT32_MAX,
+          (snap3_history && !multi_snap) ? snap3_tok : UINT32_MAX };
     if (wsize == 0) return 0;
     const uint64_t rows = (uint64_t)n_tokens * n_channels * sizeof(float);
     const uint32_t hist = (conv_kernel - 1u) * dilation;
@@ -52236,7 +52360,8 @@ int ds4_gpu_qwen4_ple_conv_tensor(
         return 0;
     }
     if (snap_history) {
-        if (!qwen4_bind_tensor(&b[5], snap_history, hist_bytes, "ple snapshot")) return 0;
+        const uint64_t need = multi_snap && n_tokens > 1u ? (uint64_t)(n_tokens - 1u) * hist_bytes : hist_bytes;
+        if (!qwen4_bind_tensor(&b[5], snap_history, need, "ple snapshot")) return 0;
     } else {
         b[5] = b[3];
     }
@@ -53359,11 +53484,14 @@ int ds4_gpu_qwen4_gdn_front_tensor(
         ds4_gpu_tensor *snap2_state, uint32_t snap2_tok,
         ds4_gpu_tensor *snap3_state, uint32_t snap3_tok) {
     const uint32_t row_bytes = qwen4_expert_row_bytes(weight_type, in_dim);
+    const bool multi_snap = (snap_state != NULL && snap_tok == DS4_QWEN4_SNAP_MULTI);
     struct { uint32_t n_tokens, n_k_head, n_v_head, head_dim, conv_kernel, weight_type, in_dim, row_bytes,
                       snap_tok, snap2_tok, snap3_tok, pad2; } args =
         { n_tokens, n_k_head, n_v_head, head_dim, conv_kernel, weight_type, in_dim, row_bytes,
-          snap_state ? snap_tok : UINT32_MAX, snap2_state ? snap2_tok : UINT32_MAX,
-          snap3_state ? snap3_tok : UINT32_MAX, (g_qwen4_tree_branch && snap_state) ? 1u : 0u };
+          (snap_state && !multi_snap) ? snap_tok : UINT32_MAX,
+          (snap2_state && !multi_snap) ? snap2_tok : UINT32_MAX,
+          (snap3_state && !multi_snap) ? snap3_tok : UINT32_MAX,
+          multi_snap ? 2u : ((g_qwen4_tree_branch && snap_state) ? 1u : 0u) };
     const uint64_t conv_dim = 2ull * n_k_head * head_dim + (uint64_t)n_v_head * head_dim;
     const uint64_t state_bytes = (uint64_t)(conv_kernel - 1) * conv_dim * sizeof(float);
     const uint64_t proj_bytes = (uint64_t)n_v_head * row_bytes;
@@ -53385,7 +53513,8 @@ int ds4_gpu_qwen4_gdn_front_tensor(
         return 0;
     }
     if (snap_state) {
-        if (!qwen4_bind_tensor(&b[10], snap_state, state_bytes, "gdn front snapshot")) return 0;
+        const uint64_t need = multi_snap && n_tokens > 1u ? (uint64_t)(n_tokens - 1u) * state_bytes : state_bytes;
+        if (!qwen4_bind_tensor(&b[10], snap_state, need, "gdn front snapshot")) return 0;
     } else {
         b[10] = b[1];
     }
