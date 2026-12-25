@@ -93797,8 +93797,9 @@ int ds4_session_eval(ds4_session *s, int token, char *err, size_t errlen) {
 bool ds4_session_chain_greedy_supported(const ds4_session *s) {
     if (!s || !s->engine || s->engine->backend != DS4_BACKEND_METAL) return false;
     if (!s->checkpoint_valid || s->checkpoint.len <= 0) return false;
-    if (ds4_model_is_deepseek41() || ds4_session_is_cpu(s) || ds4_session_is_glm(s) ||
-        ds4_session_is_qwen4(s) || ds4_session_is_qwen(s) || s->distributed) {
+    if (ds4_model_is_deepseek41() || ds4_model_is_mistral5() || ds4_session_is_cpu(s) ||
+        ds4_session_is_glm(s) || ds4_session_is_qwen4(s) || ds4_session_is_qwen(s) ||
+        s->distributed) {
         return false;
     }
     ds4_engine *e = s->engine;
