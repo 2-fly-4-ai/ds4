@@ -4067,6 +4067,11 @@ int ds4_gpu_m5_rmsnorm_tensor(
         ds4_gpu_tensor *out, const ds4_gpu_tensor *x,
         const void *model_map, uint64_t model_size, uint64_t norm_offset,
         uint32_t n_tokens, uint32_t dim, uint32_t dst_row_offset, float eps);
+int ds4_gpu_m5_mtp_cat_norm_tensor(
+        ds4_gpu_tensor *cat_out, const ds4_gpu_tensor *e_raw, const ds4_gpu_tensor *h_in,
+        const void *model_map, uint64_t model_size,
+        uint64_t enorm_offset, uint64_t hnorm_offset,
+        uint32_t n_tokens, uint32_t dim, float eps);
 int ds4_gpu_m5_layernorm_tensor(
         ds4_gpu_tensor *out, const ds4_gpu_tensor *x,
         const void *model_map, uint64_t model_size, uint64_t g_offset, uint64_t b_offset,
@@ -4077,8 +4082,23 @@ int ds4_gpu_m5_conv1d_silu_tensor(
         const ds4_gpu_tensor *x,
         const void *model_map, uint64_t model_size, uint64_t cw_offset,
         uint32_t n_tokens, uint32_t channels, uint32_t conv_k);
+int ds4_gpu_m5_conv1d_silu_snap2_tensor(
+        ds4_gpu_tensor *out, ds4_gpu_tensor *hist,
+        ds4_gpu_tensor *hist_snap_t0, ds4_gpu_tensor *hist_snap_t1,
+        const ds4_gpu_tensor *x,
+        const void *model_map, uint64_t model_size, uint64_t cw_offset,
+        uint32_t n_tokens, uint32_t channels, uint32_t conv_k);
 int ds4_gpu_m5_gdp_scan_tensor(
         ds4_gpu_tensor *o_out, ds4_gpu_tensor *S_buf, ds4_gpu_tensor *S_snap_t0,
+        const ds4_gpu_tensor *q, const ds4_gpu_tensor *k, const ds4_gpu_tensor *v,
+        const ds4_gpu_tensor *dec_raw, const ds4_gpu_tensor *beta_raw,
+        const void *model_map, uint64_t model_size, uint64_t a_log_offset, uint64_t dt_bias_offset,
+        uint32_t n_tokens, uint32_t qk_heads, uint32_t v_heads,
+        uint32_t qk_head_dim, uint32_t v_head_dim, uint32_t num_householder,
+        float decay_lower_bound);
+int ds4_gpu_m5_gdp_scan_snap2_tensor(
+        ds4_gpu_tensor *o_out, ds4_gpu_tensor *S_buf,
+        ds4_gpu_tensor *S_snap_t0, ds4_gpu_tensor *S_snap_t1,
         const ds4_gpu_tensor *q, const ds4_gpu_tensor *k, const ds4_gpu_tensor *v,
         const ds4_gpu_tensor *dec_raw, const ds4_gpu_tensor *beta_raw,
         const void *model_map, uint64_t model_size, uint64_t a_log_offset, uint64_t dt_bias_offset,

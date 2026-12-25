@@ -56,6 +56,11 @@ def model_profiles() -> Dict[str, Profile]:
         ("DS4_QWEN4_MTP_DEPTH", "auto"),
         ("DS4_METAL_Q8_ROW_INT8", "1"),
     )
+    mistral5_nano_env = (
+        ("DS4_M5_MTP_DRAFT_ROWS", "65536"),
+        ("DS4_M5_MTP_DEPTH", "auto"),
+        ("DS4_METAL_Q8_ROW_INT8", "1"),
+    )
     qwen_mtp = GGUF / "qwen-small-quality" / "mtp-Qwen3.8-27B-Q4_64A.gguf"
     glm = GGUF / "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"
     glm_uncensored = GGUF / "GLM-5.3-Flash-Uncensored-Q2-Q4K-Attention-SharedDownQ4K-Provisional.gguf"
@@ -125,7 +130,8 @@ def model_profiles() -> Dict[str, Profile]:
         "mistral5-nano": Profile(
             "mistral-5-nano", 262144, str(mistral5_nano),
             ["--mtp"],
-            cache_namespace="mistral5-nano"),
+            cache_namespace="mistral5-nano",
+            extra_env=mistral5_nano_env),
         # Dense Qwen's Metal KV pool follows the requested context.  The 35B
         # model's smaller GQA cache fits its native 262K window on 128 GB; the
         # 27B dense models use a much larger FP32 KV and are capped at the

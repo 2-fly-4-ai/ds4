@@ -116,6 +116,10 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         m5_cmd = self.supervisor._worker_command(m5)
         self.assertIn("--mtp", m5_cmd)
         self.assertEqual(Path(m5_cmd[m5_cmd.index("--kv-disk-dir") + 1]).name, "mistral5-nano")
+        m5_env = self.supervisor._worker_environment(m5)
+        self.assertEqual(m5_env["DS4_M5_MTP_DRAFT_ROWS"], "65536")
+        self.assertEqual(m5_env["DS4_M5_MTP_DEPTH"], "auto")
+        self.assertEqual(m5_env["DS4_METAL_Q8_ROW_INT8"], "1")
         for name in ("qwen-next", "qwen-next-vision"):
             env = self.supervisor._worker_environment(self.profiles[name])
             self.assertEqual(env["DS4_METAL_Q8_ROW_INT8"], "1")

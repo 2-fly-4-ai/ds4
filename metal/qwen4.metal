@@ -420,9 +420,10 @@ kernel void kernel_qwen4_hc_gate_mix_multi_f16_pf(
         ushort sgitg [[simdgroup_index_in_threadgroup]],
         ushort tiisg [[thread_index_in_simdgroup]]) {
     const uint E = args.n_embd, hc = args.n_hc, rank = args.n_rank;
+    const uint n_tok = args.n_tokens < NB ? args.n_tokens : NB;
     const uint d = tgpig.x * (ntg.x / 32) + sgitg;
     const float inv_hc = 1.0f / (float)hc;
-    const uint total = NB * rank;
+    const uint total = n_tok * rank;
     for (uint idx = tid; idx < total; idx += ntg.x) {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
@@ -445,7 +446,8 @@ kernel void kernel_qwen4_hc_gate_mix_multi_f16_pf(
             for (uint b = 0; b < NB; b++) {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
-                const float2 a = act[b * rank + ri];
+                const uint bb = b < n_tok ? b : (n_tok - 1u);
+                const float2 a = act[bb * rank + ri];
                 const float t = a.x * w;
                 const float u = t * a.y;
                 acc[b] = acc[b] + u;
@@ -457,13 +459,14 @@ kernel void kernel_qwen4_hc_gate_mix_multi_f16_pf(
         for (uint b = 0; b < NB; b++) {
 #pragma clang fp reassociate(off)
 #pragma clang fp contract(off)
-            const float2 a = act[b * rank + r];
+            const uint bb = b < n_tok ? b : (n_tok - 1u);
+            const float2 a = act[bb * rank + r];
             const float t = a.x * w;
             const float u = t * a.y;
             acc[b] = acc[b] + u;
         }
     }
-    for (uint b = 0; b < NB; b++) {
+    for (uint b = 0; b < n_tok; b++) {
         acc[b] += simd_shuffle_xor(acc[b], 1);
         acc[b] += simd_shuffle_xor(acc[b], 2);
         acc[b] += simd_shuffle_xor(acc[b], 4);
@@ -480,6 +483,10 @@ kernel void kernel_qwen4_hc_gate_mix_multi_f16_pf<3>(
         device const char *, device float *, threadgroup float2 *, uint3, ushort, ushort3, ushort, ushort);
 template [[host_name("kernel_qwen4_hc_gate_mix_multi4_f16_pf")]]
 kernel void kernel_qwen4_hc_gate_mix_multi_f16_pf<4>(
+        constant ds4_metal_args_qwen4_hc_gate_mix &, device const float *, device const float *,
+        device const char *, device float *, threadgroup float2 *, uint3, ushort, ushort3, ushort, ushort);
+template [[host_name("kernel_qwen4_hc_gate_mix_multi8_f16_pf")]]
+kernel void kernel_qwen4_hc_gate_mix_multi_f16_pf<8>(
         constant ds4_metal_args_qwen4_hc_gate_mix &, device const float *, device const float *,
         device const char *, device float *, threadgroup float2 *, uint3, ushort, ushort3, ushort, ushort);
 
