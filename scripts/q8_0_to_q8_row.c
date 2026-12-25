@@ -239,10 +239,11 @@ static double measure_tensor_snr(const uint8_t *src_ptr, uint64_t n_rows, uint64
     return 10.0 * log10(sig / err);
 }
 
-static int is_dense_q8_candidate(const tensor_rec *r) {
+static int is_dense_q8_candidate(const tensor_rec *r, int include_output) {
     if (r->src_type != DS4_TENSOR_Q8_0 || r->ndim != 2) return 0;
-    if ((r->dims[0] % 64u) != 0 || (r->dims[1] % 64u) != 0) return 0;
-    if (strcmp(r->name, "token_embd.weight") == 0 || strcmp(r->name, "output.weight") == 0) return 0;
+    if ((r->dims[0] % 64u) != 0 || r->dims[1] < 8u || (r->dims[1] % 8u) != 0) return 0;
+    if (strcmp(r->name, "token_embd.weight") == 0) return 0;
+    if (!include_output && strcmp(r->name, "output.weight") == 0) return 0;
     if (strstr(r->name, "embed") != NULL) return 0;
     return 1;
 }
@@ -250,6 +251,7 @@ static int is_dense_q8_candidate(const tensor_rec *r) {
 int main(int argc, char **argv) {
     int analyze_snr = 0;
     int include_dense = 0;
+    int include_output = 0;
     double snr_min = 38.0;
     const char *in_path = NULL;
     const char *out_path = NULL;
@@ -258,6 +260,8 @@ int main(int argc, char **argv) {
             analyze_snr = 1;
         } else if (strcmp(argv[i], "--dense") == 0) {
             include_dense = 1;
+        } else if (strcmp(argv[i], "--include-output") == 0) {
+            include_output = 1;
         } else if (strcmp(argv[i], "--snr-min") == 0 && i + 1 < argc) {
             snr_min = atof(argv[++i]);
         } else if (!in_path) {
@@ -267,7 +271,7 @@ int main(int argc, char **argv) {
         }
     }
     if (!in_path || (!analyze_snr && !out_path)) {
-        fprintf(stderr, "usage: %s [--analyze-snr] [--dense] [--snr-min dB] input.gguf [output.gguf]\n", argv[0]);
+        fprintf(stderr, "usage: %s [--analyze-snr] [--dense] [--include-output] [--snr-min dB] input.gguf [output.gguf]\n", argv[0]);
         return 1;
     }
     int ifd = open(in_path, O_RDONLY);
@@ -372,12 +376,12 @@ int main(int argc, char **argv) {
                       (ends_with(r->name, ".ffn_gate_exps.weight") ||
                        ends_with(r->name, ".ffn_up_exps.weight") ||
                        ends_with(r->name, ".ffn_down_exps.weight")));
-        int is_dense = include_dense && is_dense_q8_candidate(r);
+        int is_dense = include_dense && is_dense_q8_candidate(r, include_output);
         if (is_dense) {
             const uint64_t cols = r->dims[0];
             const uint64_t n_rows = r->elements / cols;
             double snr = measure_tensor_snr(mm + src_data_pos + r->src_rel_off, n_rows, cols, NULL);
-            if (snr < snr_min) {
+            if (snr < snr_min && !(include_output && strcmp(r->name, "output.weight") == 0)) {
                 is_dense = 0;
             }
         }
@@ -466,6 +470,27 @@ int main(int argc, char **argv) {
         written_rel += r->dst_bytes;
     }
 
+    uint64_t total_out_bytes = dst_data_pos + written_rel;
+    /* Preserve any appended GGUF (such as Mistral 5's built-in vision encoder,
+     * aligned to 65536 bytes past the end of the main tensor data). */
+    uint64_t src_end = src_data_pos;
+    for (uint64_t i = 0; i < n_tensors; i++) {
+        uint64_t te = src_data_pos + recs[i].src_rel_off + recs[i].src_bytes;
+        if (te > src_end) src_end = te;
+    }
+    const uint64_t src_tail_off = align_up(src_end, 65536u);
+    if (src_tail_off + 4u <= fsize && memcmp(mm + src_tail_off, "GGUF", 4) == 0) {
+        const uint64_t dst_tail_off = align_up(total_out_bytes, 65536u);
+        const uint64_t tail_bytes = fsize - src_tail_off;
+        if (dst_tail_off > total_out_bytes) {
+            if (write_zeros(ofd, dst_tail_off - total_out_bytes) != 0) return 1;
+        }
+        if (write_all(ofd, mm + src_tail_off, tail_bytes) != 0) return 1;
+        total_out_bytes = dst_tail_off + tail_bytes;
+        fprintf(stderr, "Preserved appended GGUF (vision encoder): %.2f GiB at offset %llu\n",
+                (double)tail_bytes / 1073741824.0, (unsigned long long)dst_tail_off);
+    }
+
     free(scratch);
     for (uint64_t i = 0; i < n_tensors; i++) free(recs[i].name);
     free(recs);
@@ -473,8 +498,8 @@ int main(int argc, char **argv) {
     munmap((void *)mm, fsize);
     close(ifd);
     fprintf(stderr, "Done! Output size: %.2f GiB (was %.2f GiB, saved %.2f GiB)\n",
-            (double)(dst_data_pos + written_rel) / 1073741824.0,
+            (double)total_out_bytes / 1073741824.0,
             (double)fsize / 1073741824.0,
-            (double)((int64_t)fsize - (int64_t)(dst_data_pos + written_rel)) / 1073741824.0);
+            (double)((int64_t)fsize - (int64_t)total_out_bytes) / 1073741824.0);
     return 0;
 }

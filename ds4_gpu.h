@@ -4173,10 +4173,25 @@ int ds4_gpu_m5_dense_gemv_tensor(
         const void *model_map, uint64_t model_size, uint64_t w_offset, uint32_t weight_type,
         uint32_t n_tokens, uint32_t in_dim, uint32_t out_dim);
 #ifdef __APPLE__
-/* Mistral 5 prefill: F32 weights times n_tok > 8 rows, bit-identical per row
- * to ds4_gpu_matmul_f32_tensor. Returns 0 when the shape does not fit. */
+/* Mistral 5 F32 weights times n_tok rows (bit-identical to ds4_gpu_matmul_f32_tensor).
+ * Returns 0 when the shape does not fit. */
 int ds4_gpu_m5_matmul_f32_tok_tensor(ds4_gpu_tensor *out, const void *model_map, uint64_t model_size,
         uint64_t weight_offset, uint64_t in_dim, uint64_t out_dim, const ds4_gpu_tensor *x, uint64_t n_tok);
+/* Mistral 5 fused Q8_0 matvec + clamped squared ReLU for T=1..8 (bit-identical).
+ * Returns 1 on success, 0 to fall back to separate matmul + sqrelu. */
+int ds4_gpu_m5_matmul_q8_0_sqrelu_tensor(ds4_gpu_tensor *out, const void *model_map, uint64_t model_size,
+        uint64_t weight_offset, uint64_t in_dim, uint64_t out_dim, const ds4_gpu_tensor *x,
+        uint64_t n_tok, float clamp_scale);
+/* Mistral 5 sub-warp barrier-free Q8_ROW matvec (T=1..8, optional fused sqrelu,
+ * supports sliced output rows via full_rows). Returns 1 on success, 0 to fall back. */
+int ds4_gpu_m5_matmul_q8_row_tensor(ds4_gpu_tensor *out, const void *model_map, uint64_t model_size,
+        uint64_t weight_offset, uint64_t in_dim, uint64_t out_dim, uint64_t full_rows,
+        const ds4_gpu_tensor *x, uint64_t n_tok, int fuse_sqrelu, float clamp_scale);
+/* Mistral 5 fused multi-projection Q8_ROW launch (2..6 projections sharing x, T=1..3).
+ * Returns 1 on success, 0 to fall back, -1 on error. */
+int ds4_gpu_m5_project_q8_row_tensor(ds4_gpu_tensor *const *out, const ds4_gpu_tensor *x,
+        const void *map, uint64_t size, const uint64_t *offsets, const uint32_t *rows,
+        uint32_t count, uint32_t tokens, uint32_t cols);
 #endif
 void ds4_gpu_m5_set_decode_pos_tensor(const ds4_gpu_tensor *d_pos0);
 

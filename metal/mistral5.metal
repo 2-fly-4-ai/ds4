@@ -1372,7 +1372,8 @@ kernel void kernel_m5_mul_mv_f32_4_tok(
  * the operands of one step and reads them once for all 32 products. One SIMD
  * group per 512 columns; the last simd_sum adds them in the original order.
  * Grid: (ne01 / 4, ceil(n_tok / 8)); threads (32, ne00 / 512). */
-kernel void kernel_m5_mul_mv_f32_4_tok_r4(
+template<uint P>
+kernel void kernel_m5_mul_mv_f32_4_tok_r4_t(
         constant ds4_metal_args_m5_mvt & args,
         device const float *src0,
         device const float *src1,
@@ -1380,7 +1381,7 @@ kernel void kernel_m5_mul_mv_f32_4_tok_r4(
         uint2  tgpig [[threadgroup_position_in_grid]],
         ushort tiisg [[thread_index_in_simdgroup]],
         ushort sgitg [[simdgroup_index_in_threadgroup]]) {
-    constexpr uint R = 4, P = M5_MVT;
+    constexpr uint R = 4;
     threadgroup float part[8][P * R];
     const uint r0 = tgpig.x * R, t0 = tgpig.y * P;
     if (t0 >= args.n_tok || r0 >= args.ne01) return;
@@ -1413,6 +1414,12 @@ kernel void kernel_m5_mul_mv_f32_4_tok_r4(
         if (tiisg == 0) dst[(uint64_t)(t0 + k / R) * args.ne01 + r0 + k % R] = v;
     }
 }
+
+typedef decltype(kernel_m5_mul_mv_f32_4_tok_r4_t<M5_MVT>) m5_f32_tok_r4_t;
+template [[host_name("kernel_m5_mul_mv_f32_4_tok_r4_p1")]] kernel m5_f32_tok_r4_t kernel_m5_mul_mv_f32_4_tok_r4_t<1>;
+template [[host_name("kernel_m5_mul_mv_f32_4_tok_r4_p2")]] kernel m5_f32_tok_r4_t kernel_m5_mul_mv_f32_4_tok_r4_t<2>;
+template [[host_name("kernel_m5_mul_mv_f32_4_tok_r4_p3")]] kernel m5_f32_tok_r4_t kernel_m5_mul_mv_f32_4_tok_r4_t<3>;
+template [[host_name("kernel_m5_mul_mv_f32_4_tok_r4")]]    kernel m5_f32_tok_r4_t kernel_m5_mul_mv_f32_4_tok_r4_t<M5_MVT>;
 
 /* --- 9. Latent Shortcut MoE Router -------------------------------------- */
 
@@ -2128,6 +2135,321 @@ kernel void kernel_m5_project_q8_triple(
     device char *out = i == 0 ? q : i == 1 ? k : i == 2 ? v : i == 3 ? decay : i == 4 ? beta : gate;
     kernel_mul_mv_ext_q4_f32_impl<3, block_q8_0, 8, dequantize_q8_0_t4>(args[i], w, x, out, group, lane, sg);
 }
+
+/* Fused Q8_0 matvec + clamped squared ReLU for Mistral 5 shared/dense FFN up projections.
+ * Bit-identical to kernel_mul_mv_q8_0_f32 + kernel_m5_sqrelu. */
+[[host_name("kernel_m5_mul_mv_q8_0_sqrelu")]]
+kernel void kernel_m5_mul_mv_q8_0_sqrelu(
+        constant ds4_metal_args_mul_mv & args,
+        device const char * src0,
+        device const char * src1,
+        device       char * dst,
+        constant float    & clamp_scale,
+        threadgroup  char * shmem [[threadgroup(0)]],
+        uint3  tgpig [[threadgroup_position_in_grid]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    constexpr short NR0 = N_R0_Q8_0;
+    const short NSG = FC_mul_mv_nsg;
+    constexpr short NW = N_SIMDWIDTH;
+    constexpr short NQ = 8;
+
+    const int nb = args.ne00 / QK8_0;
+    const int r0 = tgpig.x * NR0;
+    const int r1 = tgpig.y;
+    const int im = tgpig.z;
+    const uint i12 = im % args.ne12;
+    const uint i13 = im / args.ne12;
+    const uint64_t offset1 = r1 * args.nb11 + (i12) * args.nb12 + (i13) * args.nb13;
+    device const float * y = (device const float *)(src1 + offset1);
+
+    device const block_q8_0 * ax[NR0];
+    FOR_UNROLL (short row = 0; row < NR0; ++row) {
+        const uint64_t offset0 = (r0 + row) * args.nb01 + (i12 / args.r2) * args.nb02 + (i13 / args.r3) * args.nb03;
+        ax[row] = (device const block_q8_0 *)((device char *)src0 + offset0);
+    }
+
+    float sumf[NR0] = { 0.f };
+    const short ix = tiisg / (NW / NQ);
+    const short il = tiisg % (NW / NQ);
+    const int ib0 = sgitg * NQ + ix;
+    float yl[NQ];
+    device const float * yb = y + ib0 * QK8_0 + il * NQ;
+
+    for (int ib = ib0; ib < nb; ib += NSG * NQ) {
+        for (short i = 0; i < NQ; ++i) yl[i] = yb[i];
+        for (short row = 0; row < NR0; row++) {
+            device const int8_t * qs = ax[row][ib].qs + il * NQ;
+            float sumq = 0.f;
+            FOR_UNROLL (short i = 0; i < NQ; ++i) sumq += qs[i] * yl[i];
+            sumf[row] += sumq * ax[row][ib].d;
+        }
+        yb += NSG * NQ * QK8_0;
+    }
+
+    device float * dst_f32 = (device float *)dst + (uint64_t)im * args.ne0 * args.ne1 + (uint64_t)r1 * args.ne0;
+    threadgroup float * shmem_f32[NR0];
+    for (short row = 0; row < NR0; ++row) {
+        shmem_f32[row] = (threadgroup float *)shmem + NW * row;
+        if (sgitg == 0) shmem_f32[row][tiisg] = 0.0f;
+        sumf[row] = simd_sum(sumf[row]);
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (short row = 0; row < NR0; ++row) {
+        if (tiisg == 0) shmem_f32[row][sgitg] = sumf[row];
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (short row = 0; row < NR0 && r0 + row < args.ne01; ++row) {
+        const float tot = simd_sum(shmem_f32[row][tiisg]);
+        if (tiisg == 0 && sgitg == 0) {
+            dst_f32[r0 + row] = m5_sqrelu_val(tot, clamp_scale);
+        }
+    }
+}
+
+/* Fused multi-token (T=2..8) Q8_0 matvec + clamped squared ReLU.
+ * Bit-identical to kernel_mul_mv_ext_q8_0_f32_r1_N + kernel_m5_sqrelu. */
+template<short r1ptg>
+kernel void kernel_m5_mul_mv_ext_q8_0_sqrelu_disp(
+        constant ds4_metal_args_mul_mv_ext & args,
+        device const char * src0,
+        device const char * src1,
+        device       char * dst,
+        constant float    & clamp_scale,
+        uint3  tgpig [[threadgroup_position_in_grid]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const short NSG   = FC_mul_mv_nsg;
+    const short nxpsg = FC_mul_mv_nxpsg;
+    const short chpt  = 4;
+    const short chpb  = 8;
+    const short nypsg = (32 / nxpsg);
+
+    const short tx = tiisg % nxpsg;
+    const short ty = tiisg / nxpsg;
+    const int i01 = tgpig.x * (nypsg * NSG) + nypsg * sgitg + ty;
+    const int i11 = tgpig.y * r1ptg;
+    const int i1m = tgpig.z;
+    const int i12 = i1m % args.ne12;
+    const int i13 = i1m / args.ne12;
+
+    const uint64_t offset0 = i01 * args.nb01 + (i12 / args.r2) * args.nb02 + (i13 / args.r3) * args.nb03;
+    const uint64_t offset1 = i11 * args.nb11 + (i12) * args.nb12 + (i13) * args.nb13;
+
+    device const block_q8_0 * xq = (i01 < args.ne01) ? (device const block_q8_0 *)(src0 + offset0) + tx / chpb : (device const block_q8_0 *)src0;
+    device const float4 * y4[r1ptg];
+    for (int ir1 = 0; ir1 < r1ptg; ++ir1) {
+        y4[ir1] = (i11 + ir1 < args.ne11) ? (device const float4 *)(src1 + offset1 + ir1 * args.nb11) + tx : (device const float4 *)src1;
+    }
+
+    float sumf[r1ptg] = { [ 0 ... r1ptg - 1 ] = 0.0f };
+    short cch = tx % chpb;
+
+    for (int ich = tx; 4 * ich < args.ne00; ich += chpt * nxpsg) {
+        float4 lx[chpt];
+#pragma unroll(chpt)
+        for (short ch = 0; ch < chpt; ++ch) {
+            dequantize_q8_0_t4(xq, cch, lx[ch]);
+            cch += nxpsg;
+            if (cch >= chpb) {
+                xq  += cch / chpb;
+                cch %= chpb;
+            }
+        }
+#pragma unroll(chpt)
+        for (short ch = 0; ch < chpt; ++ch) {
+#pragma unroll(r1ptg)
+            for (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+                sumf[ir1] += dot(lx[ch], y4[ir1][ch * nxpsg]);
+            }
+        }
+#pragma unroll(r1ptg)
+        for (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+            y4[ir1] += chpt * nxpsg;
+        }
+    }
+
+    for (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+        if (nxpsg >= 32) sumf[ir1] += simd_shuffle_down(sumf[ir1], 16);
+        if (nxpsg >= 16) sumf[ir1] += simd_shuffle_down(sumf[ir1],  8);
+        if (nxpsg >= 8)  sumf[ir1] += simd_shuffle_down(sumf[ir1],  4);
+        if (nxpsg >= 4)  sumf[ir1] += simd_shuffle_down(sumf[ir1],  2);
+        if (nxpsg >= 2)  sumf[ir1] += simd_shuffle_down(sumf[ir1],  1);
+    }
+
+    if (tx == 0) {
+        for (short ir1 = 0; ir1 < r1ptg && i11 + ir1 < args.ne11; ++ir1) {
+            device float * dst_f32 = (device float *)dst + (uint64_t)i1m * args.ne0 * args.ne1 + (uint64_t)(i11 + ir1) * args.ne0;
+            if (i01 < args.ne01) {
+                dst_f32[i01] = m5_sqrelu_val(sumf[ir1], clamp_scale);
+            }
+        }
+    }
+}
+
+typedef decltype(kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<2>) m5_mv_ext_q8_sqrelu_t;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_2")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<2>;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_3")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<3>;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_4")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<4>;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_5")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<5>;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_6")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<6>;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_7")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<7>;
+template [[host_name("kernel_m5_mul_mv_ext_q8_0_sqrelu_r1_8")]] kernel m5_mv_ext_q8_sqrelu_t kernel_m5_mul_mv_ext_q8_0_sqrelu_disp<8>;
+
+/* Sub-warp barrier-free Q8_ROW matvec (T=1..8, optional fused clamped sqrelu).
+ * Requires ne00 % (16 * FC_mul_mv_nxpsg) == 0. 100% lane utilization across
+ * all Mistral 5 widths (768, 3072, 4096, 12288) with zero threadgroup barriers. */
+struct ds4_metal_args_m5_q8_row {
+    uint32_t ne00;
+    uint32_t ne01;
+    uint32_t ne1;
+    uint32_t pad0;
+    float    clamp_scale;
+    float    pad1;
+};
+
+template<short r1ptg, bool SQRELU>
+static inline void m5_mul_mv_q8_row_impl(
+        uint32_t ne00, uint32_t ne01, uint32_t ne1, float clamp_scale,
+        device const int8_t * W,
+        device const float  * w_scale,
+        device const float  * x,
+        device       float  * dst,
+        uint3  tgpig,
+        ushort tiisg,
+        ushort sgitg) {
+    const short NSG   = FC_mul_mv_nsg;
+    const short nxpsg = FC_mul_mv_nxpsg;
+    const short chpt  = 4;
+    const short nypsg = (32 / nxpsg);
+
+    const short tx = tiisg % nxpsg;
+    const short ty = tiisg / nxpsg;
+    const uint i01 = tgpig.x * (uint)(nypsg * NSG) + (uint)(nypsg * sgitg + ty);
+    const uint i11 = tgpig.y * (uint)r1ptg;
+    if (i01 >= ne01) return;
+
+    device const char4 * w4 = (device const char4 *)(W + (uint64_t)i01 * ne00) + tx;
+    device const float4 * y4[r1ptg];
+    FOR_UNROLL (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+        const uint ti = (i11 + (uint)ir1 < ne1) ? (i11 + (uint)ir1) : (ne1 - 1u);
+        y4[ir1] = (device const float4 *)(x + (uint64_t)ti * ne00) + tx;
+    }
+
+    float sumf[r1ptg];
+    FOR_UNROLL (short ir1 = 0; ir1 < r1ptg; ++ir1) sumf[ir1] = 0.0f;
+
+    const uint n_chunks = ne00 / 4u;
+    const uint step = (uint)(chpt * nxpsg);
+    for (uint ich = (uint)tx; ich < n_chunks; ich += step) {
+        float4 lx[chpt];
+        FOR_UNROLL (short ch = 0; ch < chpt; ++ch) {
+            lx[ch] = float4(w4[ch * nxpsg]);
+        }
+        FOR_UNROLL (short ch = 0; ch < chpt; ++ch) {
+            FOR_UNROLL (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+                sumf[ir1] += dot(lx[ch], y4[ir1][ch * nxpsg]);
+            }
+        }
+        w4 += step;
+        FOR_UNROLL (short ir1 = 0; ir1 < r1ptg; ++ir1) y4[ir1] += step;
+    }
+
+    FOR_UNROLL (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+        if (nxpsg >= 32) sumf[ir1] += simd_shuffle_down(sumf[ir1], 16);
+        if (nxpsg >= 16) sumf[ir1] += simd_shuffle_down(sumf[ir1],  8);
+        if (nxpsg >= 8)  sumf[ir1] += simd_shuffle_down(sumf[ir1],  4);
+        if (nxpsg >= 4)  sumf[ir1] += simd_shuffle_down(sumf[ir1],  2);
+        if (nxpsg >= 2)  sumf[ir1] += simd_shuffle_down(sumf[ir1],  1);
+    }
+
+    if (tx == 0) {
+        const float sc = w_scale[i01];
+        FOR_UNROLL (short ir1 = 0; ir1 < r1ptg; ++ir1) {
+            if (i11 + (uint)ir1 < ne1) {
+                float v = sumf[ir1] * sc;
+                if constexpr (SQRELU) v = m5_sqrelu_val(v, clamp_scale);
+                dst[(uint64_t)(i11 + (uint)ir1) * ne01 + i01] = v;
+            }
+        }
+    }
+}
+
+template<short r1ptg, bool SQRELU>
+kernel void kernel_m5_mul_mv_q8_row_disp(
+        constant ds4_metal_args_m5_q8_row & args,
+        device const int8_t * W,
+        device const float  * w_scale,
+        device const float  * x,
+        device       float  * dst,
+        uint3  tgpig [[threadgroup_position_in_grid]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    m5_mul_mv_q8_row_impl<r1ptg, SQRELU>(
+        args.ne00, args.ne01, args.ne1, args.clamp_scale,
+        W, w_scale, x, dst, tgpig, tiisg, sgitg);
+}
+
+typedef decltype(kernel_m5_mul_mv_q8_row_disp<1, false>) m5_mv_q8_row_t;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_1")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<1, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_2")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<2, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_3")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<3, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_4")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<4, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_5")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<5, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_6")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<6, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_7")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<7, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_r1_8")]]        kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<8, false>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_1")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<1, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_2")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<2, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_3")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<3, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_4")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<4, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_5")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<5, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_6")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<6, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_7")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<7, true>;
+template [[host_name("kernel_m5_mul_mv_q8_row_sqrelu_r1_8")]] kernel m5_mv_q8_row_t kernel_m5_mul_mv_q8_row_disp<8, true>;
+
+/* Fused multi-projection Q8_ROW launch (up to 6 projections sharing input x,
+ * arbitrary non-contiguous Q8_ROW offsets inside the model buffer). */
+struct ds4_metal_args_m5_q8_row_proj {
+    uint32_t ne00;
+    uint32_t ne1;
+    uint32_t count;
+    uint32_t pad0;
+    uint32_t rows[6];
+    uint64_t q_off[6];
+    uint64_t sc_off[6];
+};
+
+template<short r1ptg>
+kernel void kernel_m5_project_q8_row_disp(
+        constant ds4_metal_args_m5_q8_row_proj & args,
+        device const char  * base,
+        device const float * x,
+        device float * o0, device float * o1, device float * o2,
+        device float * o3, device float * o4, device float * o5,
+        uint3  group [[threadgroup_position_in_grid]],
+        ushort lane  [[thread_index_in_simdgroup]],
+        ushort sg    [[simdgroup_index_in_threadgroup]]) {
+    const uint tile = 32u * (uint)FC_mul_mv_nsg / (uint)FC_mul_mv_nxpsg;
+    uint i = 0;
+    uint gx = group.x;
+    while (i + 1u < args.count && gx >= args.rows[i] / tile) {
+        gx -= args.rows[i] / tile;
+        i++;
+    }
+    group.x = gx;
+    device const int8_t * W  = (device const int8_t *)(base + args.q_off[i]);
+    device const float  * sc = (device const float  *)(base + args.sc_off[i]);
+    device float * out = i == 0 ? o0 : i == 1 ? o1 : i == 2 ? o2 : i == 3 ? o3 : i == 4 ? o4 : o5;
+    m5_mul_mv_q8_row_impl<r1ptg, false>(
+        args.ne00, args.rows[i], args.ne1, 0.0f,
+        W, sc, x, out, group, lane, sg);
+}
+
+typedef decltype(kernel_m5_project_q8_row_disp<1>) m5_proj_q8_row_t;
+template [[host_name("kernel_m5_project_q8_row_r1_1")]] kernel m5_proj_q8_row_t kernel_m5_project_q8_row_disp<1>;
+template [[host_name("kernel_m5_project_q8_row_r1_2")]] kernel m5_proj_q8_row_t kernel_m5_project_q8_row_disp<2>;
+template [[host_name("kernel_m5_project_q8_row_r1_3")]] kernel m5_proj_q8_row_t kernel_m5_project_q8_row_disp<3>;
 
 kernel void kernel_m5_vis_attend(
         constant uint2 &shape, device const float4 *q, device const float4 *k,

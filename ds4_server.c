@@ -15031,14 +15031,15 @@ hybrid_chain_again:
     const bool glm_pl_sampling =
         server_glm_prompt_lookup_sampling_enabled(j->req.temperature);
     const bool glm53 = ds4_engine_is_glm53(s->engine);
+    const bool m5_pl = ds4_engine_is_mistral5(s->engine);
     const bool greedy_lookup_shape =
         server_greedy_chain_request_shape_eligible(s, &j->req,
                                                    max_tokens, room);
-    const bool sampled_lookup_shape = glm53 && glm_pl_sampling &&
+    const bool sampled_lookup_shape = (glm53 || m5_pl) && glm_pl_sampling &&
         server_sampled_prompt_lookup_request_shape_eligible(
             s, &j->req, max_tokens, room);
     if (prompt_lookup_hybrid &&
-        ((!glm53 && greedy_lookup_shape) ||
+        ((!glm53 && (greedy_lookup_shape || (m5_pl && sampled_lookup_shape))) ||
          (glm53 && !ds4_think_mode_enabled(j->req.think_mode) &&
           (greedy_lookup_shape || sampled_lookup_shape) &&
           (!glm_pl_env || (glm_pl_env[0] && glm_pl_env[0] != '0'))))) {

@@ -44,7 +44,10 @@ def model_profiles() -> Dict[str, Profile]:
     qwen4_35b = GGUF / "qwen4-35b-uncensored" / "Qwen4-35B-A3B-Uncensored-DS4-Q8_ROW_MOE.gguf"
     qwen4_35b_vision = GGUF / "qwen4-35b-uncensored" / "mmproj-Qwen4-35B-A3B-Uncensored-F16.gguf"
     qwen4_35b_dflash = GGUF / "qwen4-35b-uncensored" / "Qwen4-35B-A3B-DFlash2.gguf"
-    mistral5_nano = GGUF / "mistral5" / "NemoChonk-Nano-95B-A7B-Preview-Q8_0-MXFP4.gguf"
+    mistral5_nano_q8row = GGUF / "mistral5" / "NemoChonk-Nano-95B-A7B-Preview-Q8_ROW-MXFP4.gguf"
+    mistral5_nano = mistral5_nano_q8row if mistral5_nano_q8row.exists() else (
+        GGUF / "mistral5" / "NemoChonk-Nano-95B-A7B-Preview-Q8_0-MXFP4.gguf"
+    )
     qwen_next_env = (
         ("DS4_QWEN4_MOE_MM_NAX", "2"),
         ("DS4_QWEN4_MTP_DRAFT_ROWS", "65536"),

@@ -485,7 +485,7 @@ static bool cli_prompt_lookup_hybrid_enabled(ds4_session *session,
     const bool sampled_enabled = sample_env && sample_env[0] ?
         strcmp(sample_env, "0") != 0 : temperature <= 1.0f;
     const bool sampled = temperature > 0.0f && sampled_enabled &&
-        ds4_engine_is_glm_dsa(engine);
+        (ds4_engine_is_glm_dsa(engine) || ds4_engine_is_mistral5(engine));
     return (temperature <= 0.0f || sampled) &&
            ds4_session_prompt_lookup_supported(session) &&
            cli_env_flag_enabled("DS4_PROMPT_LOOKUP_HYBRID", true) &&
