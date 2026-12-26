@@ -1041,7 +1041,8 @@ kernel void kernel_m5_attn_pair(
         constant ds4_metal_args_m5_attn &a,
         device const float *q, device const float *kv_k, device const float *kv_v,
         device const int *sel, device float *out,
-        uint2 group [[threadgroup_position_in_grid]], uint tid [[thread_index_in_threadgroup]]) {
+        uint3 group [[threadgroup_position_in_grid]], uint3 grid [[threadgroups_per_grid]],
+        uint tid [[thread_index_in_threadgroup]]) {
     const uint t = group.y, h = 2 * group.x;
     const uint count = a.pos0 + t + 1, lane = tid % 32, sg = tid / 32;
     const bool sparse = a.dsa_top_k && count > a.dsa_top_k;
@@ -1052,9 +1053,17 @@ kernel void kernel_m5_attn_pair(
         const uint p = row + 32 * i + lane;
         query[i] = float2(q[p], q[p+256]) * (1.0f / 16);
     }
-    float2 peak = -INFINITY, den = 0;
-    for (uint s = sg; s < n; s += 8) {
-        const uint j = sparse ? (uint)sel[t * a.dsa_top_k + s] : s;
+    float2 peak = -FLT_MAX, den = 0;
+    /* Match the single-head walk even when a verify pair straddles 256 keys. */
+    const uint parts = n <= 256 ? 1 : grid.z;
+    const uint first = group.z < parts ? group.z * 8 + sg : n;
+    const uint step = 8 * parts;
+    /* Hide the next index load in split decode. Prefill loses throughput with lookahead. */
+    const bool lookahead = sparse && grid.z > 1;
+    uint key = lookahead && first < n ? (uint)sel[t * a.dsa_top_k + first] : first;
+    for (uint s = first; s < n; s += step) {
+        const uint j = lookahead ? key : (sparse ? (uint)sel[t * a.dsa_top_k + s] : s);
+        if (lookahead && s + step < n) key = (uint)sel[t * a.dsa_top_k + s + step];
         const uint base = j * 256 + lane;
         float2 prod = 0;
         for (uint i = 0; i < 8; i++) prod += query[i] * kv_k[base + 32*i];
@@ -1076,6 +1085,17 @@ kernel void kernel_m5_attn_pair(
         const float2 f = exp(high[i] - m);
         total += f * weight[i];
         val += f * part[i][tid];
+    }
+    if (grid.z > 1) {
+        device float *p = out + ((t * a.n_heads + h) * grid.z + group.z) * 258;
+        device float *other = p + grid.z * 258;
+        p[tid] = val.x;
+        other[tid] = val.y;
+        if (tid == 0) {
+            p[256] = m.x;     p[257] = total.x;
+            other[256] = m.y; other[257] = total.y;
+        }
+        return;
     }
     out[row + tid] = val.x / total.x;
     out[row + 256 + tid] = val.y / total.y;
@@ -2544,21 +2564,42 @@ template [[host_name("kernel_m5_project_q8_row_r1_1")]] kernel m5_proj_q8_row_t 
 template [[host_name("kernel_m5_project_q8_row_r1_2")]] kernel m5_proj_q8_row_t kernel_m5_project_q8_row_disp<2>;
 template [[host_name("kernel_m5_project_q8_row_r1_3")]] kernel m5_proj_q8_row_t kernel_m5_project_q8_row_disp<3>;
 
-kernel void kernel_m5_vis_attend(
+/* Share each key and value across queries without changing the reduction order. */
+template<uint N, uint Groups = 1>
+kernel void m5_vis_attend(
         constant uint2 &shape, device const float4 *q, device const float4 *k,
         device const float4 *v, device float4 *out,
-        uint2 tg [[threadgroup_position_in_grid]], ushort lane [[thread_index_in_simdgroup]]) {
-    const uint i = (tg.x * shape.y + tg.y) * 32 + lane;
-    const float4 a = q[i];
-    float4 acc = 0.0f;
-    float mx = -INFINITY, den = 0;
-    for (uint j = 0; j < shape.x; j++) {
-        const uint b = (j * shape.y + tg.y) * 32 + lane;
-        const float score = simd_sum(dot(a, k[b])) * rsqrt(128.0f);
-        const float next = max(mx, score), old = exp(mx-next), prob = exp(score-next);
-        acc = acc*old + prob*v[b];
-        den = den*old + prob;
-        mx = next;
+        uint2 tg [[threadgroup_position_in_grid]], ushort lane [[thread_index_in_simdgroup]],
+        ushort sg [[simdgroup_index_in_threadgroup]]) {
+    const uint first = (Groups == 1 ? tg.x : tg.x * Groups + sg) * N;
+    if (Groups > 1 && first >= shape.x) return;
+    const uint stride = shape.y * 32, base = tg.y * 32 + lane;
+    float4 query[N], acc[N] = {};
+    float mx[N], den[N] = {};
+    #pragma unroll
+    for (uint i = 0; i < N; i++) {
+        query[i] = q[min(first + i, shape.x - 1) * stride + base];
+        mx[i] = -INFINITY;
     }
-    out[i] = acc / den;
+    for (uint j = 0; j < shape.x; j++) {
+        const uint b = j * stride + base;
+        const float4 key = k[b], value = v[b];
+        #pragma unroll
+        for (uint i = 0; i < N; i++) {
+            const float score = simd_sum(dot(query[i], key)) * rsqrt(128.0f);
+            const float next = max(mx[i], score), old = exp(mx[i]-next), prob = exp(score-next);
+            acc[i] = acc[i]*old + prob*value;
+            den[i] = den[i]*old + prob;
+            mx[i] = next;
+        }
+    }
+    #pragma unroll
+    for (uint i = 0; i < N; i++) {
+        if (first + i < shape.x) out[(first + i) * stride + base] = acc[i] / den[i];
+    }
 }
+
+typedef decltype(m5_vis_attend<1>) m5_vis_attend_t;
+template [[host_name("kernel_m5_vis_attend")]] kernel m5_vis_attend_t m5_vis_attend<1>;
+template [[host_name("kernel_m5_vis_attend4")]] kernel m5_vis_attend_t m5_vis_attend<4>;
+template [[host_name("kernel_m5_vis_attend16")]] kernel m5_vis_attend_t m5_vis_attend<4, 4>;

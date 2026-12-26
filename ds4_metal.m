@@ -53944,6 +53944,8 @@ enum {
     M5_K_ATTN_QUAD,
     M5_K_DENSE_GEMV,
     M5_K_TP_FILTER,
+    M5_K_VIS_ATTEND4,
+    M5_K_VIS_ATTEND16,
     M5_K_VIS_ROTATE,
     M5_K_VIS_ATTEND,
     M5_K_COUNT
@@ -54000,6 +54002,8 @@ static const char *const m5_kernel_names[M5_K_COUNT] = {
     "kernel_m5_attn_quad",
     "kernel_m5_dense_gemv",
     "kernel_m5_tp_filter_experts",
+    "kernel_m5_vis_attend4",
+    "kernel_m5_vis_attend16",
     "kernel_m5_vis_rotate",
     "kernel_m5_vis_attend",
 };
@@ -54061,6 +54065,11 @@ int ds4_gpu_m5_vision_attention_tensor(
     const uint64_t r = (uint64_t)rows * 64u * sizeof(float);
     struct { uint32_t rows, heads; } args = {rows, heads};
     MTLSize grid = MTLSizeMake(rows, heads, 1);
+    /* Small images need the parallelism of one SIMD group per query. */
+    const bool wide = rows >= 2048 && heads == 16 && ds4_gpu_device_name_contains("M5 Max");
+    const NSUInteger tile = wide ? 16 : rows >= 256 ? 4 : 1;
+    const int kernel = wide ? M5_K_VIS_ATTEND16 : rows >= 256 ? M5_K_VIS_ATTEND4 : M5_K_VIS_ATTEND;
+    MTLSize queries = MTLSizeMake(((NSUInteger)rows + tile - 1) / tile, heads, 1);
     qwen4_bind b[4];
     return rows && heads &&
         qwen4_bind_tensor(&b[0], q, n, "vision q") &&
@@ -54070,7 +54079,7 @@ int ds4_gpu_m5_vision_attention_tensor(
         m5_dispatch(M5_K_VIS_ROTATE, &args, sizeof(args), b, 4, grid, MTLSizeMake(64,1,1)) &&
         qwen4_bind_tensor(&b[2], v, n, "vision v") &&
         qwen4_bind_tensor(&b[3], out, n, "vision attention") &&
-        m5_dispatch(M5_K_VIS_ATTEND, &args, sizeof(args), b, 4, grid, MTLSizeMake(32,1,1));
+        m5_dispatch(kernel, &args, sizeof(args), b, 4, queries, MTLSizeMake(32, wide ? 4 : 1, 1));
 }
 
 int ds4_gpu_m5_embed_replicate_tensor(
@@ -54448,8 +54457,9 @@ int ds4_gpu_m5_attn_nope_mqa_tensor(
         merge[1] = b[4];
         if (!qwen4_bind_tensor(&b[4], scratch, bytes, "m5 attn parts")) return 0;
         merge[0] = b[4];
-        return m5_dispatch(M5_K_ATTN_NOPE_MQA, &args, sizeof(args), b, 5,
-                           MTLSizeMake(n_heads, n_tokens, parts), MTLSizeMake(256, 1, 1)) &&
+        const bool pair = n_kv_heads == 1 && n_heads % 2 == 0;
+        return m5_dispatch(pair ? M5_K_ATTN_PAIR : M5_K_ATTN_NOPE_MQA, &args, sizeof(args), b, 5,
+                           MTLSizeMake(pair ? n_heads / 2 : n_heads, n_tokens, parts), MTLSizeMake(256, 1, 1)) &&
                m5_dispatch(M5_K_ATTN_MERGE, &parts, sizeof(parts), merge, 2,
                            MTLSizeMake(n_heads * n_tokens, 1, 1), MTLSizeMake(256, 1, 1));
     }
