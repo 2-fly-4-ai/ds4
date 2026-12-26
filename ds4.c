@@ -42,6 +42,7 @@
 #include <unistd.h>
 
 #include "ds4.h"
+#include "metal/trellis.h"
 #include "ds4_distributed.h"
 #include "ds4_image.h"
 #include "ds4_tp.h"
@@ -2743,6 +2744,10 @@ static const gguf_type_info gguf_types[] = {
     [37] = {"q2_64a",  64,  20},
     [39] = {"mxfp4",   32,  17},
     [40] = {"nvfp4",   64,  36},
+    /* Private types. Older engines must reject these even though the row
+     * sizes match IQ2_XXS and Q2_K respectively. */
+    [128] = {"tq2",    256,  66},
+    [129] = {"tq2_5",  256,  84},
 };
 
 enum {
@@ -2765,6 +2770,8 @@ enum {
     DS4_TENSOR_MXFP4    = 39,
     DS4_TENSOR_NVFP4    = 40,
     DS4_TENSOR_Q8_ROW   = 102,
+    DS4_TENSOR_TQ2      = 128,
+    DS4_TENSOR_TQ2_5    = 129,
 };
 
 typedef struct {
@@ -5689,6 +5696,24 @@ static void tensor_expect_f16_or_q8_0_layout(
     tensor_expect_layout(t, t->type, ndim, d0, d1, d2);
 }
 
+static bool tensor_is_trellis(uint32_t type) {
+    return type == DS4_TENSOR_TQ2 || type == DS4_TENSOR_TQ2_5;
+}
+
+static bool tensor_is_iq2_like(uint32_t type) {
+    return type == DS4_TENSOR_IQ2_XXS || type == DS4_TENSOR_TQ2;
+}
+
+static bool tensor_is_q2k_like(uint32_t type) {
+    return type == DS4_TENSOR_Q2_K || type == DS4_TENSOR_TQ2_5;
+}
+
+static void tensor_check_trellis_pair(const ds4_tensor *up, const ds4_tensor *down) {
+    if ((tensor_is_trellis(up->type) || tensor_is_trellis(down->type)) &&
+        (up->type != DS4_TENSOR_TQ2 || down->type != DS4_TENSOR_TQ2_5))
+        ds4_die("expected TQ2 gate/up with TQ2_5 down");
+}
+
 static bool tensor_is_routed_expert_type(uint32_t type) {
     return type == DS4_TENSOR_Q8_0 ||
            type == DS4_TENSOR_IQ2_XXS ||
@@ -5705,7 +5730,9 @@ static DS4_MAYBE_UNUSED uint64_t routed_expert_block_bytes(uint32_t type) {
     case DS4_TENSOR_F16:     return sizeof(uint16_t);
     case DS4_TENSOR_BF16:    return sizeof(uint16_t);
     case DS4_TENSOR_Q8_0:    return 34;
+    case DS4_TENSOR_TQ2:
     case DS4_TENSOR_IQ2_XXS: return sizeof(block_iq2_xxs);
+    case DS4_TENSOR_TQ2_5:
     case DS4_TENSOR_Q2_K:    return sizeof(block_q2_K);
     case DS4_TENSOR_Q4_K:    return sizeof(block_q4_K);
     case DS4_TENSOR_Q5_K:    return sizeof(block_q5_K);
@@ -6013,7 +6040,8 @@ static void tensor_expect_routed_expert(
         uint64_t          d1,
         uint64_t          d2) {
     if (!t) ds4_die("internal error: missing routed expert tensor while validating layout");
-    if (!tensor_is_routed_expert_type(t->type)) {
+    if (!tensor_is_routed_expert_type(t->type) &&
+        !(DS4_MODEL_FAMILY == DS4_MODEL_FAMILY_DEEPSEEK41 && tensor_is_trellis(t->type))) {
         fprintf(stderr,
                 "ds4: tensor %.*s has type %u (%s), expected a routed expert quant type\n",
                 (int)t->name.len,
@@ -6426,7 +6454,7 @@ static bool tensor_type_is_m5_matrix(uint32_t type) {
 }
 
 static void tensor_expect_m5_matrix(const ds4_tensor *t, uint32_t ndim, uint64_t d0, uint64_t d1, uint64_t d2) {
-    if (!t || !tensor_type_is_m5_matrix(t->type)) {
+    if (!t || !(tensor_type_is_m5_matrix(t->type) || (ndim == 3 && tensor_is_trellis(t->type)))) {
         fprintf(stderr, "ds4: Mistral 5 tensor %.*s has unsupported type %s\n",
                 t ? (int)t->name.len : 6, t ? t->name.ptr : "(null)",
                 t ? tensor_type_name(t->type) : "none");
@@ -6492,6 +6520,7 @@ static void weights_validate_mistral5_layout(
                 tensor_expect_m5_matrix(w->m5_mtp_moe_up_proj, 2, LD, E, 0);
                 tensor_expect_m5_matrix(w->m5_mtp_up_exps, 3, LD, FE, NE);
                 tensor_expect_m5_matrix(w->m5_mtp_down_exps, 3, FE, LD, NE);
+                tensor_check_trellis_pair(w->m5_mtp_up_exps, w->m5_mtp_down_exps);
                 tensor_expect_m5_matrix(w->m5_mtp_up_shexp, 2, E, FE, 0);
                 tensor_expect_m5_matrix(w->m5_mtp_down_shexp, 2, FE, E, 0);
             } else {
@@ -6565,6 +6594,7 @@ static void weights_validate_mistral5_layout(
             tensor_expect_m5_matrix(l->m5_moe_up_proj, 2, LD, E, 0);
             tensor_expect_m5_matrix(l->ffn_up_exps, 3, LD, FE, NE);
             tensor_expect_m5_matrix(l->ffn_down_exps, 3, FE, LD, NE);
+            tensor_check_trellis_pair(l->ffn_up_exps, l->ffn_down_exps);
             tensor_expect_m5_matrix(l->ffn_up_shexp, 2, E, FE, 0);
             tensor_expect_m5_matrix(l->ffn_down_shexp, 2, FE, E, 0);
         }
@@ -7138,6 +7168,7 @@ static void weights_validate_layout(
         tensor_expect_routed_expert(l->ffn_gate_exps, 3, DS4_N_EMBD, DS4_N_FF_EXP, DS4_N_EXPERT);
         tensor_expect_routed_expert(l->ffn_up_exps,   3, DS4_N_EMBD, DS4_N_FF_EXP, DS4_N_EXPERT);
         tensor_expect_routed_expert(l->ffn_down_exps, 3, DS4_N_FF_EXP, DS4_N_EMBD, DS4_N_EXPERT);
+        tensor_check_trellis_pair(l->ffn_gate_exps, l->ffn_down_exps);
         if (l->ffn_gate_exps->type != l->ffn_up_exps->type) {
             fprintf(stderr, "ds4: routed gate/up experts use different quant types in layer %u\n", il);
             exit(1);
@@ -26373,9 +26404,9 @@ static bool metal_graph_cuda_stream_prefill_batch_selected_addr_enabled(
             layer->ffn_up_exps->type == DS4_TENSOR_Q4_K &&
             layer->ffn_down_exps->type == DS4_TENSOR_Q4_K;
         const bool iq2 =
-            layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
-            layer->ffn_up_exps->type == DS4_TENSOR_IQ2_XXS &&
-            layer->ffn_down_exps->type == DS4_TENSOR_Q2_K;
+            tensor_is_iq2_like(layer->ffn_gate_exps->type) &&
+            tensor_is_iq2_like(layer->ffn_up_exps->type) &&
+            tensor_is_q2k_like(layer->ffn_down_exps->type);
         if (q4 || iq2) return true;
     }
     return false;
@@ -26409,9 +26440,9 @@ static bool metal_graph_stream_prefill_batch_selected_addr_layer_supported(
     return selected_iq2 || selected_q2;
 #elif defined(__APPLE__)
     return DS4_N_EXPERT_USED == 6 &&
-           layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
-           layer->ffn_up_exps->type == DS4_TENSOR_IQ2_XXS &&
-           layer->ffn_down_exps->type == DS4_TENSOR_Q2_K;
+           tensor_is_iq2_like(layer->ffn_gate_exps->type) &&
+           tensor_is_iq2_like(layer->ffn_up_exps->type) &&
+           tensor_is_q2k_like(layer->ffn_down_exps->type);
 #elif !defined(DS4_NO_GPU)
     const bool q4 =
         layer->ffn_gate_exps->type == DS4_TENSOR_Q4_K &&
@@ -28841,9 +28872,9 @@ static bool metal_graph_decode_cpu_router_applicable(
         !g->quality &&
         metal_graph_use_streaming_iq2_cpu_router() &&
         layer->ffn_gate_tid2eid == NULL &&
-        layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
-        layer->ffn_up_exps->type == DS4_TENSOR_IQ2_XXS &&
-        layer->ffn_down_exps->type == DS4_TENSOR_Q2_K &&
+        tensor_is_iq2_like(layer->ffn_gate_exps->type) &&
+        tensor_is_iq2_like(layer->ffn_up_exps->type) &&
+        tensor_is_q2k_like(layer->ffn_down_exps->type) &&
         DS4_N_EXPERT_USED == 6 &&
         DS4_N_EXPERT >= 128 &&
         !glm_graph_env_present("DS4_ROCM_MOE_WRITE_CLAMPED_ACT",
@@ -28916,9 +28947,9 @@ static bool metal_graph_decode_iq2_selected_slots_expected(
     return g &&
            g->ssd_streaming &&
            !g->quality &&
-           layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
-           layer->ffn_up_exps->type == DS4_TENSOR_IQ2_XXS &&
-           layer->ffn_down_exps->type == DS4_TENSOR_Q2_K &&
+           tensor_is_iq2_like(layer->ffn_gate_exps->type) &&
+           tensor_is_iq2_like(layer->ffn_up_exps->type) &&
+           tensor_is_q2k_like(layer->ffn_down_exps->type) &&
            DS4_N_EXPERT_USED == 6 &&
            DS4_N_EXPERT >= 128 &&
            !glm_graph_env_present("DS4_ROCM_MOE_WRITE_CLAMPED_ACT",
@@ -29010,9 +29041,9 @@ static bool metal_graph_decode_cuda_selected_slots_expected(
         layer->ffn_down_exps->type == DS4_TENSOR_Q4_K &&
         getenv("DS4_METAL_DISABLE_Q4_SELECTED_EXPERT_VIEWS") == NULL;
     const bool iq2 =
-        layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
-        layer->ffn_up_exps->type == DS4_TENSOR_IQ2_XXS &&
-        layer->ffn_down_exps->type == DS4_TENSOR_Q2_K &&
+        tensor_is_iq2_like(layer->ffn_gate_exps->type) &&
+        tensor_is_iq2_like(layer->ffn_up_exps->type) &&
+        tensor_is_q2k_like(layer->ffn_down_exps->type) &&
         getenv("DS4_METAL_DISABLE_IQ2_SELECTED_EXPERT_VIEWS") == NULL;
     const bool mxfp4 =
         layer->ffn_gate_exps->type == DS4_TENSOR_MXFP4 &&
@@ -33370,8 +33401,8 @@ static bool metal_graph_encode_decode_layer_phase(
         ds4_model_is_deepseek41() &&
         DS4_N_EXPERT == 384 &&
         DS4_N_EXPERT_USED == 6 &&
-        layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
-        layer->ffn_down_exps->type == DS4_TENSOR_Q2_K &&
+        tensor_is_iq2_like(layer->ffn_gate_exps->type) &&
+        tensor_is_q2k_like(layer->ffn_down_exps->type) &&
         getenv("DS4_METAL_V41_OPTIMISTIC_MOE") != NULL &&
         getenv("DS4_METAL_V41_OPTIMISTIC_MOE")[0] == '1';
 #else
@@ -48665,6 +48696,7 @@ typedef struct {
 } ds4_mistral5_vision_weights;
 
 struct ds4_engine {
+    bool trellis;
     ds4_model model;
     ds4_model mtp_model;
     ds4_model dflash_model;
@@ -71987,6 +72019,8 @@ int ds4_engine_routed_quant_bits(ds4_engine *e) {
             const ds4_tensor *up = e->weights.layer[il].ffn_up_exps;
             if (!up) continue;
             switch (up->type) {
+            case DS4_TENSOR_TQ2:
+            case DS4_TENSOR_TQ2_5:
             case DS4_TENSOR_IQ2_XXS:
             case DS4_TENSOR_Q2_K:  return 2;
             case DS4_TENSOR_Q4_K:
@@ -77224,12 +77258,30 @@ static void qwen4_ref_row(const ds4_model *m, const ds4_tensor *t, uint64_t row,
         }
         break;
     }
+    case DS4_TENSOR_TQ2_5:
     case DS4_TENSOR_Q2_K: {
         const uint64_t blocks = n / 256u;
-        const block_q2_K *p = (const block_q2_K *)((const uint8_t *)tensor_data(m, t) + row * blocks * 84u);
-        for (uint64_t k = 0; k < blocks * 256u; k++) out[k] = q2_k_value_f32(p, (uint32_t)k);
+        const uint8_t *p = (const uint8_t *)tensor_data(m, t) + row * blocks * 84u;
+        for (uint64_t b = 0; b < blocks; b++, p += 84u) {
+            uint16_t scale[2];
+            memcpy(scale, p + 80, 4);
+            float *v = out + b * 256;
+            if (t->type == DS4_TENSOR_TQ2_5 && f16_to_f32(scale[0]) < 0) {
+                for (unsigned i = 0; i < 16; ++i) {
+                    const float d = -f16_to_f32(scale[i / 8]);
+                    uint32_t lo;
+                    memcpy(&lo, p + i * 5, 4);
+                    for (unsigned j = 0; j < 16; ++j)
+                        v[i * 16 + j] = d * ds4_tq25[ds4_tq25_index(lo, p[i * 5 + 4], j)];
+                }
+            } else {
+                for (unsigned k = 0; k < 256; ++k)
+                    v[k] = q2_k_value_f32((const block_q2_K *)p, k);
+            }
+        }
         break;
     }
+    case DS4_TENSOR_TQ2:
     case DS4_TENSOR_IQ2_XXS: {
         const uint64_t blocks = n / 256u;
         const uint8_t *p = (const uint8_t *)tensor_data(m, t) + row * blocks * 66u;
@@ -77237,6 +77289,15 @@ static void qwen4_ref_row(const ds4_model *m, const ds4_tensor *t, uint64_t row,
             uint16_t dh;
             memcpy(&dh, p, 2);
             const float d = f16_to_f32(dh);
+            if (t->type == DS4_TENSOR_TQ2 && d < 0) {
+                for (unsigned i = 0; i < 16; ++i) {
+                    uint32_t bits;
+                    memcpy(&bits, p + 2 + i * 4, 4);
+                    for (unsigned j = 0; j < 16; ++j)
+                        out[b * 256 + i * 16 + j] = -d * ds4_tq2[ds4_tq2_index(bits, j)];
+                }
+                continue;
+            }
             for (uint32_t ib32 = 0; ib32 < 8u; ib32++) {
                 uint16_t q2[4];
                 memcpy(q2, p + 2 + ib32 * 8u, 8);
@@ -80935,8 +80996,9 @@ static bool m5_graph_forward_tokens_ex(ds4_m5_gpu_graph *g, const ds4_model *m, 
 #endif
             bool grouped = T >= min_group && g->tp_world <= 1u && NE <= 512 && E >= NE &&
                 LD % 256 == 0 && FE % 256 == 0 &&
-                (up == DS4_TENSOR_MXFP4 || up == DS4_TENSOR_IQ2_XXS || up == DS4_TENSOR_Q2_K) &&
-                (down == DS4_TENSOR_MXFP4 || down == DS4_TENSOR_Q2_K);
+                (up == DS4_TENSOR_MXFP4 || up == DS4_TENSOR_IQ2_XXS ||
+                 up == DS4_TENSOR_Q2_K || up == DS4_TENSOR_TQ2) &&
+                (down == DS4_TENSOR_MXFP4 || down == DS4_TENSOR_Q2_K || down == DS4_TENSOR_TQ2_5);
 #if !defined(__APPLE__) && !defined(DS4_ROCM_BUILD)
             /* Use CUDA's packed pair of products for all-MXFP4 layers.
              * With Q2_K down we also need the grouped route lists. */
@@ -84538,6 +84600,16 @@ static int ds4_engine_open_internal(ds4_engine **out,
     model_open(&e->model, opt->model_path, graph_backend, !opt->inspect_only);
     if (opt->warm_weights) model_warm_weights(&e->model);
     config_validate_model(&e->model);
+    for (uint64_t i = 0; i < e->model.n_tensors; ++i)
+        e->trellis |= tensor_is_trellis(e->model.tensors[i].type);
+#if defined(__APPLE__) && !defined(DS4_NO_GPU)
+    if (e->backend == DS4_BACKEND_METAL && !opt->inspect_only &&
+        !ds4_gpu_set_trellis(e->trellis)) {
+        ds4_engine_close(e);
+        *out = NULL;
+        return 1;
+    }
+#endif
 #ifndef DS4_NO_GPU
     if (g_ds4_shape.variant == DS4_VARIANT_QWEN38 ||
         g_ds4_shape.variant == DS4_VARIANT_QWEN35_MOE) {
@@ -85976,8 +86048,9 @@ bool ds4_engine_glm_layer_payload_bytes(ds4_engine *e,
 }
 
 int ds4_engine_model_id(ds4_engine *e) {
-    (void)e;
-    return (int)DS4_MODEL_VARIANT;
+    /* Q2 and TQ2 have the same size, bit count and model name. Keep
+     * cached states and distributed peers from confusing the two. */
+    return (int)DS4_MODEL_VARIANT | (e && e->trellis ? 0x80 : 0);
 }
 
 bool ds4_engine_is_glm53(ds4_engine *e) {
