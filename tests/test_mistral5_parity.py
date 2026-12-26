@@ -593,10 +593,10 @@ def test_tokenizer_and_generation(tmp: str) -> None:
     m2 = re.search(r"\[([0-9,\s]+)\]", p_nothink.stdout)
     assert m2
     ids_nothink = [int(x.strip()) for x in m2.group(1).split(",") if x.strip()]
-    assert ids_nothink[-1] == 4, f"Expected trailing [/INST]=4 for --nothink, got {ids_nothink}"
+    assert ids_nothink[-3:] == [4, 34, 35], f"Expected trailing [/INST][THINK][/THINK] for --nothink, got {ids_nothink}"
     start, end = ids_think.index(36), ids_think.index(37)
     assert ids_think[start - 1] == 18 and ids_think[end + 1] == 3
-    assert ids_nothink == ids_think[:start] + ids_think[end+1:-1], (ids_nothink, ids_think)
+    assert ids_nothink == ids_think[:start] + ids_think[end + 1 :] + [35], (ids_nothink, ids_think)
     print(f"[PASS] tekken_chat_template: think_len={len(ids_think)} nothink_len={len(ids_nothink)}")
 
     # 3. Live --cpu autoregressive generation via ds4_session (greedy --temp 0)
@@ -1006,14 +1006,110 @@ def test_server_and_snapshot_roundtrip(tmp: str) -> None:
     models, c1_a, c2_a = run_server_once([])
     ids = [m["id"] for m in models["data"]]
     assert "mistral-5-mini" in ids and "mistral-5-mini-chat" in ids and "mistral-5-mini-reasoner" in ids, f"unexpected models: {ids}"
-    kv_files = [f for f in os.listdir(kv_dir) if f.endswith(".ds4kv") or f.endswith(".kv") or not f.startswith(".")]
-    assert len(kv_files) > 0, f"expected saved KV snapshot in {kv_dir}"
+    kv_files = [f for f in os.listdir(kv_dir) if f.endswith(".kv")]
+    assert kv_files, f"expected saved KV snapshot in {kv_dir}"
+    for name in kv_files:
+        with open(os.path.join(kv_dir, name), "rb") as fp:
+            header = fp.read(52)
+            assert header[:3] == b"KVC"
+            payload_bytes, text_bytes = struct.unpack_from("<QI", header, 40)
+            assert payload_bytes > 0
+            assert os.fstat(fp.fileno()).st_size == len(header) + text_bytes + payload_bytes
 
     # Restart server pointing at the same --kv-disk-dir (with --ssd-streaming when on GPU!)
     extra = ["--ssd-streaming", "--ssd-streaming-cache-experts", "8"] if gpu_flag else []
     _, c1_b, c2_b = run_server_once(extra)
     assert c1_a == c1_b and c2_a == c2_b, f"snapshot roundtrip mismatch: ({c1_a!r}, {c2_a!r}) != ({c1_b!r}, {c2_b!r})"
     print(f"[PASS] server_and_snapshot_roundtrip ({backend_flag}): models={ids}, snapshots={len(kv_files)}, exact_restore=True")
+
+
+def test_mistral5_visible_eos(tmp: str) -> None:
+    """Visible checkpoints stop just before </s>, including on disk."""
+    if not os.path.exists(DS4_SERVER_BIN):
+        print("[SKIP] mistral5_visible_eos (ds4-server not built)")
+        return
+
+    # [/INST] -> A -> EOS, [THINK] -> P -> [/THINK] -> A -> EOS.
+    gguf = os.path.join(tmp, "visible.gguf")
+    cfg = m5c.mini_config()
+    tensors = m5c.make_synthetic_weights(cfg)
+    dim = cfg["dim"]
+    for _, arr, _ in tensors.values():
+        arr[:] = array.array("f", [0.0]) * len(arr)
+    tensors["output_norm.weight"][1][:] = array.array("f", [1.0]) * dim
+    for i, (src, dst) in enumerate(((4, 129), (34, 144), (144, 35), (35, 129), (129, 2))):
+        tensors["token_embd.weight"][1][src * dim + i] = 1.0
+        tensors["output.weight"][1][dst * dim + i] = 2.0
+    w = m5c.GGUFWriter()
+    m5c.write_mistral5_metadata(w, cfg, *m5c.build_synthetic_tekken_tokens(cfg["vocab_size"]))
+    for name, (shape, arr, _) in tensors.items():
+        w.add_tensor(name, shape, m5c.QTYPE_F32, arr.tobytes())
+    w.write(gguf)
+
+    port = _free_port()
+    trace = os.path.join(tmp, "visible.trace")
+    base = f"http://127.0.0.1:{port}/v1"
+    cmd = [DS4_SERVER_BIN, "--cpu", "-m", gguf, "--ctx", "256", "--trace", trace,
+           "--host", "127.0.0.1", "--port", str(port), "--kv-disk-dir", os.path.join(tmp, "visible-kv"),
+           "--kv-cache-min-tokens", "1", "--kv-cache-boundary-trim-tokens", "0",
+           "--kv-cache-boundary-align-tokens", "1"]
+    env = dict(os.environ, DS4_LOCK_FILE=os.path.join(tmp, "visible.lock"))
+    with tempfile.TemporaryFile(mode="w+") as log:
+        proc = subprocess.Popen(cmd, stdout=log, stderr=log, env=env)
+        try:
+            for _ in range(100):
+                if proc.poll() is not None:
+                    log.seek(0)
+                    raise RuntimeError(log.read())
+                try:
+                    _http_json(base + "/models")
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("ds4-server did not become ready")
+            # Interleave two conversations to force eviction. Each resumes
+            # from disk, then continues on the same live checkpoint.
+            previous = {}
+            history = [
+                {"role": "user", "content": "Q"},
+                {"role": "assistant", "content": "A"},
+                {"role": "user", "content": "Z"},
+                {"role": "assistant", "content": "A"},
+                {"role": "user", "content": "Y"},
+            ]
+            for chat, n in [(False, 1), (True, 1), (False, 3), (False, 5), (True, 3), (True, 5)]:
+                if chat:
+                    r = _http_json(base + "/chat/completions", {
+                        "model": "mistral-5-mini", "messages": history[:n], "think": True,
+                        "reasoning_effort": "low", "temperature": 0.0, "max_tokens": 8})
+                    msg = r["choices"][0]["message"]
+                    assert msg["content"] == "A" and msg["reasoning_content"] == "P", msg
+                else:
+                    r = _http_json(base + "/responses", {
+                        "model": "mistral-5-mini-chat", "input": history[:n],
+                        "reasoning": {"effort": "none"}, "temperature": 0.0, "max_output_tokens": 8})
+                    assert r["output"][0]["content"][0]["text"] == "A", r
+                usage = r["usage"]
+                key = "prompt_tokens" if chat else "input_tokens"
+                if n > 1:
+                    # Reuse the whole sampled turn (including hidden P), then
+                    # append </s>[INST]Z[/INST] (or Y) and, for Chat, [THINK].
+                    cached = usage[key + "_details"]["cached_tokens"]
+                    assert cached == previous[chat], (chat, n, usage)
+                    assert usage[key] - cached == (5 if chat else 4), (chat, n, usage)
+                previous[chat] = usage["total_tokens"]
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+    with open(trace) as fp:
+        sources = re.findall(r"^cache_source: (.+)$", fp.read(), re.MULTILINE)
+    assert sources[2:] == ["disk-text", "responses-visible", "disk-text", "thinking-visible"], sources
+    print("[PASS] mistral5_visible_eos (disk and live)")
 
 
 def test_mtp_speculative_parity(tmp: str) -> None:
@@ -1143,19 +1239,23 @@ def test_vision_multimodal_parity(tmp: str) -> None:
             "--quant", vis_quant,
         ])
 
-        # 1. Verify --dump-tokens emits exact Pixtral 2D grid: [IMG]*3 [IMG_BREAK] [IMG]*3 [IMG_END]
-        p_tok = run(
-            [DS4_BIN, "--cpu", "-m", llm_gguf, "--vision", vis_gguf, "--image", img1,
-             "--dump-tokens", "-p", "Hi", "--nothink"],
-            env=lock_env,
-        )
-        m = re.search(r"\[([0-9,\s]+)\]", p_tok.stdout)
-        assert m, f"Missing token list in multimodal dump:\n{p_tok.stdout}"
-        ids = [int(x.strip()) for x in m.group(1).split(",") if x.strip()]
-        # 48x32 with patch=8, merge=2 => grid 3x2: [10, 10, 10, 12, 10, 10, 10, 13]
-        expected_grid = [10, 10, 10, 12, 10, 10, 10, 13]
-        found_grid = any(ids[i : i + len(expected_grid)] == expected_grid for i in range(len(ids)))
-        assert found_grid, f"Expected Pixtral grid {expected_grid} in tokens {ids}"
+        # mistral-common covers partial patches and rounds scaled pixel ties to even.
+        cases = [(48, 32, 3, 2)]
+        if vis_quant == "f32":
+            cases += [(33, 17, 3, 2), (128, 33, 4, 1), (1, 512, 1, 4)]
+        for width, height, cols, rows in cases:
+            path = img1
+            if (width, height) != (48, 32):
+                path = os.path.join(tmp, f"grid_{width}x{height}.png")
+                _write_rgb_png(path, width, height, "gradient")
+            dump = run([DS4_BIN, "--cpu", "-m", llm_gguf, "--vision", vis_gguf,
+                        "--image", path, "--dump-tokens", "-p", "Hi", "--nothink"], env=lock_env)
+            m = re.search(r"\[([0-9,\s]+)\]", dump.stdout)
+            assert m, f"Missing token list in multimodal dump:\n{dump.stdout}"
+            ids = [int(i) for i in m.group(1).split(",") if i.strip()]
+            grid = ([10] * cols + [12]) * rows
+            grid[-1] = 13
+            assert [i for i in ids if i in (10, 12, 13)] == grid, (width, height, ids)
 
         # 2. Verify multimodal generation CPU vs GPU vs GPU SSD streaming
         prompt = ["--image", img1, "-p", "Describe", "--nothink", "-n", "10",
@@ -1343,6 +1443,7 @@ def main() -> None:
         test_metal_ssd_streaming_parity(tmp)
         test_ssd_read_ahead(tmp)
         test_server_and_snapshot_roundtrip(tmp)
+        test_mistral5_visible_eos(tmp)
         test_mtp_speculative_parity(tmp)
         test_vision_multimodal_parity(tmp)
         test_invalid_vision_outputs(tmp)

@@ -1,6 +1,7 @@
 #define DS4_SERVER_TEST
 #define DS4_SERVER_TEST_NO_MAIN
 #include <inttypes.h>
+#include "../ds4_prompt_prefix.h"
 #include "../ds4_server.c"
 #ifndef DS4_NO_GPU
 #include "../ds4_gpu.h"
@@ -289,6 +290,34 @@ static void test_mistral5_pair_rewind(void) {
 done:
     ds4_session_free(s);
     ds4_tokens_free(&prompt);
+}
+
+static void test_prompt_prefix_mistral5_turn_close(void) {
+    ds4_engine *engine = test_get_engine(false);
+    if (!engine) return;
+    if (!ds4_engine_is_mistral5(engine)) {
+        puts("prompt-prefix-mistral5: Mistral 5 model required, skipped");
+        return;
+    }
+    ds4_prompt_prefix_turn turns[] = {
+        {DS4_PROMPT_PREFIX_USER, "What is 2+3?"},
+        {DS4_PROMPT_PREFIX_ASSISTANT, "5"},
+        {DS4_PROMPT_PREFIX_USER, "And 3+4?"},
+        {DS4_PROMPT_PREFIX_ASSISTANT, "7"},
+    };
+    ds4_prompt_prefix prefix = {turns, 4};
+    ds4_tokens tokens = {0};
+    ds4_prompt_prefix_append(engine, &tokens, &prefix);
+    const int eos = ds4_token_eos(engine);
+    int closes = 0;
+    for (int i = 0; i < tokens.len; i++) {
+        if (tokens.v[i] != eos) continue;
+        TEST_ASSERT(i > 0 && tokens.v[i - 1] != eos);
+        closes++;
+    }
+    TEST_ASSERT(closes == 2);
+    TEST_ASSERT(tokens.len > 0 && tokens.v[tokens.len - 1] == eos);
+    ds4_tokens_free(&tokens);
 }
 
 /* Qwen3.8 rewind: one token back restores the verify snapshot, anything else
@@ -9253,6 +9282,7 @@ static const ds4_test_entry test_entries[] = {
     {"--session-rewind", "session-rewind", "Qwen3.8 rewind by snapshot restore and by replay", test_session_rewind_replay},
     {"--mistral5-pair-rewind", "mistral5-pair-rewind", "keep the first 1-2 tokens of an accepted Mistral 5 GPU speculative block", test_mistral5_pair_rewind},
     {"--mistral5-live-checkpoints", "mistral5-live-checkpoints", "compare edited Mistral 5 prompts with cold Metal prefill", test_mistral5_live_checkpoints},
+    {"--prompt-prefix-mistral5", "prompt-prefix-mistral5", "Mistral 5 prefix import closes each turn once", test_prompt_prefix_mistral5_turn_close},
     {"--long-context", "long-context", "long-context story fact-recall regression", test_long_story_fact_recall},
     {"--tool-call-quality", "tool-call-quality", "model tool call and post-result stop regression", test_tool_call_quality},
     {"--think-tool-recovery", "think-tool-recovery", "recover a complete tool call emitted inside unclosed reasoning", test_think_tool_recovery},

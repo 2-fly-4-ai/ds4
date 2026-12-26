@@ -50640,9 +50640,10 @@ static int glm53_vision_dispatch_attention(
         const ds4_gpu_tensor *q,
         const ds4_gpu_tensor *k,
         const ds4_gpu_tensor *v,
-        uint32_t              rows) {
+        uint32_t              rows, bool tiled) {
     id<MTLComputePipelineState> pipeline =
-            ds4_gpu_get_pipeline("kernel_glm53_vision_attention");
+            ds4_gpu_get_pipeline(tiled ? "kernel_deepseek41_vision_attention"
+                                       : "kernel_glm53_vision_attention");
     if (!pipeline) return 0;
     glm53_vision_attention_args args = { rows, 0.125f };
     // Two independent queries per group improve occupancy/cache reuse on the
@@ -50662,8 +50663,13 @@ static int glm53_vision_dispatch_attention(
             offset:ds4_gpu_tensor_offset(v) atIndex:3];
     [enc setBuffer:ds4_gpu_tensor_buffer(out)
             offset:ds4_gpu_tensor_offset(out) atIndex:4];
-    [enc dispatchThreadgroups:MTLSizeMake((rows + simdgroups - 1u) / simdgroups, 16u, 1)
-         threadsPerThreadgroup:MTLSizeMake(32u * simdgroups, 1, 1)];
+    if (tiled) {
+        [enc dispatchThreadgroups:MTLSizeMake((rows + 7u) / 8u, 16u, 1)
+             threadsPerThreadgroup:MTLSizeMake(32u, 1, 1)];
+    } else {
+        [enc dispatchThreadgroups:MTLSizeMake((rows + simdgroups - 1u) / simdgroups, 16u, 1)
+             threadsPerThreadgroup:MTLSizeMake(32u * simdgroups, 1, 1)];
+    }
     ds4_gpu_end_compute_encoder(cb, enc);
     return ds4_gpu_finish_command_buffer(cb, owned, "GLM-5.3 vision attention");
 }
@@ -50838,7 +50844,7 @@ int ds4_gpu_glm53_vision_encode(
                 1024u, 3072u, tmp, rows);
         if (ok) ok = glm53_vision_dispatch_qkv(
                 q, k, v, qkv, model_map, model_size, w, rows, grid_h, grid_w);
-        if (ok) ok = glm53_vision_dispatch_attention(attn, q, k, v, rows);
+        if (ok) ok = glm53_vision_dispatch_attention(attn, q, k, v, rows, false);
         if (ok) ok = ds4_gpu_glm53_matmul_bf16(
                 tmp, model_map, model_size, w->attn_proj_weight,
                 1024u, 1024u, attn, rows);
@@ -51203,7 +51209,8 @@ int ds4_gpu_deepseek4_vision_encode(
                 "block0_k", k, row1024);
         if (ok && il == 0u) ok = deepseek4_vision_debug_dump(
                 "block0_v", v, row1024);
-        if (ok) ok = glm53_vision_dispatch_attention(attn, q, k, v, rows);
+        if (ok) ok = glm53_vision_dispatch_attention(
+                attn, q, k, v, rows, output_dim == 5120u && rows >= 128 && !g_quality_mode);
         if (ok) ok = deepseek4_vision_dispatch_round(attn, 1024u, rows);
         if (ok && il == 0u) ok = deepseek4_vision_debug_dump(
                 "block0_attention", attn, row1024);
