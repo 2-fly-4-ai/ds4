@@ -136,6 +136,29 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
             env = self.supervisor._worker_environment(self.profiles[name])
             self.assertNotIn("DS4_METAL_Q8_ROW_INT8", env)
 
+    def test_deepseek_v41_auto_upgrades_to_1214_tq2_when_present(self):
+        orig_is_file = Path.is_file
+
+        def fake_is_file(path_self: Path) -> bool:
+            if path_self.name == "DeepSeek-V4.1-Flash-1214-TQ2-TQ2_5-layer.gguf":
+                return True
+            return orig_is_file(path_self)
+
+        with patch.object(Path, "is_file", autospec=True, side_effect=fake_is_file):
+            profiles = MODULE.model_profiles()
+        v41 = profiles["deepseek-v41"]
+        self.assertEqual(v41.model_id, "deepseek-v4.1-flash")
+        self.assertEqual(v41.context, 32768)
+        self.assertEqual(Path(v41.model).name, "DeepSeek-V4.1-Flash-1214-TQ2-TQ2_5-layer.gguf")
+        self.assertEqual(v41.cache_namespace, "deepseek-v41-tq2")
+        self.assertEqual(Path(v41.server_root).name, "ds4-v41-upstream")
+        cmd = self.supervisor._worker_command(v41)
+        self.assertEqual(Path(cmd[0]).parent.name, "ds4-v41-upstream")
+        self.assertIn("--ssd-streaming", cmd)
+        self.assertNotIn("--engram", cmd)
+        self.assertEqual(Path(cmd[cmd.index("--vision") + 1]).name, "DeepSeek-V4.1-Flash-1214-Vision.gguf")
+        self.assertEqual(Path(cmd[cmd.index("--kv-disk-dir") + 1]).name, "deepseek-v41-tq2")
+
     def test_every_required_artifact_is_installed(self):
         for name, profile in self.profiles.items():
             with self.subTest(profile=name):

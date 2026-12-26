@@ -27,10 +27,12 @@ class Profile:
     cache_namespace: Optional[str] = None
     disable_prompt_lookup: bool = False
     extra_env: Tuple[Tuple[str, str], ...] = ()
+    server_root: Optional[str] = None
 
 
 ROOT = Path(__file__).resolve().parent.parent
 GGUF = ROOT / "gguf"
+V41_UPSTREAM_ROOT = ROOT.parent / "ds4-v41-upstream"
 
 
 def model_profiles() -> Dict[str, Profile]:
@@ -71,6 +73,32 @@ def model_profiles() -> Dict[str, Profile]:
     qwen_mtp = GGUF / "qwen-small-quality" / "mtp-Qwen3.8-27B-Q4_64A.gguf"
     glm = GGUF / "GLM-5.3-Flash-Q2-Q4K-Attention-SharedDownQ4K.gguf"
     glm_uncensored = GGUF / "GLM-5.3-Flash-Uncensored-Q2-Q4K-Attention-SharedDownQ4K-Provisional.gguf"
+    ds41_tq2 = GGUF / "DeepSeek-V4.1-Flash-1214-TQ2-TQ2_5-layer.gguf"
+    ds41_1214_vision = GGUF / "DeepSeek-V4.1-Flash-1214-Vision.gguf"
+    ds41_upstream_server = V41_UPSTREAM_ROOT / "ds4-server"
+    ds41_use_tq2 = (
+        ds41_tq2.is_file()
+        and ds41_1214_vision.is_file()
+        and ds41_upstream_server.is_file()
+    )
+    deepseek_v41_profile = (
+        Profile(
+            "deepseek-v4.1-flash", 32768,
+            str(ds41_tq2),
+            ["--vision", str(ds41_1214_vision), "--ssd-streaming"],
+            cache_namespace="deepseek-v41-tq2",
+            server_root=str(V41_UPSTREAM_ROOT),
+        )
+        if ds41_use_tq2
+        else Profile(
+            "deepseek-v4.1-flash", 16384,
+            str(GGUF / "DeepSeek-V4.1-Flash-IQ2XXS-w2Q2K.gguf"),
+            ["--engram", str(GGUF / "DeepSeek-V4.1-Flash-Engram.gguf"),
+             "--vision", str(GGUF / "DeepSeek-V4.1-Flash-Vision-Encoder.gguf"),
+             "--ssd-streaming", "--ssd-streaming-cold",
+             "--ssd-streaming-cache-experts", "16GB"],
+        )
+    )
     return {
         "deepseek-v4": Profile(
             "deepseek-v4-flash", 262144,
@@ -79,13 +107,7 @@ def model_profiles() -> Dict[str, Profile]:
             "deepseek-v4-flash", 262144,
             str(GGUF / "DeepSeek-V4-Flash-Vision-Exp-IQ2XXS-w2Q2K-AOutQ4K-L27-42.gguf"),
             ["--vision", str(GGUF / "DeepSeek-V4-Flash-Vision-Encoder.gguf")]),
-        "deepseek-v41": Profile(
-            "deepseek-v4.1-flash", 16384,
-            str(GGUF / "DeepSeek-V4.1-Flash-IQ2XXS-w2Q2K.gguf"),
-            ["--engram", str(GGUF / "DeepSeek-V4.1-Flash-Engram.gguf"),
-             "--vision", str(GGUF / "DeepSeek-V4.1-Flash-Vision-Encoder.gguf"),
-             "--ssd-streaming", "--ssd-streaming-cold",
-             "--ssd-streaming-cache-experts", "16GB"]),
+        "deepseek-v41": deepseek_v41_profile,
         "glm53": Profile(
             "glm-5.3-flash", 262144, str(glm),
             ["--mtp", "--mtp-exact-sampling"]),
@@ -187,8 +209,13 @@ class ModelSupervisor:
         self.cache_dir = Path.home() / "Library" / "Caches" / "ds4-pi-kv"
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
+    def _server_root(self, profile: Profile) -> Path:
+        return Path(profile.server_root) if profile.server_root else ROOT
+
     def _dependencies(self, profile: Profile) -> List[str]:
         paths = [profile.model]
+        if profile.server_root:
+            paths.append(str(self._server_root(profile) / "ds4-server"))
         for index, value in enumerate(profile.extra):
             if index and profile.extra[index - 1] in ("--ple", "--engram", "--vision", "--dflash"):
                 paths.append(value)
@@ -197,7 +224,7 @@ class ModelSupervisor:
         return paths
 
     def _worker_command(self, profile: Profile) -> List[str]:
-        command = [str(ROOT / "ds4-server"), "--metal", "-m", profile.model,
+        command = [str(self._server_root(profile) / "ds4-server"), "--metal", "-m", profile.model,
                    "--ctx", str(profile.context), "--host", self.host,
                    "--port", str(self.api_port)]
         if profile.disk_kv:
@@ -260,7 +287,8 @@ class ModelSupervisor:
         log_path = self.log_dir / "{}.log".format(profile_name)
         self.worker_log = log_path.open("ab", buffering=0)
         self.worker = subprocess.Popen(
-            self._worker_command(profile), cwd=str(ROOT), env=self._worker_environment(profile),
+            self._worker_command(profile), cwd=str(self._server_root(profile)),
+            env=self._worker_environment(profile),
             stdout=self.worker_log, stderr=subprocess.STDOUT,
         )
         deadline = time.monotonic() + self.ready_timeout
