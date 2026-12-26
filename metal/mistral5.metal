@@ -2024,6 +2024,99 @@ kernel void kernel_m5_moe_down_accum_mxfp4(
     }
 }
 
+/* PR #1486: Four rows per SIMD group with packed_uchar4 loads and exact half LUT. */
+static constant half m5_mxfp4_values_h[16] = {
+     0.0h,  0.5h,  1.0h,  1.5h,  2.0h,  3.0h,  4.0h,  6.0h,
+    -0.0h, -0.5h, -1.0h, -1.5h, -2.0h, -3.0h, -4.0h, -6.0h,
+};
+
+static inline float4 m5_mxfp4_unpack_h(ushort4 q) {
+    return float4(half4(m5_mxfp4_values_h[q.x], m5_mxfp4_values_h[q.y],
+                        m5_mxfp4_values_h[q.z], m5_mxfp4_values_h[q.w]));
+}
+
+static inline float4 m5_mxfp4_dot4_r4(device const char *w, uint64_t row_bytes,
+                                      device const float *x, uint in_dim, ushort tiisg) {
+    const uint nb = in_dim >> 5;
+    const uint it = (uint)(tiisg & 3u);
+    float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    for (uint ib = (uint)(tiisg >> 2); ib < nb; ib += 8u) {
+        device const float *xb = x + (ib << 5) + (it << 2);
+        const float4 xlo = *(device const float4 *)(xb);
+        const float4 xhi = *(device const float4 *)(xb + 16u);
+        FOR_UNROLL (uint r = 0; r < 4u; r++) {
+            device const uchar *b = (device const uchar *)(w + r * row_bytes) + ib * 17u;
+            const float d = ds4_metal_e8m0_to_f32(b[0]);
+            const ushort4 q = ushort4(uchar4(*(device const packed_uchar4 *)(b + 1u + (it << 2))));
+            const float4 lo = m5_mxfp4_unpack_h(q & 0xfu);
+            const float4 hi = m5_mxfp4_unpack_h(q >> 4u);
+            const float s = xlo.x * lo.x + xlo.y * lo.y + xlo.z * lo.z + xlo.w * lo.w +
+                            xhi.x * hi.x + xhi.y * hi.y + xhi.z * hi.z + xhi.w * hi.w;
+            acc[r] = fma(d, s, acc[r]);
+        }
+    }
+    return float4(simd_sum(acc[0]), simd_sum(acc[1]), simd_sum(acc[2]), simd_sum(acc[3]));
+}
+
+kernel void kernel_m5_moe_up_sqrelu_mxfp4_r4(
+        constant ds4_metal_args_m5_moe_up & args,
+        device const float   *latent,
+        device const int32_t *top_idx,
+        device const char    *w_up,
+        device float         *h_out,
+        uint3  tgpig [[threadgroup_position_in_grid]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint row0 = (tgpig.x * 4u + (uint)sgitg) * 4u;
+    const uint k = tgpig.y;
+    const uint t = tgpig.z;
+    if (row0 >= args.ff_exp || k >= args.top_k || t >= args.n_tokens) return;
+
+    const int32_t ei = top_idx[(uint64_t)t * args.top_k + k];
+    if (ei < 0) return;
+    device const char  *w  = w_up + (uint64_t)ei * args.exp_bytes + (uint64_t)row0 * args.row_bytes;
+    device const float *xt = latent + (uint64_t)t * args.latent_dim;
+    const float4 v = m5_mxfp4_dot4_r4(w, args.row_bytes, xt, args.latent_dim, tiisg);
+    if (tiisg < 4) {
+        h_out[((uint64_t)t * args.top_k + k) * args.ff_exp + row0 + tiisg] =
+            m5_sqrelu_val(v[tiisg], args.clamp_scale);
+    }
+}
+
+kernel void kernel_m5_moe_down_accum_mxfp4_r4(
+        constant ds4_metal_args_m5_moe_down & args,
+        device const float   *h_in,
+        device const int32_t *top_idx,
+        device const float   *top_w,
+        device const char    *w_dn,
+        device float         *out,
+        uint2  tgpig [[threadgroup_position_in_grid]],
+        ushort tiisg [[thread_index_in_simdgroup]],
+        ushort sgitg [[simdgroup_index_in_threadgroup]]) {
+    const uint row0 = tgpig.x * 4u, t = tgpig.y;
+    if (row0 >= args.latent_dim || t >= args.n_tokens) return;
+
+    threadgroup float4 values[16];
+    const uint tk = t * args.top_k;
+    const int ei = top_idx[tk + sgitg];
+    float4 y = 0;
+    if (ei >= 0) {
+        device const char *w = w_dn + (uint64_t)ei * args.exp_bytes + (uint64_t)row0 * args.row_bytes;
+        device const float *h = h_in + (uint64_t)(tk + sgitg) * args.ff_exp;
+        y = m5_mxfp4_dot4_r4(w, args.row_bytes, h, args.ff_exp, tiisg);
+    }
+    if (tiisg == 0) values[sgitg] = y;
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sgitg == 0 && tiisg < 4) {
+        float acc = 0;
+        for (uint k = 0; k < args.top_k; k++) {
+            if (top_idx[tk + k] >= 0) acc = fma(top_w[tk + k], values[k][tiisg], acc);
+        }
+        out[(uint64_t)t * args.latent_dim + row0 + tiisg] = acc;
+    }
+}
+
 /* --- 11. Generic Multi-Quant Dense GEMV (for BF16/MXFP4/Q2_K/IQ2_XXS) --- */
 
 struct ds4_metal_args_m5_gemv {

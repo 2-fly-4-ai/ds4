@@ -700,6 +700,9 @@ bool ds4_session_mark_rewind_point(ds4_session *s);
  * reuse requires an aligned frontier. Zero means unavailable. Query only. */
 int ds4_session_cached_prefix_pos(const ds4_session *s, int common, int prompt_len);
 bool ds4_session_can_rewind_to(const ds4_session *s, int pos);
+bool ds4_session_rewind_speculative(ds4_session *s, int pos);
+bool ds4_session_enable_mistral5_checkpoints(ds4_session *s);
+int ds4_session_mistral5_checkpoint(const ds4_session *s, int common);
 void ds4_session_rewind(ds4_session *s, int pos);
 /* The largest position at or below `pos` this session can actually be rewound
  * to without rebuilding, or -1 when nothing is reachable.  GLM-5.3 answers

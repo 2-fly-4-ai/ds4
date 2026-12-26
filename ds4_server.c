@@ -12322,7 +12322,8 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
                 true, live_pos, req->prompt.len, common);
         }
     } else if (!ds4_engine_is_qwen4(s->engine) &&
-               !ds4_engine_is_deepseek41(s->engine)) {
+               !ds4_engine_is_deepseek41(s->engine) &&
+               !ds4_engine_is_mistral5(s->engine)) {
         /* Qwen3.8's recurrent GDN state cannot be reconstructed by trimming
          * only the token checkpoint.  A shorter/equal prompt must take the
          * ordinary miss path, which resets and replays the complete prompt.
@@ -12391,6 +12392,15 @@ static slot_reuse slot_probe_reuse_locked(server *s, server_slot *slot,
         if (glm_to >= 0) {
             pr.kind = REUSE_MEMORY_REWIND;
             pr.reuse_tokens = glm_to;
+            return pr;
+        }
+    }
+
+    if (!req->image_count && req->api == API_OPENAI) {
+        const int pos = ds4_session_mistral5_checkpoint(slot->session, common);
+        if (pos > 0) {
+            pr.kind = REUSE_MEMORY_REWIND;
+            pr.reuse_tokens = pos;
             return pr;
         }
     }
@@ -15498,7 +15508,9 @@ hybrid_chain_again:
                 break;
             }
         }
-        if (kept < ntok && strcmp(finish, "stop") != 0 && !job_cancelled(j) && ds4_engine_is_qwen4(s->engine)) {
+        if (kept < ntok && !job_cancelled(j) &&
+            (ds4_engine_is_qwen4(s->engine) || ds4_engine_is_mistral5(s->engine)) &&
+            (strcmp(finish, "stop") != 0 || ds4_session_checkpoint_valid(slot->session))) {
             /* accepted draft tokens past the stop would desync the next prompt */
             pthread_mutex_lock(&s->inference_mu);
             ds4_session_rewind(slot->session, ds4_session_pos(slot->session) - (ntok - kept));
@@ -16707,6 +16719,7 @@ typedef struct {
     const char *trace_path;
     const char *kv_disk_dir;
     uint64_t kv_disk_space_mb;
+    bool mistral5_live_checkpoints;
     kv_cache_options kv_cache;
     bool kv_cache_reject_different_quant;
     bool disable_exact_dsml_tool_replay;
@@ -16964,6 +16977,8 @@ static server_config parse_options(int argc, char **argv) {
         } else if (!strcmp(arg, "--mixed-prefill-quantum")) {
             c.mixed_prefill_quantum =
                 parse_int_arg(need_arg(&i, argc, argv, arg), arg);
+        } else if (!strcmp(arg, "--mistral5-live-checkpoints")) {
+            c.mistral5_live_checkpoints = true;
         } else if (!strcmp(arg, "--kv-disk-dir")) {
             c.kv_disk_dir = need_arg(&i, argc, argv, arg);
         } else if (!strcmp(arg, "--kv-disk-space-mb")) {
@@ -17269,6 +17284,17 @@ int main(int argc, char **argv) {
         }
     }
 
+    if (cfg.mistral5_live_checkpoints) {
+        if (cfg.kv_disk_dir || cfg.batched_sessions || cfg.engine.ssd_streaming ||
+            cfg.engine.backend != DS4_BACKEND_METAL || cfg.engine.tp.role != DS4_TP_NONE ||
+            cfg.engine.distributed.role != DS4_DISTRIBUTED_NONE ||
+            !ds4_session_enable_mistral5_checkpoints(s.slots[0].session)) {
+            server_log(DS4_LOG_DEFAULT,
+                       "ds4-server: --mistral5-live-checkpoints requires one resident Mistral 5 Metal session without disk KV or distributed inference");
+            server_close_resources(&s);
+            return 1;
+        }
+    }
     if (cfg.kv_disk_dir) {
         kv_cache_open(&s.kv, cfg.kv_disk_dir, cfg.kv_disk_space_mb,
                       cfg.kv_cache_reject_different_quant, cfg.kv_cache);

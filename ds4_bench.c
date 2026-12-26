@@ -524,7 +524,11 @@ static int write_decode_logits_f32(
         ds4_session        *session,
         int                 frontier,
         int                 step) {
-    if (!cfg->dump_decode_logits_dir) return 0;
+    const char *hash_env = getenv("DS4_BENCH_DECODE_LOGITS_HASH");
+    const bool want_hash = hash_env && hash_env[0] && strcmp(hash_env, "0") != 0;
+    const char *dump_path = getenv("DS4_BENCH_DECODE_LOGITS_DUMP");
+    const bool want_dump = dump_path && dump_path[0] != '\0';
+    if (!cfg->dump_decode_logits_dir && !want_hash && !want_dump) return 0;
 
     const int vocab = ds4_engine_vocab_size(engine);
     float *logits = malloc((size_t)vocab * sizeof(logits[0]));
@@ -538,6 +542,39 @@ static int write_decode_logits_f32(
                 frontier, step);
         free(logits);
         return 1;
+    }
+
+    if (want_hash) {
+        uint64_t h = 14695981039346656037ULL;
+        const uint8_t *bytes = (const uint8_t *)logits;
+        const size_t nbytes = (size_t)vocab * sizeof(logits[0]);
+        for (size_t i = 0; i < nbytes; i++) {
+            h ^= (uint64_t)bytes[i];
+            h *= 1099511628211ULL;
+        }
+        fprintf(stderr, "ds4-bench: decode-hash frontier=%d step=%d fnv64=%016llx\n",
+                frontier, step, (unsigned long long)h);
+    }
+
+    if (want_dump) {
+        FILE *dfp = fopen(dump_path, step == 1 ? "wb" : "ab");
+        if (!dfp) {
+            fprintf(stderr, "ds4-bench: failed to open %s: %s\n", dump_path, strerror(errno));
+            free(logits);
+            return 1;
+        }
+        const size_t dw = fwrite(logits, sizeof(logits[0]), (size_t)vocab, dfp);
+        const int dc = fclose(dfp);
+        if (dw != (size_t)vocab || dc != 0) {
+            fprintf(stderr, "ds4-bench: failed writing %s\n", dump_path);
+            free(logits);
+            return 1;
+        }
+    }
+
+    if (!cfg->dump_decode_logits_dir) {
+        free(logits);
+        return 0;
     }
 
     char path[PATH_MAX];

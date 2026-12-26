@@ -127,7 +127,8 @@ def model_profiles() -> Dict[str, Profile]:
             extra_env=qwen4_35b_env),
         "qwen4-35b-dflash": Profile(
             "qwen4-35b-a3b", 262144, str(qwen4_35b),
-            ["--dflash", str(qwen4_35b_dflash)],
+            ["--dflash", str(qwen4_35b_dflash),
+             "--vision", str(qwen4_35b_vision)],
             cache_namespace="qwen4-35b",
             extra_env=qwen4_35b_env),
         "mistral5-nano": Profile(

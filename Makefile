@@ -148,6 +148,32 @@ check-mxfp4-half-lut:
 test-mxfp4-metal: check-mxfp4-half-lut tests/test_mxfp4_metal
 	./tests/test_mxfp4_metal
 
+V41_GGUF ?= gguf/DeepSeek-V4.1-Flash-IQ2XXS-w2Q2K.gguf
+V41_ENGRAM ?= gguf/DeepSeek-V4.1-Flash-Engram.gguf
+
+# Compare every logit with the path that reads the routed ids back before the
+# routed experts run. A cold, small cache exercises hit and miss layers.
+.PHONY: test-v41-ssd-optimistic
+test-v41-ssd-optimistic: ds4-bench
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+	engram_arg=""; \
+	if test -f "$(V41_ENGRAM)"; then engram_arg="--engram $(V41_ENGRAM)"; fi; \
+	for mode in reference optimistic; do \
+	    unset DS4_METAL_V41_OPTIMISTIC_MOE; \
+	    if test "$$mode" = optimistic; then export DS4_METAL_V41_OPTIMISTIC_MOE=1; fi; \
+	    DS4_METAL_STREAMING_EXPERT_SPLIT_PROFILE=1 DS4_BENCH_DECODE_LOGITS_HASH=1 \
+	    DS4_BENCH_DECODE_LOGITS_DUMP="$$dir/$$mode.bin" ./ds4-bench --metal -m "$(V41_GGUF)" $$engram_arg \
+	        --ssd-streaming --ssd-streaming-cold --ssd-streaming-cache-experts 16GB \
+	        --ctx-start 64 --ctx-max 64 --gen-tokens 16 --teacher-forced-decode \
+	        --prompt-file speed-bench/promessi_sposi.txt \
+	        --csv "$$dir/$$mode.csv" 2>"$$dir/$$mode.log" || { cat "$$dir/$$mode.log"; exit 1; }; \
+	    test "$$(grep -c '^ds4-bench: decode-hash ' "$$dir/$$mode.log")" -eq 16; \
+	done; \
+	grep -q 'Metal V4.1 optimistic MoE' "$$dir/optimistic.log" || { echo "Optimistic path was not exercised"; cat "$$dir/optimistic.log"; exit 1; }; \
+	test -s "$$dir/reference.bin" && cmp "$$dir/reference.bin" "$$dir/optimistic.bin" && \
+	echo "PASS: test-v41-ssd-optimistic (bit-identical logits across all 16 tokens)" && \
+	grep 'Metal V4.1 optimistic MoE' "$$dir/optimistic.log"
+
 cpu: ds4_cli_cpu.o ds4_server_cpu.o ds4_bench_cpu.o ds4_eval_cpu.o ds4_agent_cpu.o ds4_help.o ds4_prompt_prefix.o ds4_web.o ds4_kvstore.o linenoise.o rax.o ds4_gpu_args_cpu.o $(CPU_CORE_OBJS)
 	$(CC) $(CFLAGS) -o ds4 ds4_cli_cpu.o ds4_help.o ds4_prompt_prefix.o linenoise.o ds4_gpu_args_cpu.o $(CPU_CORE_OBJS) $(LDLIBS)
 	$(CC) $(CFLAGS) -o ds4-server ds4_server_cpu.o ds4_help.o ds4_kvstore.o rax.o ds4_gpu_args_cpu.o $(CPU_CORE_OBJS) $(LDLIBS)

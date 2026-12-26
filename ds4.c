@@ -33363,7 +33363,22 @@ static bool metal_graph_encode_decode_layer_phase(
                                                       layer,
                                                       layer->ffn_gate_exps->bytes,
                                                       layer->ffn_down_exps->bytes);
+    const bool v41_metal_optimistic_moe =
+#ifdef __APPLE__
+        g->ssd_streaming &&
+        g->tp_world < 2 &&
+        ds4_model_is_deepseek41() &&
+        DS4_N_EXPERT == 384 &&
+        DS4_N_EXPERT_USED == 6 &&
+        layer->ffn_gate_exps->type == DS4_TENSOR_IQ2_XXS &&
+        layer->ffn_down_exps->type == DS4_TENSOR_Q2_K &&
+        getenv("DS4_METAL_V41_OPTIMISTIC_MOE") != NULL &&
+        getenv("DS4_METAL_V41_OPTIMISTIC_MOE")[0] == '1';
+#else
+        false;
+#endif
     const bool iq2_selected_shared_overlap =
+        !v41_metal_optimistic_moe &&
         metal_graph_use_iq2_selected_shared_overlap(g) &&
         metal_graph_decode_iq2_selected_slots_expected(g, layer);
     const bool mxfp4_selected_shared_overlap =
@@ -33393,6 +33408,7 @@ static bool metal_graph_encode_decode_layer_phase(
     const bool selected_readahead_shared_delay =
         ok &&
         g->tp_world < 2 &&
+        !v41_metal_optimistic_moe &&
         !overlap_selected_shared &&
         !decode_stage_serializing &&
         metal_graph_use_iq2_selected_readahead_shared_delay(g) &&
@@ -69814,11 +69830,19 @@ static void mistral5_ref_snap_restore(mistral5_ref_state *st);
 
 #ifdef DS4_HAS_MISTRAL5_GPU
 typedef struct {
+    uint32_t pos;
+    uint8_t *data;
+} m5_prompt_checkpoint;
+
+typedef struct {
     uint32_t ctx_cap;
     uint32_t cap_tokens;
     uint32_t pos;
     uint32_t logit_rows_cap;
     uint32_t kv_rows;  /* Allocated attention rows, bounded by ctx_cap. */
+    bool keep_prompt;
+    uint32_t aligned_end;
+    m5_prompt_checkpoint first_chunk, last_chunk;
     /* Persistent per-block caches */
     ds4_gpu_tensor *kv_k[DS4_MAX_LAYER];
     ds4_gpu_tensor *kv_v[DS4_MAX_LAYER];
@@ -69927,6 +69951,9 @@ typedef struct {
     ds4_gpu_tensor *mtp_snap2_gdp_k_hist[DS4_MAX_LAYER];
     ds4_gpu_tensor *mtp_snap2_gdp_v_hist[DS4_MAX_LAYER];
     bool            mtp_state_swapped;
+    bool            mtp_pair_valid;
+    uint32_t        mtp_pair_n;
+    uint32_t        mtp_pair_first_pos;
     uint32_t        mtp_h_rows;
     uint32_t        mtp_pending_n;
     int             mtp_pending_toks[2];
@@ -72565,6 +72592,12 @@ static int qwen4_session_load_payload(ds4_session *s, FILE *fp, const uint32_t *
 
 #define DS4_MISTRAL5_PAYLOAD_TAG 0x4d355331u /* "M5S1" */
 
+#ifdef DS4_HAS_MISTRAL5_GPU
+static void m5_forget_prompt(ds4_m5_gpu_graph *g) {
+    g->aligned_end = g->first_chunk.pos = g->last_chunk.pos = 0;
+}
+#endif
+
 static uint64_t mistral5_payload_tensor_bytes(uint32_t rows) {
     const uint64_t kv_dim = (uint64_t)DS4_N_HEAD_KV * DS4_N_HEAD_DIM;
     const uint64_t qk_dim = (uint64_t)g_ds4_m5.gdp_qk_head * g_ds4_m5.gdp_qk_head_dim;
@@ -72758,6 +72791,8 @@ static int mistral5_session_load_payload(ds4_session *s, FILE *fp, const uint32_
     }
     uint8_t *buf = gpu_ok ? xmalloc(DS4_SESSION_IO_CHUNK) : NULL;
     ds4_m5_gpu_graph *g = &s->m5_graph;
+    g->mtp_pair_valid = false;
+    m5_forget_prompt(g);
 #endif
     mistral5_ref_state *st = &s->m5_state;
     const uint64_t qk_dim = (uint64_t)g_ds4_m5.gdp_qk_head * g_ds4_m5.gdp_qk_head_dim;
@@ -79471,6 +79506,8 @@ static bool m5_mixer_input(ds4_m5_gpu_graph *g, const ds4_model *m,
 
 static void m5_graph_free(ds4_m5_gpu_graph *g) {
     if (!g) return;
+    free(g->first_chunk.data);
+    free(g->last_chunk.data);
     ds4_gpu_decode_graphs_invalidate();
     if (g->ssd_streaming && getenv("DS4_M5_PROFILE")) {
         fprintf(stderr, "ds4: m5 ssd profile: hits=%llu misses=%llu (hit_rate=%.1f%%) wait_ms=%.1f io_ms=%.1f "
@@ -80186,6 +80223,8 @@ static bool m5_ssd_prepare_layer_from_host(ds4_m5_gpu_graph *g, const ds4_layer_
 
 static void m5_graph_reset(ds4_m5_gpu_graph *g) {
     if (!g) return;
+    g->mtp_pair_valid = false;
+    m5_forget_prompt(g);
     const uint64_t qk_dim = (uint64_t)g_ds4_m5.gdp_qk_head * g_ds4_m5.gdp_qk_head_dim;
     const uint64_t v_dim = (uint64_t)g_ds4_m5.gdp_v_head * g_ds4_m5.gdp_v_head_dim;
     const uint64_t nh = g_ds4_m5.gdp_num_householder;
@@ -80582,6 +80621,7 @@ static bool m5_graph_forward_tokens_ex(ds4_m5_gpu_graph *g, const ds4_model *m, 
                                        float *logits_out, int32_t *argmax_out) {
     if (!g || n_tokens == 0 || n_tokens > g->cap_tokens || g->pos + n_tokens > g->ctx_cap) return false;
     if (all_logits && n_tokens > g->logit_rows_cap) return false;
+    g->mtp_pair_valid = false;
     const bool fused_gpu_tokens = (tokens == NULL);
     if (!fused_gpu_tokens) {
         if (!m5_reserve_kv(g, g->pos + n_tokens)) return false;
@@ -81089,6 +81129,8 @@ static void m5_graph_snap_restore(ds4_m5_gpu_graph *g) {
         m5_swap_state(&g->gdp_v_hist[il], &g->mtp_snap_gdp_v_hist[il]);
     }
     g->mtp_state_swapped = !g->mtp_state_swapped;
+    g->mtp_h_rows = 1u;
+    g->mtp_pair_valid = false;
 }
 
 static bool m5_graph_snap2_copy_to_live(ds4_m5_gpu_graph *g) {
@@ -81154,7 +81196,7 @@ static bool m5_graph_mtp_kv_advance_encode(ds4_m5_gpu_graph *g, const ds4_model 
     return ok;
 }
 
-/* Batched MTP KV cache advance for N=1..8 accepted tokens in one GPU submit. */
+/* Batched MTP KV cache advance for N=1..16 accepted tokens in one GPU submit. */
 static bool m5_graph_mtp_kv_advance_batch(ds4_m5_gpu_graph *g, const ds4_model *m, const ds4_weights *w,
                                           uint32_t h_start_row, const int *toks, uint32_t n_toks) {
     if (!g || n_toks == 0u || n_toks > 8u) return false;
@@ -81178,7 +81220,7 @@ static bool m5_graph_mtp_kv_advance_pl(ds4_m5_gpu_graph *g, const ds4_model *m, 
     const bool has_mtp_attn = (w->m5_mtp_attn_q && g->mtp_kv_k && g->mtp_kv_v &&
                                g->mtp_pos + n_commit <= g->ctx_cap);
     if (has_mtp_attn) {
-        int32_t ids[8];
+        int32_t ids[16];
         for (uint32_t i = 0; i < n_commit; i++) ids[i] = (int32_t)toks[i];
         if (!ds4_gpu_tensor_write(g->token_ids, 0, ids, (uint64_t)n_commit * sizeof(int32_t))) return false;
     }
@@ -91121,6 +91163,10 @@ int ds4_session_sync(ds4_session *s, const ds4_tokens *prompt, char *err, size_t
         }
     }
     int rc = ds4_session_sync_internal(s, prompt, err, errlen);
+#ifdef DS4_HAS_MISTRAL5_GPU
+    if (s && s->m5_graph.keep_prompt && (rc || s->sync_image_count))
+        m5_forget_prompt(&s->m5_graph);
+#endif
     if (rc != 0 && s) s->qwen_prefix.valid = s->qwen_owner_prefix.valid = false;
 #ifndef DS4_NO_GPU
     if (rc != 0 && s) {
@@ -91254,6 +91300,85 @@ int ds4_session_sync_multimodal(
     s->sync_image_count = 0;
     return rc;
 }
+
+bool ds4_session_enable_mistral5_checkpoints(ds4_session *s) {
+#ifdef DS4_HAS_MISTRAL5_GPU
+    if (!s || !s->m5_graph_ready || s->engine->backend != DS4_BACKEND_METAL ||
+        s->engine->tp.active || s->distributed || s->m5_graph.ssd_streaming) return false;
+    s->m5_graph.keep_prompt = true;
+    return true;
+#else
+    (void)s;
+    return false;
+#endif
+}
+
+int ds4_session_mistral5_checkpoint(const ds4_session *s, int common) {
+#ifdef DS4_HAS_MISTRAL5_GPU
+    if (!s || !s->m5_graph.keep_prompt || !s->checkpoint_valid || common <= 0 ||
+        ds4_session_has_vision_state(s)) return 0;
+    const ds4_m5_gpu_graph *g = &s->m5_graph;
+    if (g->pos != (uint32_t)s->checkpoint.len) return 0;
+    if (g->last_chunk.pos && g->last_chunk.pos <= (uint32_t)common) return (int)g->last_chunk.pos;
+    if (g->first_chunk.pos <= (uint32_t)common) return (int)g->first_chunk.pos;
+#else
+    (void)s; (void)common;
+#endif
+    return 0;
+}
+
+#ifdef DS4_HAS_MISTRAL5_GPU
+/* KV and index rows stay in place. Resolve recurrent buffers again after
+ * verification, which can swap the live and saved tensors. */
+static size_t m5_prompt_state(ds4_session *s, uint8_t *data, bool restore) {
+    ds4_m5_gpu_graph *g = &s->m5_graph;
+    size_t off = (size_t)DS4_N_VOCAB * sizeof(float);
+    if (data) {
+        if (restore) memcpy(s->logits, data, off);
+        else memcpy(data, s->logits, off);
+    }
+    if (g->mtp_h) {
+        size_t bytes = (size_t)DS4_N_EMBD * sizeof(float);
+        if (data && !(restore ? ds4_gpu_tensor_write(g->mtp_h, 0, data + off, bytes) :
+                               ds4_gpu_tensor_read(g->mtp_h, 0, data + off, bytes))) return 0;
+        off += bytes;
+    }
+    for (uint32_t i = 0; i < g_ds4_m5.n_blocks; i++) {
+        if (!ds4_m5_is_gdp(i)) continue;
+        ds4_gpu_tensor *state[] = {g->gdp_state[i], g->gdp_q_hist[i], g->gdp_k_hist[i], g->gdp_v_hist[i]};
+        for (size_t j = 0; j < sizeof(state) / sizeof(state[0]); j++) {
+            size_t bytes = ds4_gpu_tensor_bytes(state[j]);
+            if (data && !(restore ? ds4_gpu_tensor_write(state[j], 0, data + off, bytes) :
+                                   ds4_gpu_tensor_read(state[j], 0, data + off, bytes))) return 0;
+            off += bytes;
+        }
+    }
+    return off;
+}
+
+static void m5_save_prompt(ds4_session *s) {
+    ds4_m5_gpu_graph *g = &s->m5_graph;
+    m5_prompt_checkpoint *cp = g->pos == g->cap_tokens ? &g->first_chunk : &g->last_chunk;
+    if (!cp->data) cp->data = malloc(m5_prompt_state(s, NULL, false));
+    cp->pos = cp->data && m5_prompt_state(s, cp->data, false) ? g->pos : 0;
+}
+
+static bool m5_restore_prompt(ds4_session *s, int pos) {
+    ds4_m5_gpu_graph *g = &s->m5_graph;
+    if (pos <= 0 || ds4_session_mistral5_checkpoint(s, pos) != pos) return false;
+    m5_prompt_checkpoint *cp = (uint32_t)pos == g->first_chunk.pos ? &g->first_chunk : &g->last_chunk;
+    if (!m5_prompt_state(s, cp->data, true)) return false;
+    if (g->last_chunk.pos > cp->pos) g->last_chunk.pos = 0;
+    g->aligned_end = g->pos = cp->pos;
+    g->mtp_pair_valid = false;
+    g->mtp_pair_n = 0u;
+    g->mtp_pos = 0u;
+    g->mtp_pending_n = 0u;
+    g->mtp_h_rows = g->mtp_h ? 1u : 0u;
+    s->m5_argmax_valid = false;
+    return true;
+}
+#endif
 
 static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, char *err, size_t errlen) {
     if (!s || !prompt) {
@@ -91731,10 +91856,14 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
                 return DS4_SESSION_SYNC_INTERRUPTED;
             }
             const uint32_t rem = (uint32_t)(prompt->len - i);
-            const uint32_t step = rem < s->m5_graph.cap_tokens ? rem : s->m5_graph.cap_tokens;
+            ds4_m5_gpu_graph *g = &s->m5_graph;
+            const uint32_t step = rem < g->cap_tokens ? rem : g->cap_tokens;
             const bool last = (i + (int)step == prompt->len);
-            if (!m5_graph_forward_tokens(&s->m5_graph, &e->model, &e->weights,
-                                         prompt->v + i, step, false, last ? s->logits : NULL)) {
+            const bool aligned = g->keep_prompt && !s->sync_image_count &&
+                                 g->aligned_end == (uint32_t)i && step == g->cap_tokens;
+            const bool save = aligned && (i == 0 || rem - step < g->cap_tokens);
+            if (!m5_graph_forward_tokens(g, &e->model, &e->weights,
+                                         prompt->v + i, step, false, last || save ? s->logits : NULL)) {
                 s->m5_graph.vis_spans = NULL;
                 s->m5_graph.vis_span_count = 0;
                 s->checkpoint_valid = false;
@@ -91743,6 +91872,8 @@ static int ds4_session_sync_internal(ds4_session *s, const ds4_tokens *prompt, c
             }
             for (uint32_t j = 0; j < step; j++) token_vec_push(&s->checkpoint, prompt->v[i + (int)j]);
             i += (int)step;
+            if (aligned) g->aligned_end = g->pos;
+            if (save) m5_save_prompt(s);
             if (s->progress) s->progress(s->progress_ud, "prefill_chunk", i, prompt->len);
         }
         s->m5_graph.vis_spans = NULL;
@@ -101478,6 +101609,11 @@ static int ds4_session_m5_spec_cycle(ds4_session *s, int first_token, float temp
 
         if (acc2) {
 #ifdef DS4_HAS_MISTRAL5_GPU
+            if (use_gpu) {
+                s->m5_graph.mtp_pair_first_pos = mtp_pos_after_d1;
+                s->m5_graph.mtp_pair_n = 3u;
+                s->m5_graph.mtp_pair_valid = true;
+            }
             if (has_mtp_attn && s->m5_graph.mtp_h_rows >= 3u) {
                 s->m5_graph.mtp_pos = mtp_pos_after_d1;
                 s->m5_graph.mtp_pending_n = 2u;
@@ -101509,6 +101645,11 @@ static int ds4_session_m5_spec_cycle(ds4_session *s, int first_token, float temp
             s->m5_graph.mtp_h_rows = 2u;
             if (has_mtp_attn) s->m5_graph.mtp_pos = mtp_pos_after_d1;
             (void)m5_graph_snap2_copy_to_live(&s->m5_graph);
+        }
+        if (use_gpu) {
+            s->m5_graph.mtp_pair_first_pos = mtp_pos_after_d1;
+            s->m5_graph.mtp_pair_n = 2u;
+            s->m5_graph.mtp_pair_valid = true;
         }
 #endif
         if (w->m5_mtp_attn_q) {
@@ -103183,6 +103324,64 @@ bool ds4_session_can_rewind_to(const ds4_session *s, int pos) {
 #endif
 }
 
+bool ds4_session_rewind_speculative(ds4_session *s, int pos) {
+#ifdef DS4_HAS_MISTRAL5_GPU
+    if (s && s->m5_graph_ready) {
+        ds4_m5_gpu_graph *g = &s->m5_graph;
+        if (!s->checkpoint_valid || !g->mtp_pair_valid ||
+            g->pos != (uint32_t)s->checkpoint.len || pos < 0 || pos >= s->checkpoint.len)
+            return false;
+        const uint32_t back = (uint32_t)(s->checkpoint.len - pos);
+        if (g->mtp_pair_n == 2u && back == 1u) {
+            if (!ds4_gpu_tensor_read(g->logits, 0, s->logits, (uint64_t)DS4_N_VOCAB * sizeof(float))) {
+                s->checkpoint_valid = false;
+                return false;
+            }
+            m5_graph_snap_restore(g);
+            g->pos = (uint32_t)pos;
+            g->mtp_pos = g->mtp_pair_first_pos;
+            g->mtp_pending_n = 0u;
+            g->mtp_h_rows = 1u;
+            g->mtp_pair_n = 0u;
+            s->m5_argmax_valid = false;
+            s->checkpoint.len = pos;
+            return true;
+        }
+        if (g->mtp_pair_n == 3u && (back == 1u || back == 2u)) {
+            const uint32_t row = (back == 2u) ? 0u : 1u;
+            if (!ds4_gpu_tensor_read(g->logits, (uint64_t)row * DS4_N_VOCAB * sizeof(float),
+                                     s->logits, (uint64_t)DS4_N_VOCAB * sizeof(float))) {
+                s->checkpoint_valid = false;
+                return false;
+            }
+            if (back == 2u) {
+                m5_graph_snap_restore(g);
+                g->mtp_pending_n = 0u;
+                g->mtp_h_rows = 1u;
+            } else {
+                if (!m5_graph_snap2_copy_to_live(g)) {
+                    s->checkpoint_valid = false;
+                    return false;
+                }
+                if (g->mtp_pending_n > 1u) g->mtp_pending_n = 1u;
+                g->mtp_h_rows = 2u;
+                g->mtp_pair_valid = false;
+            }
+            g->pos = (uint32_t)pos;
+            g->mtp_pos = g->mtp_pair_first_pos;
+            g->mtp_pair_n = 0u;
+            s->m5_argmax_valid = false;
+            s->checkpoint.len = pos;
+            return true;
+        }
+        return false;
+    }
+#else
+    (void)s; (void)pos;
+#endif
+    return false;
+}
+
 void ds4_session_rewind(ds4_session *s, int pos) {
     bool restored_hot = false;
     if (ds4_session_tp_leader(s) &&
@@ -103192,6 +103391,21 @@ void ds4_session_rewind(ds4_session *s, int pos) {
     if (pos < 0) pos = 0;
     if (pos > s->checkpoint.len) pos = s->checkpoint.len;
 #ifndef DS4_NO_GPU
+#ifdef DS4_HAS_MISTRAL5_GPU
+    if (s->m5_graph_ready && pos < s->checkpoint.len) {
+        if (ds4_session_rewind_speculative(s, pos)) {
+            restored_hot = true;
+        } else if (s->m5_graph.keep_prompt) {
+            restored_hot = m5_restore_prompt(s, pos);
+            if (!restored_hot) {
+                m5_forget_prompt(&s->m5_graph);
+                s->checkpoint_valid = false;
+            }
+        } else {
+            s->checkpoint_valid = false;
+        }
+    }
+#endif
     if (session_ds4_hot_rewind_supported(s) && pos < s->checkpoint.len) {
         ds4_attention_frontier *f = session_ds4_prefix_supported(s) &&
             s->ds4_prefix.valid && s->ds4_prefix.pos == pos ?

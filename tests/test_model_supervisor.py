@@ -108,8 +108,10 @@ class ModelSupervisorProfilesTest(unittest.TestCase):
         self.assertEqual(df.context, 262144)
         df_cmd = self.supervisor._worker_command(df)
         self.assertIn("--dflash", df_cmd)
+        self.assertIn("--vision", df_cmd)
         self.assertEqual(Path(df_cmd[df_cmd.index("--dflash") + 1]).name, "Qwen4-35B-A3B-DFlash2.gguf")
         self.assertTrue(any(Path(p).name == "Qwen4-35B-A3B-DFlash2.gguf" for p in self.supervisor._dependencies(df)))
+        self.assertTrue(any(Path(p).name == "mmproj-Qwen4-35B-A3B-Uncensored-F16.gguf" for p in self.supervisor._dependencies(df)))
         m5 = self.profiles["mistral5-nano"]
         self.assertEqual(m5.model_id, "mistral-5-nano")
         self.assertEqual(m5.context, 262144)
