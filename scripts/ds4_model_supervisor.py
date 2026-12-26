@@ -48,6 +48,10 @@ def model_profiles() -> Dict[str, Profile]:
     mistral5_nano = mistral5_nano_q8row if mistral5_nano_q8row.exists() else (
         GGUF / "mistral5" / "NemoChonk-Nano-95B-A7B-Preview-Q8_0-MXFP4.gguf"
     )
+    mistral5_nano_uncensored_q8row = GGUF / "mistral5" / "NemoChonk-Nano-95B-A7B-OBLITERATED-Q8_ROW-MXFP4.gguf"
+    mistral5_nano_uncensored = mistral5_nano_uncensored_q8row if mistral5_nano_uncensored_q8row.exists() else (
+        GGUF / "mistral5" / "NemoChonk-Nano-95B-A7B-OBLITERATED-Q8_0-MXFP4.gguf"
+    )
     qwen_next_env = (
         ("DS4_QWEN4_MOE_MM_NAX", "2"),
         ("DS4_QWEN4_MTP_DRAFT_ROWS", "65536"),
@@ -135,6 +139,11 @@ def model_profiles() -> Dict[str, Profile]:
             "mistral-5-nano", 262144, str(mistral5_nano),
             ["--mtp"],
             cache_namespace="mistral5-nano",
+            extra_env=mistral5_nano_env),
+        "mistral5-nano-uncensored": Profile(
+            "mistral-5-nano", 262144, str(mistral5_nano_uncensored),
+            ["--mtp"],
+            cache_namespace="mistral5-nano-uncensored",
             extra_env=mistral5_nano_env),
         # Dense Qwen's Metal KV pool follows the requested context.  The 35B
         # model's smaller GQA cache fits its native 262K window on 128 GB; the
